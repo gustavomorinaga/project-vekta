@@ -678,12 +678,13 @@ writers store a packet's words and then `current`; nothing guards the context ag
 In the port the handler runs on the graphics interrupt thread, and the walker raises it when it reads the `0xEB00`. When
 the walker stops between the command and the fence (put ended there), the handler's wait writes its 32 bytes and
 publishes put while the render thread writes at the same `current`. `KZ_CTX_WATCH` (a diagnostic on the
-`diag/fifo-watch` branch, not in releases) caught it twice in two 2-player matches on Windows: once the handler's
-invalidate overwritten by the render thread's vertex-attribute packets (`0x1740`/`0x1680`/`0x174C`/`0x168C`), once by
-one of its fences, with 16 bytes of `current`'s advance lost. A lost advance leaves a slot nobody wrote below put,
-holding a word of an older lap, and a publish can put the walker in front of words not yet written: the four
-split-screen incidents seen on Windows (an old-lap float pair before a valid `0x1714`, inside an invalidate, then a
-resync that broke the HUD and menus).
+`diag/fifo-watch` and `diag/fifo-fix` branches, not in releases) saw the handler's label wait on the render thread's
+context (guest thread `0x7FFFxxxx`, r13 `0x10F07000`, through `0x003215C0`), about 4 calls a second in 2-player play,
+and with the wait below in place one of 134 calls in a match had to wait for its label, a call that would otherwise
+have written. Two writers on `current` lose packets or leave a slot nobody wrote below put, holding a word of an older
+lap, and a publish can put the walker in front of words not yet written: what the four split-screen incidents seen on
+Windows show (an old-lap float pair before a valid `0x1714`, inside an invalidate, then a resync that broke the HUD
+and menus).
 
 `port/kz1hd/native_ppu/psgl_label_wait.cpp` runs before the lifted `func_00355334`: on a host thread of the runtime's
 own (thread id `0x7FFF0000` or more; the render thread is guest thread 1) it reads the same fence and label and waits

@@ -11,8 +11,7 @@
  * context with no lock (func_0031D668 and func_0031D66C, its lock pair, are empty). The two writers
  * lose each other's packets and leave words nobody wrote below put, and the publish can show the
  * walker words not yet written: the split-screen FIFO corruption (broken HUD, pause menu and menus
- * after a resync; Windows, 2026-11). KZ_CTX_WATCH (a diagnostic) caught the handler's invalidate
- * overwritten by the render thread's packets in two runs out of two.
+ * after a resync; Windows, 2026-11; docs/dev/wws-jm-post.md).
  *
  * On a host thread of the runtime's own (label_wait.h), this waits for the label before the lifted
  * wait runs, for up to 20 ms: the render thread publishes the fence with its next flush (its own
