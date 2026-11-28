@@ -6,10 +6,11 @@
  * reads the right stick, scales it by YawSensitivity/PitchSensitivity
  * (profile +0x140/+0x144), runs it through the game's response curve and turn
  * ramp, and leaves the turn rates at +0xA8 (yaw) and +0xAC (pitch), which the
- * player update integrates at 2.27 rad/s per unit (measured: rate 0.92 turns
- * once in 3 s). +0x3C is the yaw rate before a 0.93 scale, and a zero there
- * stops the turn. The mouse adds its own rate after all that, so the game's
- * sliders and curve stay the controller's.
+ * player update turns into angles on different scales per axis (pc_rates.h:
+ * about 4.50 rad/s per unit of yaw, 1.22 of pitch). +0x3C is the yaw rate
+ * before a 0.93 scale, and a zero there stops the turn. The mouse adds its
+ * own rate after all that, so the game's sliders and curve stay the
+ * controller's; pitch's is scaled so both axes turn the same per count.
  *
  * Options. The game's Pause > Controls > Advanced Settings menu is Lua
  * (MenuScript.Pause): sliders bound to reflected attributes of the
@@ -40,21 +41,28 @@
 #include <cctype>
 #include <algorithm>
 #include <vector>
+#include <atomic>
 
 #include "ppu_recomp.h"
 #include "view.h"
 #include "fov.h"
+#include "pc_rates.h"   /* the game clock and flip cadence, the look scale */
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
 #include "view_flat.h"   /* when the picture goes 16:9 */
 #include "view_aspect.h" /* the aspect setting */
 #include "lua_states.h"  /* the Lua states given the PC script */
 #include "debug_give.h"  /* KZ_DEBUG_GIVE */
+#include "edition.h"     /* KZ_GA: guest addresses in this build's edition */
 #include "menu_box.h"    /* the list box the mouse drives */
+#include "menu_hover.h"  /* when the pointer picks a row */
 #include "route.h"
 #include "pc_deps.h"     /* which rows are in use */
+#include "trophies.h"    /* kz_notice_options, the Trophies page */
+#include "trophy_list.h" /* the Trophies page's words */
 #include "res_list.h"    /* the sizes the Resolution row offers */
 #include "sys_info.h"    /* kz_sys_pair: the session header's settings line */
+#include "display_seq.h" /* KZ_TEST_DISPLAY_SEQ */
 
 extern "C" {
 extern uint8_t* vm_base;
@@ -134,19 +142,26 @@ static void ini_save(void)
  *   resolution = WxH (the window's size, or the fullscreen mode)
  *   refresh    = Hz of the fullscreen mode (0 = the display's)
  *   vsync      = on | off | adaptive | fifo   (on: no tearing; fifo: for a VRR display)
- *   fps_limit  = 30 | 60 | 144   (the game clock: 30 is the original; 144 runs
- *                                 ~67-80 fps, the PPU's limit)
+ *   fps_limit  = 30 | 60 | 120 | 144 | 165 | 240 | 0   (the game clock: 30 is the original,
+ *                                 0 Unlimited (a 1000 Hz clock, pc_rates.h); from 120 up the
+ *                                 frame rate is the PC's below the limit: the PPU's,
+ *                                 Level 1 2026-11-26: 144 at 144, ~175-185 at 240 and 0)
  *   controllers = merged | separate   (merged: any controller plays as player 1)
- *   scale      = 50 | 75 | 100 | 150 | 200   (internal resolution, % of the window's; at the
- *                                             next start)
+ *   scale      = 50 | 75 | 100 | 150 | 200   (internal resolution, % of the window's; applied at
+ *                                             once, rsx_vulkan_set_scale. The frame also follows
+ *                                             the display mode and resolution while running,
+ *                                             ps3recomp patch 2093)
  *   widescreen = on | off   (on: the picture takes the window's aspect, the 2D in the
  *                            16:9 middle; off: a 16:9 picture with bars)
  *   aspect     = auto | 4:3 | 16:10 | 16:9 | 21:9 | 32:9   (with widescreen on: the picture's
  *                aspect, auto = the window's; another shows that ratio with bars where the
- *                window's differs, menus and movies inside it. At the next start,
- *                PS3RECOMP_VK_ASPECT; view_aspect.h)
+ *                window's differs, menus and movies inside it. Applied at once
+ *                (rsx_vulkan_set_aspect, ps3recomp patch 2094; at start PS3RECOMP_VK_ASPECT);
+ *                view_aspect.h)
  *   field_of_view = the world's horizontal FOV at 16:9 in degrees, 70-120 (87: the game's;
- *                   a wider window shows more at the sides; fov.h)
+ *                   a wider window shows more at the sides; fov.h). A wider FOV draws more of
+ *                   the map: at 120 the multiplayer maps ran 9-12 % slower than at 87, the game's main
+ *                   thread being the limit (docs/KNOWN_ISSUES.md, 2026-11-25)
  *   weapon_fov = the first-person weapon's, the same way (87: the game's, 72 degrees
  *                horizontal at 16:9 on the weapon itself)
  *   hud_size   = 0.5-1.5   (1: the game's)
@@ -159,14 +174,17 @@ static void ini_save(void)
  *   intro      = on | off   (the opening movie at start-up; off: skipped, KZ_SKIP_INTRO)
  *   anisotropic = game | off | 2 | 4 | 8 | 16   (game: what each texture asks for, as on
  *                                             the PS3; a number raises mipmapped textures
- *                                             to it; at the next start, PS3RECOMP_VK_ANISO)
+ *                                             to it; applied at once, rsx_vulkan_set_aniso,
+ *                                             ps3recomp patch 2095; at start PS3RECOMP_VK_ANISO)
  *   upscaler   = linear | fsr   (the picture to the window: a linear blit, or AMD FSR 1,
  *                                which sharpens with RCAS at the same size too)
  *   sharpness  = 0-2   (FSR's RCAS in stops: 0 the sharpest; AMD's default 0.2)
  *   temporal   = off | fsr3-<mode> | dlss-<mode>, mode quality | balanced | performance |
  *                native   (a temporal upscaler: the scene drawn smaller and rebuilt at the
  *                frame's size with AMD FSR 3.1 or NVIDIA DLSS, native = their AA alone;
- *                at the next start, PS3RECOMP_TEMPORAL and PS3RECOMP_UPSCALE_MODE.
+ *                applied at once for FSR 3.1 and for the upscaler the game started with,
+ *                rsx_vulkan_set_temporal, ps3recomp patch 2096; DLSS otherwise at the next
+ *                start; at start PS3RECOMP_TEMPORAL and PS3RECOMP_UPSCALE_MODE.
  *                docs/dev/upscalers.md)
  *   speakers   = 2 | 6 | 8   (stereo, 5.1 or 7.1: the device the sound goes to, and what
  *                             the game is told it plays to, so its own mixer fills the
@@ -185,6 +203,9 @@ static void ini_save(void)
  *                             game's, 0 none; an older file's on/off is 100/0. post.h,
  *                             applied at once)
  *   film_grain  = 0-100   (the game's film grain, the same way. post.h, applied at once)
+ *   trophy_notices = on | off   (ENHANCEMENT: the card shown when a trophy unlocks, trophy_notice.cpp;
+ *                             applied at once)
+ *   trophy_sound   = on | off   (its sound; greyed out while trophy_notices is off; applied at once)
  *   glow        = 0-100   (the game's glow, on the GPU (ps3recomp patch 2078), the same way:
  *                             rsx_vulkan_set_glow_strength in 256ths, 100 = 256 the game's.
  *                             PS3RECOMP_GLOW_STRENGTH at start, applied at once) */
@@ -196,7 +217,7 @@ static const struct { const char* key; const char* def; } kVideo[] = {
     { "hud_size", "1" }, { "hud_position", "1" }, { "crosshair_size", "1" }, { "intro", "on" }, { "anisotropic", "game" },
     { "upscaler", "linear" }, { "sharpness", "0.2" }, { "temporal", "off" }, { "speakers", "2" }, { "language", "system" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
-    { "glow", "100" },
+    { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
 };
 /* MangoHUD with a preset for recording the game's progress: frame rate and
  * frame time, CPU per core, GPU, memory, resolution and driver. A
@@ -218,7 +239,7 @@ static void overlay_env(void)
 }
 /* ---- the picture: widescreen, FOV and the HUD (view.h) ----------------- */
 
-extern "C" struct KzView kz_view = { 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
+extern "C" struct KzView kz_view = { 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1 };
 extern "C" volatile unsigned kz_view_3d = 0, kz_view_menu = 0;
 extern "C" unsigned cellGcm_flip_request_count(void);   /* frames the game asked to flip */
 extern "C" {
@@ -236,7 +257,7 @@ int  rsx_vulkan_output_size(int* w, int* h);
 extern volatile int kz_post_pct[KZ_POST_COUNT];   /* native_ppu/post.cpp */
 }
 static bool s_widescreen = true;
-static float s_aspect_forced;   /* the aspect setting as the window got it at start; 0 = the window's */
+static float s_aspect_forced;   /* the aspect setting (widescreen on), as the frame has it; 0 = the window's */
 static void view_load(void)
 {
     s_widescreen = s_ini["widescreen"] != "off";
@@ -264,9 +285,14 @@ static void post_load(void)
     if (changed) ini_write();
 }
 /* Every frame (main.cpp): the cameras' aspect follows the window's, or the
- * aspect setting's (fixed at start, as the frame's size is). Within 0.01 of
+ * aspect setting's (both followed while running, aspect_apply). Within 0.01 of
  * 16:9 it is the game's own, so a 16:9 picture is the game's exactly. */
 static long long now_ms(void);
+static void display_seq_tick(long long t);   /* KZ_TEST_DISPLAY_SEQ, below */
+static void aspect_apply(void);   /* below, with the aspect row */
+static void notice_apply(void) { kz_notice_options(s_ini["trophy_notices"] != "off", s_ini["trophy_sound"] != "off"); }
+static void aniso_apply(void);    /* below, with the anisotropic row */
+static void temporal_apply(void); /* below, with the temporal row */
 extern "C" void kz_view_update(void)
 {
     int w, h;
@@ -278,6 +304,7 @@ extern "C" void kz_view_update(void)
      * gameplay is not one (view_flat.h). */
     static struct view_flat vf;
     const long long t = now_ms();
+    display_seq_tick(t);
     static int log = getenv("KZ_CAM_LOG") ? 1 : 0; static long long next_log;
     if (log && t >= next_log) { next_log = t + 5000; fprintf(stderr, "[kz-view] 3d %u menu %u\n", kz_view_3d, kz_view_menu); }
     const bool flat = view_flat_update(&vf, t, kz_view_3d, kz_view_menu, cellGcm_flip_request_count()) != 0;
@@ -320,17 +347,13 @@ extern "C" void kz_pc_settings_env(void)
     const int fps = atoi(s_ini["fps_limit"].c_str());
     /* KZ_VBLANK_HZ, the flip cadence: the FIFO drains one frame per tick of
      * it, so at 144 it held the 144 Hz clock to ~72 fps (a frame over one tick
-     * waits for the next two). In play at 144 menu_mouse raises it to 1000,
-     * every frame through at once (~90-115 fps in Level 1). At 60 or 30 it
-     * stays 144: faster flips only show the same game tick again -- except
-     * with VRR (vsync = fifo), where the display follows the flips: on a
-     * 144 Hz cadence 60 fps came out as frames 2 and 3 ticks apart (the
-     * monitor swinging between 72 and 144 Hz), so there it is the PS3's
-     * 59.94 and every frame is shown for the same time. */
-    if (fps >= 100) { setenv("KZ_TICK_HZ", "144", 0); setenv("KZ_GUEST_VBLANK_HZ", "144", 0); }
-    else if (fps <= 30) { setenv("KZ_TICK_HZ", "30", 0); setenv("KZ_GUEST_VBLANK_HZ", "59.94", 0); }
-    else { setenv("KZ_TICK_HZ", "60", 0); setenv("KZ_GUEST_VBLANK_HZ", "59.94", 0); }
-    setenv("KZ_VBLANK_HZ", fps < 100 && vs == "fifo" ? "59.94" : "144", 0);
+     * waits for the next two). In play from 120 up menu_mouse raises it to 1000,
+     * every frame through at once (~90-115 fps in Level 1). At 60 or 30 it is
+     * the PS3's 59.94 in every V-Sync mode (pc_rates.h, #121). */
+    { char b[32];
+      snprintf(b, sizeof b, "%d", pc_tick_hz(fps)); setenv("KZ_TICK_HZ", b, 0);
+      snprintf(b, sizeof b, "%g", pc_guest_vblank_hz(fps)); setenv("KZ_GUEST_VBLANK_HZ", b, 0);
+      snprintf(b, sizeof b, "%g", pc_flip_hz(fps)); setenv("KZ_VBLANK_HZ", b, 0); }
     setenv("PAD_MERGE", s_ini["controllers"] == "separate" ? "0" : "1", 0);
     { char b[16]; snprintf(b, sizeof b, "%.2f", atoi(s_ini["scale"].c_str()) / 100.0);
       setenv("PS3RECOMP_VK_SCALE", b, 0); }
@@ -341,6 +364,7 @@ extern "C" void kz_pc_settings_env(void)
     { const char* fa = getenv("PS3RECOMP_VK_ASPECT");   /* the one the runtime reads, set here or before */
       s_aspect_forced = s_ini["widescreen"] != "off" && fa ? view_aspect_value(fa) : 0.0f; }
     if (s_ini["intro"] == "off") setenv("KZ_SKIP_INTRO", "1", 0);   /* sail.cpp */
+    notice_apply();
     { const std::string& a = s_ini["anisotropic"];
       setenv("PS3RECOMP_VK_ANISO", a == "off" ? "1" : a == "game" ? "0" : a.c_str(), 0); }
     setenv("PS3RECOMP_VK_FSR", s_ini["upscaler"] == "fsr" ? "1" : "0", 0);
@@ -383,18 +407,27 @@ static void player_look(ppu_context* ctx)
     s_last_play_ms = now_ms();
     kz_pc_inject_attrs(ctx);
     const uint32_t obj = (uint32_t)ctx->gpr[3];
+    /* One call per local player per tick; +0x1C is the controller's player
+     * index. The mouse (and the route recorder) are player 1's: with two
+     * players the mouse had turned player 2 as well. */
+    if (rd32(obj + 0x1C) != 0) { func_00291FA8(ctx); return; }
     kz_route_tick_begin();
     func_00291FA8(ctx);
     int dx, dy;
     pad_mouse_take(&dx, &dy);
     kz_route_mouse(&dx, &dy);
     kz_route_tick_end(obj);
-    if (!dx && !dy) return;
-    const float k = g_look_k * (float)(g_kz_tick_hz > 0 ? g_kz_tick_hz : 30);   /* per tick */
+    static pc_look_carry carry;   /* the clock object (0x828734) counts ticks at +0x6C */
+    const uint32_t clk = rd32(0x828734);
+    float qx, qy;   /* counts per tick (pc_rates.h) */
+    pc_look_frame(&carry, clk && clk < 0xF0000000u ? rd32(clk + 0x6C) : carry.last + 1,
+                  g_kz_tick_hz > 0 ? g_kz_tick_hz : 30, dx, dy, &qx, &qy);
+    if (qx == 0.0f && qy == 0.0f) return;
+    const float k = g_look_k * (float)(g_kz_tick_hz > 0 ? g_kz_tick_hz : 30);   /* per count per tick */
     const float yaw = rdf(obj + 0xA8), pitch = rdf(obj + 0xAC);
-    wrf(obj + 0xA8, yaw - (float)dx * k * sens(s_yaw));
+    wrf(obj + 0xA8, yaw - qx * k * sens(s_yaw));
     wrf(obj + 0x3C, rdf(obj + 0xA8) / 0.93f);
-    wrf(obj + 0xAC, pitch + (float)(s_invert ? dy : -dy) * k * sens(s_pitch));
+    wrf(obj + 0xAC, pitch + (s_invert ? qy : -qy) * k * KZ_LOOK_PITCH_SCALE * sens(s_pitch));
     if (g_look_log) { static int n; if (n++ % 30 == 0)
         fprintf(stderr, "[kz-look] dx=%d dy=%d rates %.4f %.4f -> %.4f %.4f\n", dx, dy,
                 yaw, pitch, rdf(obj + 0xA8), rdf(obj + 0xAC)); }
@@ -448,7 +481,46 @@ extern "C" {
 void rsx_vulkan_set_display(const char* mode, int w, int h, int hz);
 void rsx_vulkan_set_present(const char* mode);
 int  rsx_vulkan_display_sizes(int (*out)[2], int max);
+void rsx_vulkan_set_scale(float k);   /* ps3recomp patch 2093 */
+void rsx_vulkan_set_aspect(float aspect);   /* ps3recomp patch 2094 */
+void rsx_vulkan_set_fit(int fill);
+void rsx_vulkan_set_aniso(int n);   /* ps3recomp patch 2095 */
+void rsx_vulkan_set_temporal(int want, int quality);   /* ps3recomp patch 2096 */
+int  rsx_vulkan_temporal_live(int want);
 void pad_set_merge(int on);
+void pad_set_players(int n);
+void rsx_temporal_hold(int held);   /* ps3recomp patch 2092 */
+}
+
+/* The local players the game runs (1, or 2 in split screen) to cellPad,
+ * which then gives player 2 a pad of its own (pad_assign.h). gGamePlayInfo
+ * is *(game object + 0x78), the game object at *0x828734 (data segment: the
+ * same address in the EU edition). It holds the match's players, bots
+ * included: their number at +0x218 and a pointer to their records at +0x220,
+ * 0x1E0 bytes each, with the controller index at +0x84 (0 or 1 for a local
+ * player, -1 for a bot). Read in the menus and in a match on 2026-11-25: a
+ * two-player match with 2+2 bots has 6 records, controllers 0, 1, -1 x4;
+ * the menus before it had 2 (0, 1). Two players while a record has
+ * controller 1; a pause changes nothing. Called from the main loop. */
+extern "C" void kz_players_sync(void)
+{
+    if (!vm_base) return;
+    const uint32_t game = rd32(0x00828734u);
+    const uint32_t gpi = game && game < 0xF0000000u ? rd32(game + 0x78) : 0;
+    const uint32_t count = gpi && gpi < 0xF0000000u ? rd32(gpi + 0x218) : 0;
+    const uint32_t recs = count && count <= 16 ? rd32(gpi + 0x220) : 0;
+    int n = 1;
+    if (recs && recs < 0xF0000000u)
+        for (uint32_t i = 0; i < count; i++) if (rd32(recs + i * 0x1E0 + 0x84) == 1) n = 2;
+    static int last = 1;
+    if (n == last) return;
+    last = n;
+    kz_view.players = n;   /* the HUD's layout per view (native_ppu/hud.cpp) */
+    pad_set_players(n);
+    /* one camera's history and jitter cannot describe two views: in split
+     * screen the scene takes the plain scaled path (ps3recomp patch 2092) */
+    rsx_temporal_hold(n == 2);
+    fprintf(stderr, "[kz] %d local player(s)\n", n);
 }
 /* the menu should look at the rows in use again (get_deps, below) */
 static volatile bool s_deps_dirty;
@@ -467,7 +539,8 @@ static const char* present_mode(const std::string& v)
 {
     return v == "off" ? "immediate" : v == "adaptive" ? "relaxed" : v == "fifo" ? "fifo" : "mailbox";
 }
-static const int kFps[] = { 30, 60, 144 };
+static const int kFps[] = { 30, 60, 120, 144, 165, 240, 0 };   /* 0: Unlimited */
+static const int kFpsN = (int)(sizeof kFps / sizeof kFps[0]);
 static std::vector<std::pair<int, int>> s_res;   /* the resolutions offered */
 
 static int pick(const std::string& v, const char* const* names, int n) { for (int i = 0; i < n; i++) if (v == names[i]) return i; return 0; }
@@ -487,17 +560,21 @@ static int res_index(void)
     for (size_t i = 0; i < s_res.size(); i++) if (s_res[i] == std::make_pair(w, h)) return (int)i;
     return 0;
 }
+/* When the menu last asked for a display change: the window then changes under
+ * the pointer, which menu_mouse must not take as a move (menu_hover.h). */
+static std::atomic<long long> s_display_changed_ms{0};
 static void apply_display(void)
 {
     int w = 1280, h = 720;
     sscanf(s_ini["resolution"].c_str(), "%dx%d", &w, &h);
+    s_display_changed_ms.store(now_ms(), std::memory_order_relaxed);
     rsx_vulkan_set_display(s_ini["display"].c_str(), w, h, atoi(s_ini["refresh"].c_str()));
 }
 static void apply_fps(int fps)
 {
-    g_kz_tick_hz = fps >= 100 ? 144 : fps <= 30 ? 30 : 60;
-    g_kz_guest_vblank_hz = fps >= 100 ? 144.0 : 59.94;
-    g_kz_flip_hz = fps < 100 && s_ini["vsync"] == "fifo" ? 59.94 : 144.0;   /* VRR: see kz_pc_settings_env; menu_mouse raises it in play at 144 */
+    g_kz_tick_hz = pc_tick_hz(fps);
+    g_kz_guest_vblank_hz = pc_guest_vblank_hz(fps);
+    g_kz_flip_hz = pc_flip_hz(fps);   /* menu_mouse raises it in play from 120 up */
 }
 static float in_f(ppu_context* c) { return rdf((uint32_t)c->gpr[4]); }
 static void get_display(ppu_context* c) { attr_log("get_display", c); wrf((uint32_t)c->gpr[4], (float)pick(s_ini["display"], kDisplays, 3)); }
@@ -516,41 +593,95 @@ static void set_vsync(ppu_context* c) { attr_log("set_vsync", c); if ((int32_t)c
     rsx_vulkan_set_present(present_mode(kVsyncs[i]));
     apply_fps(atoi(s_ini["fps_limit"].c_str())); }
 static void get_fps(ppu_context* c) { attr_log("get_fps", c);
-    const int f = atoi(s_ini["fps_limit"].c_str());
-    wrf((uint32_t)c->gpr[4], (float)(f >= 100 ? 2 : f <= 30 ? 0 : 1)); }
+    const int f = atoi(s_ini["fps_limit"].c_str()); int i = 1;   /* a value not offered: 60's row */
+    for (int k = 0; k < kFpsN; k++) if (kFps[k] == f) i = k;
+    wrf((uint32_t)c->gpr[4], (float)i); }
 static void set_fps(ppu_context* c) { attr_log("set_fps", c); if ((int32_t)c->gpr[5] != 2) return;
-    const int f = kFps[std::clamp((int)lroundf(in_f(c)), 0, 2)];
+    const int f = kFps[std::clamp((int)lroundf(in_f(c)), 0, kFpsN - 1)];
     s_ini["fps_limit"] = std::to_string(f); ini_write(); apply_fps(f); }
 static const int kScales[] = { 50, 75, 100, 150, 200 };
+static void scale_apply(void) { rsx_vulkan_set_scale((float)atoi(s_ini["scale"].c_str()) / 100.0f); }
 static void get_scale(ppu_context* c) { attr_log("get_scale", c);
     const int v = atoi(s_ini["scale"].c_str()); int i = 2;
     for (int k = 0; k < 5; k++) if (kScales[k] == v) i = k;
     wrf((uint32_t)c->gpr[4], (float)i); }
 static void set_scale(ppu_context* c) { attr_log("set_scale", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["scale"] = std::to_string(kScales[std::clamp((int)lroundf(in_f(c)), 0, 4)]); ini_write(); }
+    s_ini["scale"] = std::to_string(kScales[std::clamp((int)lroundf(in_f(c)), 0, 4)]); ini_write(); scale_apply(); }
+/* KZ_TEST_DISPLAY_SEQ (testing, display_seq.h): the steps at their times from the first frame, as the PC page
+ * applies them; the ini is not written. */
+static void display_seq_tick(long long t)
+{
+    static struct display_step st[DISPLAY_SEQ_MAX];
+    static int n = -2, next;
+    static long long t0;
+    static int w, h;
+    static std::string mode;
+    if (n == -2) {
+        const char* e = getenv("KZ_TEST_DISPLAY_SEQ");
+        n = e ? display_seq_parse(e, st, DISPLAY_SEQ_MAX) : 0;
+        if (n < 0) fprintf(stderr, "[kz-test] KZ_TEST_DISPLAY_SEQ=%s not understood, ignored\n", e);
+        t0 = t; mode = s_ini["display"];
+        if (sscanf(s_ini["resolution"].c_str(), "%dx%d", &w, &h) != 2) { w = 1280; h = 720; }
+    }
+    for (; next < n && t - t0 >= (long long)(st[next].at * 1000.0); next++) {
+        const display_step& d = st[next];
+        if (d.mode[0]) mode = d.mode;
+        if (d.w) { w = d.w; h = d.h; }
+        if (d.mode[0] || d.w) {
+            s_display_changed_ms.store(now_ms(), std::memory_order_relaxed);
+            rsx_vulkan_set_display(mode.c_str(), w, h, atoi(s_ini["refresh"].c_str()));
+        }
+        if (d.scale) rsx_vulkan_set_scale((float)d.scale / 100.0f);
+        for (const char* p = d.set; *p;) {   /* key=value;... as the rows set them (not written to the ini) */
+            const char* eq = strchr(p, '=');
+            const char* end = strchr(p, ';');
+            if (!end) end = p + strlen(p);
+            if (!eq || eq > end) break;
+            const std::string k(p, eq), v(eq + 1, end);
+            s_ini[k] = v;
+            if (k == "aspect" || k == "widescreen") { view_load(); aspect_apply(); }
+            if (k == "anisotropic") aniso_apply();
+            if (k == "temporal") temporal_apply();
+            p = *end ? end + 1 : end;
+        }
+        fprintf(stderr, "[kz-test] display step %d at %.1f s: %s %dx%d scale %d%% %s\n", next + 1,
+                (double)(t - t0) / 1000.0, mode.c_str(), w, h, d.scale, d.set);
+    }
+}
 static void get_overlay(ppu_context* c) { attr_log("get_overlay", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["overlay"] == "mangohud"; }
 static void set_overlay(ppu_context* c) { attr_log("set_overlay", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["overlay"] = vm_base[(uint32_t)c->gpr[4]] ? "mangohud" : "off"; ini_write(); }
 static const char* const kAniso[] = { "game", "off", "2", "4", "8", "16" };
+/* as PS3RECOMP_VK_ANISO: 0 the game's, 1 off, else the value */
+static void aniso_apply(void) { const std::string& a = s_ini["anisotropic"]; rsx_vulkan_set_aniso(a == "off" ? 1 : a == "game" ? 0 : atoi(a.c_str())); }
 static void get_aniso(ppu_context* c) { attr_log("get_aniso", c); int i = 0;
     for (int k = 0; k < 6; k++) if (s_ini["anisotropic"] == kAniso[k]) i = k;
     wrf((uint32_t)c->gpr[4], (float)i); }
 static void set_aniso(ppu_context* c) { attr_log("set_aniso", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["anisotropic"] = kAniso[std::clamp((int)lroundf(in_f(c)), 0, 5)]; ini_write(); }
+    s_ini["anisotropic"] = kAniso[std::clamp((int)lroundf(in_f(c)), 0, 5)]; ini_write(); aniso_apply(); }
 /* The upscaler and RCAS's sharpness apply at once (rsx_vulkan_set_fsr); the
  * slider runs from 2 stops (0) to the sharpest (1). */
 static void fsr_apply(void) { rsx_vulkan_set_fsr(s_ini["upscaler"] == "fsr", (float)atof(s_ini["sharpness"].c_str())); }
 static void get_upscaler(ppu_context* c) { attr_log("get_upscaler", c); wrf((uint32_t)c->gpr[4], s_ini["upscaler"] == "fsr" ? 1.0f : 0.0f); }
 static void set_upscaler(ppu_context* c) { attr_log("set_upscaler", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["upscaler"] = lroundf(in_f(c)) ? "fsr" : "linear"; ini_write(); fsr_apply(); s_deps_dirty = true; }
-/* The temporal upscaler: at the next start (the scene's size is set then). */
+/* The temporal upscaler: another mode, or off and on again, of the one the game started with at once
+ * (rsx_vulkan_set_temporal); another upscaler at the next start (its device features are chosen then). */
 static const char* const kTemporal[] = { "off", "fsr3-quality", "fsr3-balanced", "fsr3-performance", "fsr3-native",
                                          "dlss-quality", "dlss-balanced", "dlss-performance", "dlss-native" };
+static void temporal_apply(void)
+{
+    const std::string& t = s_ini["temporal"];
+    const int want = !t.compare(0, 4, "dlss") ? 1 : !t.compare(0, 4, "fsr3") ? 2 : 0;
+    const size_t d = t.find('-');
+    const std::string m = d == std::string::npos ? "" : t.substr(d + 1);
+    rsx_vulkan_set_temporal(want, m == "balanced" ? 1 : m == "performance" ? 2 : m == "native" ? 4 : 0);
+}
 static void get_temporal(ppu_context* c) { attr_log("get_temporal", c); int i = 0;
     for (int k = 0; k < 9; k++) if (s_ini["temporal"] == kTemporal[k]) i = k;
     wrf((uint32_t)c->gpr[4], (float)i); }
 static void set_temporal(ppu_context* c) { attr_log("set_temporal", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["temporal"] = kTemporal[std::clamp((int)lroundf(in_f(c)), 0, 8)]; ini_write(); }
+    s_ini["temporal"] = kTemporal[std::clamp((int)lroundf(in_f(c)), 0, 8)]; ini_write(); temporal_apply(); s_deps_dirty = true; }
 static void get_sharp(ppu_context* c) { attr_log("get_sharp", c);
     wrf((uint32_t)c->gpr[4], 1.0f - std::clamp((float)atof(s_ini["sharpness"].c_str()), 0.0f, 2.0f) / 2.0f); }
 static void set_sharp(ppu_context* c) { attr_log("set_sharp", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_SHARPNESS)) return;
@@ -575,8 +706,8 @@ static void get_reflex(ppu_context* c) { attr_log("get_reflex", c); int i = 0;
 static void set_reflex(ppu_context* c) { attr_log("set_reflex", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_REFLEX)) return;
     const int i = std::clamp((int)lroundf(in_f(c)), 0, 2);
     s_ini["reflex"] = kReflex[i]; ini_write(); rsx_vulkan_set_reflex(i); }
-/* Presets: a set of the options above, written at once (internal resolution,
- * anisotropy and the temporal upscaler at the next start, the rest at once;
+/* Presets: a set of the options above, written at once (the temporal
+ * upscaler at the next start, the rest at once;
  * the screen's rows follow at once). Custom: whatever does not match one.
  * Original is the PS3's: 30 fps, 16:9 with bars, its FOV and weapon FOV, HUD
  * and crosshair, its post-processing, no upscaler; the others keep the
@@ -610,7 +741,18 @@ static void set_preset(ppu_context* c) { attr_log("set_preset", c); if ((int32_t
     view_load();
     post_apply();
     fsr_apply();
+    scale_apply();
+    aspect_apply();
+    aniso_apply();
+    temporal_apply();
     s_deps_dirty = true; }
+/* The trophy notice's rows (trophy_notice.cpp): the card, and its sound while the card is on. */
+static void get_tnotice(ppu_context* c) { attr_log("get_tnotice", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_notices"] != "off"; }
+static void set_tnotice(ppu_context* c) { attr_log("set_tnotice", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["trophy_notices"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); s_deps_dirty = true; }
+static void get_tsound(ppu_context* c) { attr_log("get_tsound", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_sound"] != "off"; }
+static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_TROPHY_SOUND)) return;
+    s_ini["trophy_sound"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); }
 static void get_intro(ppu_context* c) { attr_log("get_intro", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["intro"] != "off"; }
 static void set_intro(ppu_context* c) { attr_log("set_intro", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["intro"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); }
@@ -635,13 +777,23 @@ static void set_glow(ppu_context* c) { attr_log("set_glow", c); set_post_key(c, 
 static void get_aa(ppu_context* c) { attr_log("get_aa", c); wrf((uint32_t)c->gpr[4], s_ini["antialiasing"] == "off" ? 1.0f : 0.0f); }
 static void set_aa(ppu_context* c) { attr_log("set_aa", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_ANTIALIASING)) return;
     s_ini["antialiasing"] = lroundf(in_f(c)) == 1 ? "off" : "mlaa"; ini_write(); post_apply(); }
+/* Widescreen and Aspect Ratio at once: the frame's fit to the window (fill: anamorphic to its aspect, or the forced
+ * aspect's box), the box itself, and the cameras' aspect (kz_view_update) */
+static void aspect_apply(void)
+{
+    const bool wide = s_ini["widescreen"] != "off";
+    const float a = view_aspect_value(s_ini["aspect"].c_str());
+    s_aspect_forced = wide && a > 0.0f ? a : 0.0f;
+    rsx_vulkan_set_fit(wide);
+    rsx_vulkan_set_aspect(s_aspect_forced);
+}
 static void get_aspect(ppu_context* c) { attr_log("get_aspect", c);
     wrf((uint32_t)c->gpr[4], (float)view_aspect_row(s_ini["aspect"].c_str())); }
 static void set_aspect(ppu_context* c) { attr_log("set_aspect", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_ASPECT)) return;
-    s_ini["aspect"] = kViewAspect[std::clamp((int)lroundf(in_f(c)), 0, VIEW_ASPECTS - 1)]; ini_write(); }
+    s_ini["aspect"] = kViewAspect[std::clamp((int)lroundf(in_f(c)), 0, VIEW_ASPECTS - 1)]; ini_write(); aspect_apply(); }
 static void get_wide(ppu_context* c) { attr_log("get_wide", c); vm_base[(uint32_t)c->gpr[4]] = s_widescreen; }
 static void set_wide(ppu_context* c) { attr_log("set_wide", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["widescreen"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); view_load(); s_deps_dirty = true; }
+    s_ini["widescreen"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); view_load(); aspect_apply(); s_deps_dirty = true; }
 /* The FOV rows (fov.h): 0 the game's 87, then 70 to 120 by 5. The sliders'
  * positions, 0..1: HUD size 0.5-1.5, HUD position as is. */
 static void set_num(const char* key, float v) { char b[32]; snprintf(b, sizeof b, "%.4g", v); s_ini[key] = b; ini_write(); view_load(); }
@@ -674,11 +826,12 @@ static unsigned s_nopts;
  * mask, a write is the menu saying it has applied it (s_deps_dirty: a setting
  * a row depends on changed, the menu should look again; lua_binding). The PC
  * screen's row of each PC_DEP_* bit: */
-static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex */
+static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 30 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
 static unsigned deps_mask(void)
 {
     const pc_deps_in in = { s_ini["display"].c_str(), s_ini["widescreen"].c_str(), s_ini["upscaler"].c_str(),
-                            rsx_vulkan_temporal_active(), rsx_vulkan_reflex_available(), !rsx_vulkan_mlaa_available() };
+                            rsx_vulkan_temporal_active(), rsx_vulkan_reflex_available(), !rsx_vulkan_mlaa_available(),
+                            s_ini["trophy_notices"].c_str() };
     return pc_deps_mask(&in);
 }
 static void get_deps(ppu_context* c) { attr_log("get_deps", c); wrf((uint32_t)c->gpr[4], (float)deps_mask()); }
@@ -705,8 +858,8 @@ static void set_pads(ppu_context* c) { attr_log("set_pads", c); if ((int32_t)c->
 
 static const uint32_t kClass      = 0x0131E4DC;   /* ControllerConfig's class (func_00501A70) */
 static const uint32_t kSysClass   = 0x0131ECD0;   /* gGameSystem's class ("Audio settings" and the rest) */
-static const uint32_t kCategory   = 0x00548880;   /* "ControllerConfig" */
-static const uint32_t kFloatVtbl  = 0x00552FC8, kBoolVtbl = 0x00552728;
+static const uint32_t kCategory   = KZ_GA(0x00548880);   /* "ControllerConfig" */
+static const uint32_t kFloatVtbl  = KZ_GA(0x00552FC8), kBoolVtbl = KZ_GA(0x00552728);
 static const uint32_t kToc        = 0x005EE4A0;
 static const uint32_t kFakeCode   = 0x00000100;   /* host functions, at addresses no code has */
 
@@ -745,6 +898,8 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "HUDPosition",           kFloatVtbl, get_hud_pos, set_hud_pos },
         { kSysClass, "CrosshairSize",         kFloatVtbl, get_xhair,   set_xhair },
         { kSysClass, "IntroMovie",            kBoolVtbl,  get_intro,   set_intro },
+        { kSysClass, "TrophyNotices",         kBoolVtbl,  get_tnotice, set_tnotice },
+        { kSysClass, "TrophySound",           kBoolVtbl,  get_tsound,  set_tsound },
         { kSysClass, "Anisotropic",           kFloatVtbl, get_aniso,   set_aniso },
         { kSysClass, "Upscaler",              kFloatVtbl, get_upscaler, set_upscaler },
         { kSysClass, "Sharpness",             kFloatVtbl, get_sharp,   set_sharp },
@@ -799,9 +954,11 @@ static std::string kz_lua(void)
         rv += (i ? ";" : "") + std::to_string(i) + ".0";   /* a float attribute reads back as "1.0" */
         rl += (i ? ";" : "") + std::to_string(s_res[i].first) + "x" + std::to_string(s_res[i].second);
     }
-    /* the upscalers this build lacks are named so (their rows still store the choice) */
+    /* the upscalers this build lacks are named so (their rows still store the choice), and one that applies only at
+     * the next start (not the one the game started with; DLSS's device extensions are chosen then) */
     const int tb = rsx_vulkan_temporal_built();
-    const std::string fs = tb & 1 ? "FSR 3.1 " : "FSR 3.1 (not built) ", dl = tb & 2 ? "DLSS " : "DLSS (not built) ";
+    const std::string fs = !(tb & 1) ? "FSR 3.1 (not built) " : rsx_vulkan_temporal_live(2) ? "FSR 3.1 " : "FSR 3.1 (on restart) ";
+    const std::string dl = !(tb & 2) ? "DLSS (not built) " : rsx_vulkan_temporal_live(1) ? "DLSS " : "DLSS (on restart) ";
     const std::string tl = fs + "Quality;" + fs + "Balanced;" + fs + "Performance;" + fs + "Native AA;" +
                            dl + "Quality;" + dl + "Balanced;" + dl + "Performance;" + (tb & 2 ? "DLAA" : "DLAA (not built)");
     /* the post strengths' rows (post.h): 0 % to 100 %, 100 the game's */
@@ -841,26 +998,26 @@ static std::string kz_lua(void)
     "  KZPCB = b KZPCW = {}\n"
     "  local p = gGameSystem\n"
     "  KZPCR(0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Preset|0.0;1.0;2.0;3.0;4.0|Custom;Original (PS3);Performance;Balanced;Quality', 'Preset'))\n"
-    "  KZPCR(1, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Display|0.0;1.0;2.0|Window;Borderless;Fullscreen', 'Display Mode (detail on restart)'))\n"
-    "  KZPCR(2, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Resolution|" + rv + "|" + rl + "', 'Resolution (detail on restart)'))\n"
+    "  KZPCR(1, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Display|0.0;1.0;2.0|Window;Borderless;Fullscreen', 'Display Mode'))\n"
+    "  KZPCR(2, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Resolution|" + rv + "|" + rl + "', 'Resolution'))\n"
     "  KZPCR(3, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Widescreen|true;false|$Conditions.On$;$Conditions.Off$', 'Widescreen'))\n"
-    "  KZPCR(4, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Aspect|0.0;1.0;2.0;3.0;4.0;5.0|Auto (Window);4:3;16:10;16:9;21:9;32:9', 'Aspect Ratio (on restart)'))\n"
+    "  KZPCR(4, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Aspect|0.0;1.0;2.0;3.0;4.0;5.0|Auto (Window);4:3;16:10;16:9;21:9;32:9', 'Aspect Ratio'))\n"
     "  KZPCR(5, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|87 (Original);70;75;80;85;90;95;100;105;110;115;120', 'Field of View'))\n"
     "  KZPCR(6, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.WeaponFOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|87 (Original);70;75;80;85;90;95;100;105;110;115;120', 'Weapon Field of View'))\n"
     "  KZPCR(7, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDPosition', 'HUD Position'))\n"
     "  KZPCR(8, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDSize', 'HUD Size'))\n"
     "  KZPCR(9, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.CrosshairSize', 'Crosshair Size'))\n"
     "  KZPCR(10, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VSync|0.0;1.0;2.0;3.0|On;Off;Adaptive;FIFO (VRR)', 'V-Sync'))\n"
-    "  KZPCR(11, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FrameRate|0.0;1.0;2.0|30;60;144', 'Frame Rate Limit'))\n"
+    "  KZPCR(11, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FrameRate|0.0;1.0;2.0;3.0;4.0;5.0;6.0|30;60;120;144;165;240;Unlimited', 'Frame Rate Limit'))\n"
     "  KZPCR(12, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflex|0.0;1.0;2.0|$Conditions.Off$;$Conditions.On$;On + Boost', '" +
         std::string(rsx_vulkan_reflex_available() ? "NVIDIA Reflex" : "NVIDIA Reflex (not available)") + "'))\n"
     "  KZPCR(13, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Controllers|0.0;1.0|Any is Player 1;One per Player', 'Controllers'))\n"
-    "  KZPCR(14, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Scale|0.0;1.0;2.0;3.0;4.0|50%;75%;100%;150%;200%', 'Internal Resolution (on restart)'))\n"
-    "  KZPCR(15, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Anisotropic|0.0;1.0;2.0;3.0;4.0;5.0|Original;Off;2x;4x;8x;16x', 'Anisotropic Filtering (on restart)'))\n"
+    "  KZPCR(14, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Scale|0.0;1.0;2.0;3.0;4.0|50%;75%;100%;150%;200%', 'Internal Resolution'))\n"
+    "  KZPCR(15, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Anisotropic|0.0;1.0;2.0;3.0;4.0;5.0|Original;Off;2x;4x;8x;16x', 'Anisotropic Filtering'))\n"
     "  KZPCR(16, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Upscaler|0.0;1.0|Bilinear;AMD FSR 1', 'Upscaling'))\n"
     "  KZPCR(17, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.Sharpness', 'FSR Sharpness'))\n"
     "  KZPCR(18, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Temporal|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0|"
-        "$Conditions.Off$;" + tl + "', 'Temporal Upscaler (on restart)'))\n"
+        "$Conditions.Off$;" + tl + "', 'Temporal Upscaler'))\n"
     "  KZPCR(19, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.AntiAliasing|0.0;1.0|Original (MLAA);$Conditions.Off$', 'Anti-aliasing'))\n"
     "  KZPCR(20, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MotionBlur|" + kPct + "', 'Motion Blur'))\n"
     "  KZPCR(21, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FilmGrain|" + kPct + "', 'Film Grain'))\n"
@@ -871,8 +1028,10 @@ static std::string kz_lua(void)
     "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|Stereo;5.1;7.1', 'Audio Output (on restart)'))\n"
     "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|0.0;1.0;2.0;3.0;4.0|System;English (US);English (UK);French;Spanish', 'Language (on restart)'))\n"
     "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', 'Opening Movie (on restart)'))\n"
+    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Notices'))\n"
+    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Sound'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|Off;MangoHUD', 'Performance Overlay (on restart)'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|Off;MangoHUD', 'Performance Overlay (on restart)'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"
@@ -901,6 +1060,56 @@ static std::string kz_lua(void)
     "  gControllerAdvanced.ListBox:SetItemHeight(30)\n"
     " end\n"
     "end\n"
+    /* The Trophies page (trophy_list.h), in the pause menu and in the frontend's Extras: KZTRDATA is handed in by the
+     * host (lua_binding). Its rows are two columns that only scroll (no value to change, so no arrows): the grade and
+     * name, and at the row's right end the day or "Locked"; under the list, centred, the selected trophy's
+     * description, or the message that the trophy set was not found. Back returns to the menu that opened it.
+     * Cells are SetAlignedTextItem's with align 0 (left) and 2 (right), as the game's Statistics page: an AddTextItem
+     * keeps align -1, whose first line is centred in a box of the unscaled text width while the glyphs are scaled to
+     * the aspect (func_00106598), so a longer row started further right. A column spans from its offset to the next
+     * one's, the last to the list's right end (func_002622A8). No selection indent: every row starts at one x. The
+     * list is 20 units right of the game's (its rows' text then starts where the page title's does: the header's
+     * x 64 draws at 210 px of 1280, a list's at 160) and its bars 20 units further left, still from the screen's
+     * edge; 40 units narrower, the day ends as far from the right edge as the names start from the left. A right
+     * cell is made under the RIGHT format: its box is placed by the format at the measured (unscaled) width, so under
+     * LEFT a longer day ended further right. Cells wrap at their span by the unscaled width, so they are
+     * single-line (SetTextMultilineAllowed, func_00261334): a long name wrapped though it fitted. */
+    "if not KZTRMAKE then\n"
+    " KZTRMAKE = function(S, h, rows)\n"
+    "  gMenu:SetTextFormat(gTypefaces.ItemList, LEFT, CENTER)\n"
+    "  gMenu:SetSelectionIndent(0)\n"
+    "  S.ListBox = gMenu:AddListBox(B.B2.item_x + 20, B.B2.first_item_y, B.B2.item_width - 40, h * rows)\n"
+    "  S.ListBox:SetScrollable(SCROLLING.UPDOWN)\n"
+    "  S.ListBox:SetItemHeight(h)\n"
+    "  gMenu:SetTextFormat(gTypefaces.ItemList, CENTER, CENTER)\n"
+    "  S.Desc = gMenu:AddText(B.B2.item_x + 20, B.B2.first_item_y + h * rows + 12, B.B2.item_width - 40, 60, '')\n"
+    " end\n"
+    " KZTRDESC = function(S, t) S.Desc:SetText('<line align=center>' .. t) end\n"
+    " KZTRFILL = function(S)\n"
+    "  S.ListBox:Clear()\n"
+    "  gMenu:SetTextFormat(gTypefaces.ItemList, LEFT, CENTER)\n"
+    "  gMenu:SetSelectionIndent(0)\n"
+    /* after Clear, which drops the columns too; the second is the list's last 100 units */
+    "  S.ListBox:SetColumn(0, 0, -1, '', '')\n"
+    "  S.ListBox:SetColumn(1, B.B2.item_width - 40 - 100, 1, '', '')\n"
+    "  local d, i = KZTRDATA, 1\n"
+    "  while d and i <= d.n do\n"
+    "   gMenu:SetTextFormat(gTypefaces.ItemList, LEFT, CENTER)\n"
+    "   S.ListBox:SetAlignedTextItem(i - 1, 0, d[i].l, 0)\n"
+    "   gMenu:SetTextFormat(gTypefaces.ItemList, RIGHT, CENTER)\n"
+    "   S.ListBox:SetAlignedTextItem(i - 1, 1, d[i].v, 2)\n"
+    "   S.ListBox:SetTextMultilineAllowed(i - 1, 0, FALSE) S.ListBox:SetTextMultilineAllowed(i - 1, 1, FALSE)\n"
+    "   i = i + 1\n"
+    "  end\n"
+    "  S.Sel = -1\n"
+    "  KZTRDESC(S, d and d.missing or '')\n"
+    " end\n"
+    " KZTRUPDATE = function(S)\n"
+    "  local d, i = KZTRDATA, S.ListBox:GetSelectedItemIndex()\n"
+    "  if d and i ~= S.Sel then S.Sel = i if d[i + 1] then KZTRDESC(S, d[i + 1].d) end end\n"
+    "  if gMenu:IsPressed(JOY_CANCEL) then gMenu:PlaySound(SOUND_BACK) gMenu:ReturnToPreviousSafeMenu() end\n"
+    " end\n"
+    "end\n"
     /* the pause menu */
     "if gPauseMenu and BASE_CLASS and not KZPCP then\n"
     " KZPCP = 1\n"
@@ -920,6 +1129,21 @@ static std::string kz_lua(void)
     "  gMenu:SetTextFormat(gTypefaces.ItemList, LEFT, CENTER)\n"
     "  KZPCROWS(self.ListBox)\n"
     " end\n"
+    /* the Trophies page in the pause menu (KZTRMAKE above) */
+    " gScreenTrophies = BASE_CLASS:CreateMenu('ScreenTrophies')\n"
+    " gScreenTrophies.Init = function(self)\n"
+    "  BASE_CLASS.Init(self)\n"
+    "  KZTRMAKE(self, 30, 8)\n"
+    "  self.ListBox:SetBackgroundImagesHD('Ingame_background', 'Ingame_background_selected', 'Ingame_background', B.B2.background_x_offset - 20, B.B2.background_y_offset)\n"
+    "  self.TITLE = " + tl::lua_str(tl::words().page) + "\n"
+    "  self.FOOTER = '$FrontEnd.UpDown$  $FrontEnd.Back$'\n"
+    " end\n"
+    " gScreenTrophies.Entry = function(self)\n"
+    "  if KZTRDATA then self.TITLE = KZTRDATA.title end\n"
+    "  BASE_CLASS.Entry(self)\n"
+    "  KZTRFILL(self)\n"
+    " end\n"
+    " gScreenTrophies.Update = function(self) KZTRUPDATE(self) end\n"
     " gPauseMenu.InitMenuItems = function(self)\n"
     "  local b = self.ListBox\n"
     /* the text format the game's own menu set once in Init (MenuScript.Pause):
@@ -934,9 +1158,10 @@ static std::string kz_lua(void)
     "  b:AddTextItem('$PauseMenu.Audio') b:SetItemCookie(1, 2)\n"
     "  b:AddTextItem('$PauseMenu.Controls') b:SetItemCookie(2, 3)\n"
     "  b:AddTextItem('PC') b:SetItemCookie(3, 7)\n"
-    "  b:AddTextItem('$PauseMenu.Restart') b:SetItemCookie(4, 4)\n"
-    "  b:AddTextItem('$PauseMenu.Quit') b:SetItemCookie(5, 5)\n"
-    "  if not gGameSystem:IsSubmission() then b:AddTextItem('Debug Options') b:SetItemCookie(6, 6) end\n"
+    "  b:AddTextItem(" + tl::lua_str(tl::words().page) + ") b:SetItemCookie(4, 8)\n"
+    "  b:AddTextItem('$PauseMenu.Restart') b:SetItemCookie(5, 4)\n"
+    "  b:AddTextItem('$PauseMenu.Quit') b:SetItemCookie(6, 5)\n"
+    "  if not gGameSystem:IsSubmission() then b:AddTextItem('Debug Options') b:SetItemCookie(7, 6) end\n"
     " end\n"
     /* made again each time the menu opens: a menu opened while the game was
      * still loading (pausing to skip the intro) also got the game's own items
@@ -944,16 +1169,18 @@ static std::string kz_lua(void)
     " local entry = gPauseMenu.Entry\n"
     " gPauseMenu.Entry = function(self) %entry(self) if self.ListBox then self:InitMenuItems() end end\n"
     " local sub = gPauseMenu.InitSubMenus\n"
-    " gPauseMenu.InitSubMenus = function(self) %sub(self) self.gScreenPC = gScreenPC end\n"
+    " gPauseMenu.InitSubMenus = function(self) %sub(self) self.gScreenPC = gScreenPC self.gScreenTrophies = gScreenTrophies end\n"
     " local sel = gPauseMenu.SelectPressed\n"
     " gPauseMenu.SelectPressed = function(self)\n"
     "  if self.ListBox:GetSelectedItemCookie() == 7 then gMenu:PlaySound(SOUND_SELECT) self.gScreenPC:Switch(TRUE)\n"
+    "  elseif self.ListBox:GetSelectedItemCookie() == 8 then gMenu:PlaySound(SOUND_SELECT) self.gScreenTrophies:Switch(TRUE)\n"
     "  else %sel(self) end\n"
     " end\n"
     " if gPauseMenu.ListBox then\n"   /* the menu was already made: make its items again */
     "  gPauseMenu.ListBox:Clear()\n"
     "  gPauseMenu:InitMenuItems()\n"
     "  gPauseMenu.gScreenPC = gScreenPC\n"
+    "  gPauseMenu.gScreenTrophies = gScreenTrophies\n"
     " end\n"
     "end\n"
     /* the frontend's Options */
@@ -1041,11 +1268,56 @@ static std::string kz_lua(void)
     "  S.mTextLeft = x\n"
     " end\n"
     "end\n"
-    /* Extras opens on its topmost visible item (Movies 1 and 2 are hidden) */
-    "if ScreenExtrasInit and gScreenExtras and not KZEXT then\n"
+    /* the frontend's Extras: the game's items (MenuScript.FrontEnd's ScreenExtrasInit, made again here) with
+     * "Trophies" above Intro, opening the Trophies page (KZTRMAKE); Extras opens on its topmost visible item
+     * (Movies 1 and 2 are hidden) */
+    "if ScreenExtrasInit and gScreenExtras and gMainMenu and not KZEXT then\n"
     " KZEXT = 1\n"
-    " local ei = ScreenExtrasInit\n"
-    " ScreenExtrasInit = function() %ei() gScreenExtras.Selection:Select(gScreenExtras.Intro) end\n"
+    " gScreenTrophies = {}\n"
+    " ScreenTrophiesInit = function()\n"
+    "  KZTRMAKE(gScreenTrophies, B.B2.get_item_height(), 5)\n"
+    "  gScreenTrophies.ListBox:SetBackgroundImagesHD(B.B2.get_background_image(), B.B2.get_background_img_selected(), B.B2.get_background_img_empty(), B.B2.background_x_offset - 20, B.B2.background_y_offset)\n"
+    " end\n"
+    " ScreenTrophiesEntry = function()\n"
+    "  KZTRFILL(gScreenTrophies)\n"
+    "  gHeaderFooter:Show()\n"
+    "  gHeaderFooter:SetTitle(KZTRDATA and KZTRDATA.title or " + tl::lua_str(tl::words().page) + ", '')\n"
+    "  gHeaderFooter:SetTitleLeftAlign(B.B2.headerfooter_title_align_x)\n"
+    "  gHeaderFooter:SetControlsText('$FrontEnd.UpDown$  $FrontEnd.Back$')\n"
+    " end\n"
+    " ScreenTrophiesUpdate = function() KZTRUPDATE(gScreenTrophies) end\n"
+    " ScreenExtrasInit = function()\n"
+    "  gMenu:SetTextFormat(gTypefaces.SubMenuList, RIGHT, CENTER)\n"
+    "  local S, w, V = gScreenExtras, 512, SUBITEM_VSPACING\n"
+    "  local x, y = gMainMenu.Extras:GetTextRight() - w, MAIN_ITEMS_Y\n"
+    "  S.BotBattle = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.BotBattle', 2) y = y - V\n"
+    "  S.Credits = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.Credits', 2) y = y - V\n"
+    "  S.Intro = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.GameIntro', 2) y = y - V\n"
+    "  S.Trophies = gMenu:AddAlignedText(x, y, w, V, " + tl::lua_str(tl::words().page) + ", 2) y = y - V\n"
+    "  S.Movies2 = gMenu:AddAlignedText(x, y, w, V, 'Movies 2', 2) y = y - V\n"
+    "  S.Movies1 = gMenu:AddAlignedText(x, y, w, V, 'Movies 1', 2)\n"
+    "  local t = { S.Movies1, S.Movies2, S.Trophies, S.Intro, S.Credits, S.BotBattle }\n"
+    "  S.Selection = gMenu:CreateSelection()\n"
+    "  S.Selection:SetStyle(INVISIBLE, COLOR_SELECTION)\n"
+    "  for i = 1, 6 do\n"
+    "   t[i]:SetHiddenRect(x, MAIN_HEADER_Y, w, 40)\n"
+    "   t[i]:SetBackgroundImageHD('', 'SubMenuList_C', 330, 0)\n"
+    "   S.Selection:AddItem(t[i])\n"
+    "  end\n"
+    "  S.Selection:Select(S.Trophies)\n"
+    "  for i = 1, 2 do t[i]:SetInactiveColor('00000000') t[i]:SetEnabled(FALSE) t[i]:SetVisibility(0) t[i]:SetActive(FALSE) end\n"
+    " end\n"
+    " local ee = ScreenExtrasEntry\n"   /* the game's Entry moves its items (by the item's width); Trophies with them */
+    " ScreenExtrasEntry = function()\n"
+    "  %ee()\n"
+    "  gScreenExtras.Trophies:MoveTo(gMainMenu.Extras:GetTextRight() - 512 - 6, MAIN_ITEMS_Y - 3 * SUBITEM_VSPACING, 0)\n"
+    " end\n"
+    " local eu = ScreenExtrasUpdate\n"
+    " ScreenExtrasUpdate = function()\n"
+    "  if gMenu:IsPressed(JOY_SELECT) and gScreenExtras.Selection:IsSelected(gScreenExtras.Trophies) then\n"
+    "   gMenu:PlaySound(SOUND_SELECT) gMenu:SwitchToMenu('ScreenTrophies', TRUE)\n"
+    "  else %eu() end\n"
+    " end\n"
     "end\n";
     return L;
 }
@@ -1091,6 +1363,7 @@ static void create_selection(ppu_context* ctx)
 struct LiveSel { uint32_t sel; int prev, next; long long ms; };
 static LiveSel s_live[8];
 
+static void hover_select(ppu_context* ctx, uint32_t sel);   /* below, with hover */
 static void selection_update(ppu_context* ctx)
 {
     const uint32_t sel = (uint32_t)ctx->gpr[3];
@@ -1101,6 +1374,7 @@ static void selection_update(ppu_context* ctx)
         if (l.ms < slot->ms) slot = &l;   /* else the stalest */
     }
     *slot = { sel, (int)ctx->gpr[4], (int)ctx->gpr[5], t };
+    if (ctx->gpr[4] == 2) hover_select(ctx, sel);   /* up/down: a submenu */
     func_00276DC0(ctx);
 }
 static const LiveSel* live_sel(uint32_t sel)
@@ -1110,17 +1384,41 @@ static const LiveSel* live_sel(uint32_t sel)
     return nullptr;
 }
 
-static bool shown(uint32_t w) { return w && rdf(w + 0x38) == 1.0f; }
+/* A disabled item is skipped too: the frontend's Extras keeps its hidden,
+ * disabled Movies 2 at the row Trophies is drawn on (+0x38 still 1.0), and
+ * hover on it stepped toward an item the selection never lands on. */
+static bool shown(uint32_t w) { return w && rdf(w + 0x38) == 1.0f && menu_widget_enabled(vm_base[w + MENU_WIDGET_ENABLED_BYTE]); }
 static bool inside(uint32_t w, float vx, float vy)
 {
     return vx >= rdf(w + 0x50) && vx < rdf(w + 0x58) && vy >= rdf(w + 0x54) && vy < rdf(w + 0x5C);
 }
 
-/* Hover: the item under the pointer becomes the goal, and the menu is
- * stepped to it with the d-pad, one press at a time, so the game's own
- * handlers run (sounds, the tab marker, submenus). */
-struct Goal { uint32_t sel, grp, box; int target, steps; bool then_x; };   /* then_x: a click, X once there */
+/* Hover: the item under the pointer becomes the goal, and the game's thread
+ * selects it (hover_select). */
+struct Goal { uint32_t sel, grp; int target, steps; bool then_x; int at; };   /* then_x: a click, X once there; at: the index a step left */
 static Goal s_goal;
+
+/* A submenu's hovered item is selected at once, here on the game's thread
+ * just before Selection:Update, as a PC menu does: Update draws the
+ * highlight (+0x42) from the index, and the move sound is the one it plays
+ * for a key (func_002745A8). Stepped with the d-pad instead, the highlight
+ * trailed the pointer by up to a second on a fast sweep: Update takes a key
+ * only on its press, and injected presses 30 ms apart merged into one held
+ * key. The main bar is still stepped (menu_mouse): its tabs open their
+ * submenus on the key, and a written index only moved the bar's highlight. */
+static void hover_select(ppu_context* ctx, uint32_t sel)
+{
+    const Goal g = s_goal;   /* menu_mouse's thread writes it: check all of it */
+    const int cg = (int)rd32(sel + 0x18);
+    if (g.sel != sel || !g.grp || cg < 0 || cg >= (int)rd32(sel + 0x08) || g.grp != rd32(sel + 0x10) + 0x10u * cg) return;
+    if (g.target < 0 || g.target >= (int)rd32(g.grp) || g.target == (int)rd32(g.grp + 0x0C)) return;
+    if (!shown(rd32(rd32(g.grp + 8) + 8u * g.target))) return;
+    wr32(g.grp + 0x0C, (uint32_t)g.target);
+    const uint64_t r3 = ctx->gpr[3], r4 = ctx->gpr[4], r5 = ctx->gpr[5];
+    ctx->gpr[3] = rd32(0x012D330C);   /* the menu, as Update passes it */
+    func_002745A8(ctx);
+    ctx->gpr[3] = r3; ctx->gpr[4] = r4; ctx->gpr[5] = r5;
+}
 
 /* JOY_LEFT, JOY_RIGHT, JOY_UP, JOY_DOWN (0..3) as pad buttons. */
 static unsigned joy_mask(int k) { static const unsigned m[4] = { 0x0080, 0x0020, 0x0010, 0x0040 }; return k >= 0 && k < 4 ? m[k] : 0; }
@@ -1186,7 +1484,7 @@ static bool hover_one(uint32_t sel, float vx, float vy, Goal* g)
         if (d < best_d) { best_d = d; best = i; }
     }
     if (best < 0) return false;
-    *g = { sel, grp, 0, best, 0 };
+    *g = { sel, grp, best, 0, false, -1 };
     return true;
 }
 
@@ -1207,19 +1505,6 @@ static int box_row_at(uint32_t box, float vy, bool hover = false)
     else if (hover) r = std::min((int)((vy - y0) / (ih - over / (n - 1))), n - 1);   /* the box's foot: the last row */
     else r = (int)((vy - y0 + rdf(box + 0xDC)) / ih);
     return r >= 0 && r < n ? r : -1;
-}
-
-/* The d-pad press that moves the goal's menu one step toward it, 0 when there. */
-static unsigned goal_step(const Goal& g)
-{
-    if (g.box) {
-        const int cur = (int)rd32(g.box + 0x12C);
-        return cur == g.target ? 0 : cur < g.target ? 0x0040 : 0x0010;
-    }
-    const int cur = (int)rd32(g.grp + 0x0C);
-    const LiveSel* l = live_sel(g.sel);
-    if (cur == g.target || !l) return 0;
-    return joy_mask(g.target > cur ? l->next : l->prev);
 }
 
 /* gMenu:DialogBox (native func_00272670) runs its own loop until a button is
@@ -1286,11 +1571,12 @@ static void menu_mouse(void)
     if (g_kz_tick_hz >= 100) g_kz_flip_hz = ui ? 144.0 : play_hz;
     int x, y, w, h, wheel; unsigned b;
     pad_mouse_ui_state(&x, &y, &w, &h, &b, &wheel);
-    static unsigned prev_b; static int prev_x = -1, prev_y = -1, drag_x;
+    static unsigned prev_b; static int drag_x;
+    static menu_hover hover = { -1, -1, 0, 0, 0 };
     static bool drag_on;   /* the left button went down where dragging steps a slider */
     const unsigned pressed = b & ~prev_b;
     prev_b = b;
-    if (!ui || !w || !h) { prev_x = -1; s_goal = {}; return; }
+    if (!ui || !w || !h) { menu_hover_reset(&hover); s_goal = {}; return; }
     /* The menus lay out on 512 x 450, over the 16:9 frame: in the middle of a
      * widescreen picture (hud.cpp widens their layout by the window's aspect
      * over 16:9), else the frame as shown, with bars around it. */
@@ -1308,7 +1594,8 @@ static void menu_mouse(void)
         if (lb && menu_box_drivable(rd32(lb), rdf(lb + 0x38), vm_base[lb + 0x41])) { box = lb; break; }
     }
     static const bool fake_pos = getenv("PAD_MOUSE_POS") != nullptr;   /* tests: hover every tick */
-    const bool moved = x != prev_x || y != prev_y;
+    /* Moved by hand: not the window changing under a pointer standing still (menu_hover.h). */
+    const bool moved = menu_hover_moved(&hover, x, y, w, h, t, s_display_changed_ms.load(std::memory_order_relaxed)) != 0;
     if (moved || fake_pos) {
         Goal g = {};
         if (box) {
@@ -1317,13 +1604,15 @@ static void menu_mouse(void)
              * row under the pointer is selected at once, as a PC menu does;
              * the list draws its highlight from the selected index. */
             const int r = box_row_at(box, vy, true);
-            if (r >= 0 && r != (int)rd32(box + 0x12C) && option_enabled(option_at(vx, vy))) wr32(box + 0x12C, (uint32_t)r);
+            if (r >= 0 && r != (int)rd32(box + 0x12C) && option_enabled(option_at(vx, vy)) && menu_box_row_enabled(vm_base, box, r))
+                wr32(box + 0x12C, (uint32_t)r);   /* not onto a greyed row (menu_box.h) */
         } else hover_selection(vx, vy, &g);
-        if ((g.box || g.grp) && (g.box != s_goal.box || g.grp != s_goal.grp || g.target != s_goal.target))
+        if (g.grp && (g.grp != s_goal.grp || g.target != s_goal.target)) {
+            if (g.grp == s_goal.grp) g.at = s_goal.at;   /* a step on its way still counts */
             s_goal = g;
+        }
     }
 hovered:
-    prev_x = x; prev_y = y;
     const OptRow* opt = nullptr;
     /* Dragging steps the selected row only from a press that was not on a
      * cycling value or a greyed-out row: from a stale drag_x, holding the
@@ -1332,6 +1621,7 @@ hovered:
     if (pressed & 1) { drag_x = x; drag_on = false; }
     if ((pressed & 1) && s_dialog_menu) { dialog_click(vx, vy); s_goal = {}; }  /* a dialog's button, or nothing */
     else if ((pressed & 1) && (opt = option_at(vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
+    else if ((pressed & 1) && box && box_row_at(box, vy) >= 0 && !menu_box_row_enabled(vm_base, box, box_row_at(box, vy))) s_goal = {};   /* a greyed list row: nothing */
     else if ((pressed & 1) && opt && !opt->slider) {
         /* the row first, at once: the press goes to the selected row */
         if (box) { const int r = box_row_at(box, vy); if (r >= 0) wr32(box + 0x12C, (uint32_t)r); }
@@ -1358,23 +1648,48 @@ hovered:
     else if ((b & 1) && drag_on) {   /* dragging: a step every 20 virtual units */
         const float d = (x - drag_x) * 512.0f / fw;
         if (d >= 20 || d <= -20) { pad_inject(d > 0 ? 0x0020 : 0x0080, 2); drag_x = x; }
-    } else if ((s_goal.box || s_goal.grp) && t >= next_step) {
-        const unsigned step = goal_step(s_goal);
-        if (!step && s_goal.then_x && (int)rd32(s_goal.grp + 0x0C) == s_goal.target) { pad_inject(0x4000, 2); s_goal = {}; }
-        else if (!step || ++s_goal.steps > 32) s_goal = {};
-        else { pad_inject(step, 2); next_step = t + 30; }
+    } else if (s_goal.grp) {   /* a click's X once it is there */
+        const int cur = (int)rd32(s_goal.grp + 0x0C);
+        const LiveSel* l = live_sel(s_goal.sel);
+        if (cur == s_goal.target) { if (s_goal.then_x) pad_inject(0x4000, 2); s_goal = {}; }
+        else if (!l || ++s_goal.steps > 64) s_goal = {};   /* the game did not take it (~0.5 s) */
+        else if (l->prev != 2) {   /* the main bar: a d-pad step, the next once the bar moved and the key was let go */
+            if (s_goal.at >= 0 && cur != s_goal.at) { s_goal.at = -1; next_step = t + 50; }
+            if (t >= next_step) { pad_inject(joy_mask(s_goal.target > cur ? l->next : l->prev), 2); s_goal.at = cur; next_step = t + 150; }
+        }   /* else a submenu: hover_select moves it */
     }
 }
 
 /* Runs `src` in Lua state L, from a hook (see guest()). */
 static void lua_run(ppu_context* ctx, uint32_t L, const std::string& src, const char* name)
 {
-    const uint32_t sp = (uint32_t)((ctx->gpr[1] - 0x4000) & ~0xFull);
+    const uint32_t sp = (uint32_t)((ctx->gpr[1] - 0x4000) & ~0xFull);   /* the callee's stack (guest()) */
+    if (src.size() + strlen(name) + 2 > 0x4000 - 0x400 - 0x100) {   /* it would reach the hook's own frame */
+        fprintf(stderr, "[kz-lua] %s: %zu bytes do not fit on the stack: not run\n", name, src.size());
+        return;
+    }
     const uint32_t buf = sp + 0x400;   /* above the callee's frames */
     const size_t nl = strlen(name) + 1;
     memcpy(vm_base + buf, src.c_str(), src.size() + 1);
     memcpy(vm_base + buf + src.size() + 1, name, nl);
     guest(ctx, func_0007043C, L, buf, src.size(), buf + src.size() + 1);
+}
+
+/* The Trophies page's data (KZTRDATA, trophy_list.h) for state L: once, and again after a trophy unlocked
+ * (kz_trophy_gen). In pieces: lua_run copies its text to the guest's stack. */
+static void trophy_data(ppu_context* ctx, uint32_t L, bool new_state)
+{
+    static std::vector<std::pair<uint32_t, unsigned>> have;   /* state, the generation it has */
+    const unsigned gen = kz_trophy_gen();
+    auto it = std::find_if(have.begin(), have.end(), [&](const auto& e) { return e.first == L; });
+    if (it != have.end() && !new_state && it->second == gen) return;
+    if (it == have.end()) {
+        if (have.size() >= 64) have.clear();   /* shortcut: states come and go with levels; a cleared one is sent again */
+        have.push_back({ L, gen });
+        it = have.end() - 1;
+    }
+    it->second = gen;
+    for (const std::string& c : kz_trophy_page_lua(4096)) lua_run(ctx, L, c, "=kztr");
 }
 
 static void lua_binding(ppu_context* ctx)
@@ -1409,11 +1724,13 @@ static void lua_binding(ppu_context* ctx)
             s_lua_ready = false;
             if (seen) lua_run(ctx, L, probe, "=kzpcq");
             if (!seen || s_lua_ready) {
-                static const std::string lua = kz_lua();
-                lua_run(ctx, L, lua, "=kzpc");
+                /* in pieces of whole blocks (trophy_list.h): lua_run's room on the guest's stack is 15 KB */
+                static const std::vector<std::string> lua = tl::lua_blocks(kz_lua(), 12 * 1024);
+                for (const std::string& piece : lua) lua_run(ctx, L, piece, "=kzpc");
                 static const bool tr = getenv("KZ_LUA_TRACE") != nullptr; static unsigned runs;
-                if (tr) fprintf(stderr, "[kz-lua] script %u in state %08X\n", ++runs, L);
+                if (tr) fprintf(stderr, "[kz-lua] script %u in state %08X (%zu pieces)\n", ++runs, L, lua.size());
             }
+            trophy_data(ctx, L, !seen);
             /* KZ_DEBUG_GIVE (testing; debug_give.h): weapons for the player, once a state has one */
             static const std::string give = debug_give_lua(getenv("KZ_DEBUG_GIVE"));
             if (!give.empty()) lua_run(ctx, L, give, "=kzgive");
@@ -1475,18 +1792,18 @@ void kz_pc_options_register(void)
     if (getenv("PAD_MOUSE_STICK")) return;
     ini_load();
     const char* e = getenv("PAD_MOUSE_SENS");
-    g_look_k   = (e ? (float)atof(e) : 1.0f) * 0.022f * 3.14159265f / 180.0f / 2.27f;
+    g_look_k   = (e ? (float)atof(e) : 1.0f) * KZ_LOOK_K;
     g_look_log = getenv("KZ_LOOKLOG") != nullptr;
     g_pad_mouse_direct = 1;
-    ppu_register_function(0x00291FA8, player_look);
-    ppu_register_function(0x00185100, lua_binding);
-    ppu_register_function(0x00272670, dialog_box);
-    ppu_register_function(0x002750D8, add_option<func_002750D8, false>);
-    ppu_register_function(0x00275200, add_option<func_00275200, false>);
-    ppu_register_function(0x00275330, add_option<func_00275330, true>);
-    ppu_register_function(0x00275460, add_option<func_00275460, true>);
+    ppu_register_function(KZ_GA(0x00291FA8), player_look);
+    ppu_register_function(KZ_GA(0x00185100), lua_binding);
+    ppu_register_function(KZ_GA(0x00272670), dialog_box);
+    ppu_register_function(KZ_GA(0x002750D8), add_option<func_002750D8, false>);
+    ppu_register_function(KZ_GA(0x00275200), add_option<func_00275200, false>);
+    ppu_register_function(KZ_GA(0x00275330), add_option<func_00275330, true>);
+    ppu_register_function(KZ_GA(0x00275460), add_option<func_00275460, true>);
     std::thread([] { for (;;) { menu_mouse(); std::this_thread::sleep_for(std::chrono::milliseconds(8)); } }).detach();
-    ppu_register_function(0x00275978, add_list_box);
-    ppu_register_function(0x0026D03C, create_selection);
-    ppu_register_function(0x00276DC0, selection_update);
+    ppu_register_function(KZ_GA(0x00275978), add_list_box);
+    ppu_register_function(KZ_GA(0x0026D03C), create_selection);
+    ppu_register_function(KZ_GA(0x00276DC0), selection_update);
 }

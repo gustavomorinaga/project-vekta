@@ -14,10 +14,9 @@ it never edits a release, pushes or tags.
   3 assets are exactly the ones release.yml publishes: project-vekta-<version>-source.tar.gz (pack_source.py), the
     Windows setup program project-vekta-<version>-setup.exe (build_setup.py), the Windows folder as a zip,
     project-vekta-<version>-windows.zip (assemble_payload.py --zip), after 0.2.0 the Linux folder,
-    project-vekta-<version>-linux.tar.xz (assemble_payload.py --platform linux --tar; a .tar.gz up to 0.6.0), a
-    .sha256 for each, and SHA256SUMS
-  4 (with --assets) each .sha256 matches its file and agrees with SHA256SUMS, and SHA256SUMS lists exactly those
-    files
+    project-vekta-<version>-linux.tar.xz (assemble_payload.py --platform linux --tar; a .tar.gz up to 0.6.0),
+    SHA256SUMS, and up to 0.7.0 a .sha256 for each file
+  4 (with --assets) SHA256SUMS lists exactly those files and matches them, and up to 0.7.0 each .sha256 does too
   5 (with --root) README.md and site/index.html link releases/tag/<tag>
 Prints one line per problem; exit 0 only when there are none.
 """
@@ -36,9 +35,14 @@ import release_version  # noqa: E402
 SUMS = "SHA256SUMS"
 
 
+def per_file_sums(version):
+    """Up to 0.7.0 each file was published with its own .sha256 beside it; from 0.8.0 SHA256SUMS alone."""
+    return release_version.key(version) < release_version.key("0.8.0")
+
+
 def files(version):
-    """The release's files, each published with a .sha256 beside it and listed in SHA256SUMS. The Linux folder comes
-    with the releases after 0.2.0: a .tar.gz up to 0.6.0, a .tar.xz from 0.7.0 on."""
+    """The release's files, each listed in SHA256SUMS. The Linux folder comes with the releases after 0.2.0: a
+    .tar.gz up to 0.6.0, a .tar.xz from 0.7.0 on."""
     out = [pack_source.name(version), f"project-vekta-{version}-setup.exe", f"project-vekta-{version}-windows.zip"]
     v = tuple(int(x) for x in version.split("."))
     if v > (0, 2, 0):
@@ -47,7 +51,7 @@ def files(version):
 
 
 def expected_assets(version):
-    return [n for f in files(version) for n in (f, f + ".sha256")] + [SUMS]
+    return [n for f in files(version) for n in ((f, f + ".sha256") if per_file_sums(version) else (f,))] + [SUMS]
 
 
 def check_release(rel, tag, version):
@@ -111,6 +115,8 @@ def check_hashes(d, version):
         actual = sha256_file(p)
         if sums.get(n) != actual:
             errs.append(f"{SUMS} entry for {n} is {sums.get(n)!r}, file is {actual}")
+        if not per_file_sums(version):
+            continue
         sp = p + ".sha256"
         if not os.path.exists(sp):
             errs.append(f"{n}.sha256 not downloaded")

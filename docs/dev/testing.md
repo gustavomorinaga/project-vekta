@@ -26,6 +26,22 @@ which kinds fire where, and the host test: [crash-reports.md](crash-reports.md).
   profile, `15:0x0008,25:0x4000,35:0x0008,45:0x4000,60:0x4000,66:0x4000,...,120:0x4000` reaches Level 1. Do not press
   START late (during the level's opening movie): the pause request queues and opens the pause menu when the level
   starts.
+- `PAD_FILE=<path>` presses the button mask written into the file (`0x4000`, or `0x0040 4` for 4 reports) and empties
+  it, so a driver outside the game can press what the screen needs. `PAD_SCRIPT_1`..`PAD_SCRIPT_3` and
+  `PAD_FILE_1`..`PAD_FILE_3` do the same for ports 1 to 3 (player 2 is port 1); a port takes them only while it reads
+  connected.
+- `PAD_VIRTUAL=xbox[,ps5,...]` (`xbox`, `xbox360`, `ps4`, `ps5`, `switch`, `steam`) plugs in SDL virtual controllers,
+  in that order (patch 4019). Pad 0 reads `PAD_VIRTUAL_FILE`, pad n `PAD_VIRTUAL_FILE_n`: one line
+  `buttons lx ly rx ry lt rt` (an `SDL_CONTROLLER_BUTTON_*` bit mask in hex, sticks -32768..32767, triggers
+  0..32767), or `detach` to unplug that pad and `attach` to plug it in again (it comes back into the port it had).
+  `PAD_VIRTUAL_KEYS=n` makes the keyboard drive virtual pad n instead of port 0, for a pad + pad test by hand with
+  one real controller; the mouse stays player 1's. A virtual pad takes the controller slot after the real ones SDL
+  found first.
+- Two players (patch 4020, `libs/input/pad_assign.h`): the game's number of local players (`[kz] 2 local player(s)`)
+  moves the pads. With one pad, the keyboard and mouse are player 1 (port 0) and the pad player 2 (port 1); with two
+  or more, the first pad joins the keyboard and mouse as player 1 and the second is player 2. With one player nothing
+  moves, but port 1 reads connected (neutral) whenever a pad is there, so the menu's Two Player is enabled. The log
+  line `[cellPad] N player(s), ...: port 0 <- slots ..., port 1 <- ...` shows each change.
 - `PAD_STICK="lx,ly,rx,ry,from,to"` holds the sticks in a time window; `PAD_MOUSE_POS`/`PAD_MOUSE_POS_FILE` simulate the
   mouse pointer in menus.
 - `KZ_DEBUG_MENU=1` adds the pause menu's Debug Options; its Next Level ends the level on the VICTORY screen.
@@ -53,7 +69,8 @@ which kinds fire where, and the host test: [crash-reports.md](crash-reports.md).
 
 - `PS3RECOMP_VK_DUMP=dir/f%06u.ppm` with `PS3RECOMP_VK_DUMP_EVERY=<frames>` or `PS3RECOMP_VK_DUMP_MS=<ms>` writes frames;
   `tools/ppm_sheet.py` makes a contact sheet.
-- F12 (or `PS3RECOMP_CAPTURE_TRIGGER=<file>`) captures the next frames' passes, textures and draws.
+- F12, with `PS3RECOMP_CAPTURE_KEY=1` (off by default, so releases have no debug key; patch 2089), or
+  `PS3RECOMP_CAPTURE_TRIGGER=<file>` captures the next frames' passes, textures and draws.
 - `RSX_ENGINE_PASS_DUMP*`, `RSX_ENGINE_PS_DEBUG` and `RSX_ENGINE_STATE_LOG` dump passes and state per draw.
 - `KZ_POKE=<file>` is re-read every second: a line `capture` takes an F12 capture from a script; `wv <value> <n>` logs
   the next stores of a value with guest stacks (also `PPU_WVAL=<0xvalue>`, with `PPU_WVAL_LO`/`_HI`/`_GATE`; the
@@ -142,7 +159,7 @@ What changes under RenderDoc (RenderDoc 1.46 on Linux, 2026-11-13):
   directory the run folder (`work/vfs`), and the environment `tools/play.sh` exports (`PS3RECOMP_VK_GUEST_PROGRAMS=1`, `GCM_PARK_SKIP=1`, `PS3RECOMP_VK_WINDOW=1`).
 - **Windows**: RenderDoc's Launch Application on `KZ1HD.exe` in the installed folder, working directory that folder,
   arguments as `scripts\play.cmd` (`tools/release/launch.py --dry-run` prints them) passes them.
-- In the game, **F12** takes a RenderDoc capture of the next frame together with the port's own pass capture
+- In the game, with `PS3RECOMP_CAPTURE_KEY=1`, **F12** takes a RenderDoc capture of the next frame together with the port's own pass capture
   (`capture_<date>_<time>/`, below; ps3recomp patch 2066); RenderDoc's own capture keys are turned off, so one press
   is one capture. `PS3RECOMP_CAPTURE_TRIGGER=<file>` and `KZ_POKE`'s `capture` do the same from a script. The port
   finds RenderDoc only when it is already in the process; it never loads it.

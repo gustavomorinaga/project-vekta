@@ -17,10 +17,15 @@ has, for the PC menu), 2050 (per-object motion pairs, on by default), 2051 (FSR 
 | `PS3RECOMP_TEMPORAL_OBJECT_MOTION` | `0` turns per-object motion vectors off (default on) |
 | `PS3RECOMP_TEMPORAL_DUMP` | writes each frame's colour, depth, camera, motion and velocity, for offline checks |
 
-In the game the choice is PC > "Temporal Upscaler (on restart)" (the `temporal` key of `kz1hd_pc.ini`: `off`,
-`fsr3-<mode>` or `dlss-<mode>`); an upscaler the build does not have shows as "(not built)". Like the internal scale,
-it takes effect at the next start, and a window or display-mode change during play also changes the scene resolution
-only at the next start.
+In the game the choice is PC > "Temporal Upscaler" (the `temporal` key of `kz1hd_pc.ini`: `off`,
+`fsr3-<mode>` or `dlss-<mode>`); an upscaler the build does not have shows as "(not built)". FSR 3.1 turns on, off
+or to another mode at once, also in a game started without an upscaler: the device is made with FSR 3.1's features
+whenever the build and the GPU have them (`PS3RECOMP_FSR3_LIVE=0`: not), and the pipelines made before get their
+velocity variant at their next draw (ps3recomp patch 2096). DLSS applies at once only in a game started with DLSS
+(another mode, or off and on again); otherwise its choices say "(on restart)", as NGX's extensions are chosen when
+the device is made. A window, resolution, display-mode or internal-scale change during play applies at once (ps3recomp patch
+2093): the output becomes the new frame size, the scene the upscaler's render size for it, DLSS's feature or FSR 3.1's
+context is made again and the history starts over.
 
 The output is the size the scaling already gave: the window's with `PS3RECOMP_VK_SCALE_FIT`, or
 `PS3RECOMP_VK_SCALE` times 1280x720. The scene is drawn at the size the upscaler asks for that output; Quality at
@@ -138,6 +143,13 @@ The conventions were checked this way:
   the frames with motion with y up and z = 2d-1.
 - **Jitter sign:** as in the DLSS programming guide, the value is the image's offset, x to the right and y down. FSR
   uses the same convention.
+
+**Split screen** (patch 2092, 2026-11-26): the pass takes one camera and one jitter per frame, and a two-player
+match draws two views into the scene. While the game has two local players (`kz_players_sync`), the port calls
+`rsx_temporal_hold(1)`: no jitter, and the scene end skips the temporal pass, so the scene (still at the render
+size chosen at start) takes the plain scaled path. Back to one player, the pass runs again and its history starts
+over. Checked with FSR 3 quality in Battlefields (2P: both views; 1P: 3600 frames upscaled); DLSS takes the same
+skip but was not run.
 
 ## Results (Level 7 route, unpaced)
 

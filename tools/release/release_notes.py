@@ -58,6 +58,12 @@ FIXES_052_NOTE = ("This release has been tried only on the maintainer's machine 
 FIXES_053_NOTE = ("This release has been tried only on the maintainer's machine (Windows: the test setup installed, "
                   "built and played from both the disc and the PlayStation Store copies); no other machine has built "
                   "it yet. Reports of an install or a build elsewhere, working or not, are welcome as issues.")
+# v0.8.0: gate 2 relaxed a seventh time (maintainer's decision, 2026-11-27), after the test setup on his Windows.
+FIXES_080_NOTE = ("This release has been tried only on the maintainer's machine (Windows: the test setup installed "
+                  "over 0.6.0 and played, by one and two players, and the fixes that test led to measured on the same "
+                  "PC; Linux: a build of the same code loaded each of the campaign's 36 sections); no other machine "
+                  "has built it yet. Reports of an install or a build elsewhere, working or not, are welcome as "
+                  "issues.")
 # v0.5.4: the fix was confirmed on the reporter's own Windows 11 machine (issue #94, 2026-11-20).
 FIXES_054_NOTE = ("The fix in this release was confirmed on the reporter's own Windows 11 machine with a test build of "
                   "the same code (#94): the setup, given the PATH that had stopped 0.5.3, decrypted both files with "
@@ -118,9 +124,16 @@ NEED_060 = ("you need your own Killzone HD (NPUA80856) from the Killzone Trilogy
             "it is installed in your RPCS3, the installers use it and your RPCS3 makes the decrypted copy of the EBOOT, "
             "otherwise you give that decrypted file yourself. No PS3 system software is needed")
 
+# From 0.8.0 the European edition builds too: the Store's (NPEA00418, through RPCS3 like the USA Store copy) and the
+# disc (BCES-01743, whose EBOOT the official RPCS3 decrypts).
+NEED_080 = NEED_060.replace("you need your own Killzone HD (NPUA80856) from the Killzone Trilogy disc " + STORE_COPY,
+                            "you need your own Killzone HD (NPUA80856) from the Killzone Trilogy disc " + STORE_COPY +
+                            ", or the European edition, from its disc (BCES-01743) or the PlayStation Store "
+                            "(NPEA00418, through your RPCS3 too)")
+
 
 def need_text(v):
-    return (NEED_060 if v >= (0, 6, 0) else NEED_053 if v >= (0, 5, 3) else NEED_050 if v >= (0, 5, 0) else
+    return (NEED_080 if v >= (0, 8, 0) else NEED_060 if v >= (0, 6, 0) else NEED_053 if v >= (0, 5, 3) else NEED_050 if v >= (0, 5, 0) else
             NEED_PREPARED)
 
 
@@ -191,6 +204,8 @@ def notes(version, entry, first=False):
         files = files.replace("setup program: run.cmd builds, play.cmd plays.",
                               "setup program: Project Vekta.exe builds the first time and then plays (scripts\\run.cmd "
                               "asks for your files step by step).")
+    if v >= (0, 8, 0):   # from 0.8.0 SHA256SUMS alone: no .sha256 beside each file (fewer assets)
+        files = files.replace(" (and a .sha256 beside each file).", ".")
     install_first = v > INSTALL_FIRST
     return "\n\n".join([
         f"Project Vekta {version}, {kind}: {STATUS}, see [docs/RELEASE-CRITERIA.md]({blob}/docs/RELEASE-CRITERIA.md).",
@@ -199,7 +214,8 @@ def notes(version, entry, first=False):
         f"See [CHANGELOG.md]({blob}/CHANGELOG.md) for the full list.",
         *([] if install_first else [files]),
         *({"0.1.0": [FIRST_BUILD_NOTE], "0.2.0": [SETUP_BUILD_NOTE], "0.3.0": [OVER_020_NOTE], "0.5.0": [INSTALL_050_NOTE], "0.5.1": [INSTALL_050_NOTE],
-           "0.5.2": [FIXES_052_NOTE], "0.5.3": [FIXES_053_NOTE], "0.5.4": [FIXES_054_NOTE]}.get(version, [])),
+           "0.5.2": [FIXES_052_NOTE], "0.5.3": [FIXES_053_NOTE], "0.5.4": [FIXES_054_NOTE],
+           "0.8.0": [FIXES_080_NOTE]}.get(version, [])),
     ]) + "\n"
 
 

@@ -7,6 +7,146 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-28 (pre-release)
+
+### Added
+- Trophies in the game (#180, #181): when you earn one, a card slides in at the top right with the trophy's picture
+  from your game's trophy set, its name, its grade and how many of the 59 you have, with a short sound made for
+  Project Vekta ("Trophy Notices" and "Trophy Sound" on the PC page). A Trophies page in the pause menu and in Extras
+  lists all 59 with the day you earned each; without the trophy set, it says so. The words follow the game's
+  language. Started from RecompLauncher, the game reports its trophies to the launcher (Recomp Achievements), which
+  shows its own toast instead of the card; the game goes online for none of it ([docs/PRIVACY.md](docs/PRIVACY.md)).
+- More frame-rate limits on the PC page and in RecompLauncher: 120, 165, 240 and Unlimited (`fps_limit = 0`, a
+  1000 Hz game clock), besides 30, 60 and 144. Experimental, for fast PCs and high-refresh monitors; 60 stays the
+  default ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
+- RecompLauncher: the game's page lists the PC settings (display, picture, upscaling, mouse, sound and language),
+  read from and written to `kz1hd_pc.ini`, greyed out where the game's PC page greys them; and a PlayStation Store
+  package or a decrypted EBOOT.elf that matches the US copy is shown as verified.
+- RecompLauncher: the game box also takes the European edition, the folder RPCS3 installed it in (NPEA00418) or
+  your European disc copied to the PC (BCES-01743), and a decrypted EBOOT.elf of the European edition is shown as
+  verified. The release notes name the European edition too.
+- The European edition of Killzone HD (NPEA00418, from the European PlayStation Store): the build finds it in the game
+  folder, lifts it with its own addresses and plays it in the language the system asks for (its archive has English,
+  French, German, Italian, Spanish and Dutch), with its saves in their own folder. Install it in your RPCS3 with its
+  licence and choose "Use my RPCS3 install".
+- The European disc of Killzone HD (BCES-01743): give a copy of the disc's folder to `--disc FOLDER` (or "From my
+  Killzone Trilogy disc" in the setup). Its files are the European edition's; the official RPCS3 only decrypts a copy
+  of its `EBOOT.BIN`, and the archive is read where it is ([docs/GETTING-FILES.md](docs/GETTING-FILES.md)).
+- Two players on one PC (Game > Battlefields > Two Players, split screen): "Two Players" is now enabled with a single
+  controller, whatever the Controllers setting. With one controller, player 1 plays on the keyboard and mouse and
+  player 2 on the controller; with two or more, the first controller and the keyboard and mouse are player 1 and the
+  second controller is player 2. The mouse turns only player 1's view (it used to turn both), and player 1's rumble
+  no longer shakes player 2's controller. Each view's HUD follows the HUD Size and HUD Position settings in its own
+  half of the screen, on a 16:9 display and a wider one, and is one player's HUD at half its size: the health and
+  ammo panels keep their shape (the PS3 game squashes them in split screen), the ammo count sits centred on its
+  bar, and the HUD's text (timer, scores, ammo count, prompts) keeps its shape too. Player 2's HUD has the same
+  margins as player 1's (the PS3 game draws it 20 pixels higher, so its timer and scores touched the split line).
+  With FSR 3 or DLSS on (Temporal), split screen shows both views: the temporal upscaler rests while two players
+  play, and the scene is drawn at the upscaler's render size and stretched to the screen as with a lower Resolution
+  Scale (patch 2092). One-player games are unchanged.
+
+### Changed
+- The release page has fewer files: `SHA256SUMS` lists the SHA-256 of every download, and the separate `.sha256`
+  file beside each one is gone (`sha256sum -c --ignore-missing SHA256SUMS` checks what you downloaded).
+- Trophies are kept more safely (#180): the trophy file is written in full to a temporary file and then put in
+  place, so a crash or a power cut while saving keeps the old file. With a debug option that changes the game or input
+  from a control script, trophies are not stored, and the log says so
+  ([docs/dev/trophies.md](docs/dev/trophies.md#debug-options-that-block-trophies)).
+- F12 no longer takes a developer capture (a `capture_<date>_<time>` folder in the game's folder): it was on in
+  every build, and F12 is also Steam's screenshot key. Developers turn it on with `PS3RECOMP_CAPTURE_KEY=1`
+  (ps3recomp patch 2089).
+- The project site is lighter, faster and usable by everyone: screenshots as small WebP copies (the full PNG one
+  click away), its own font file instead of Google Fonts, no layout jumps while it loads, and the whole site checked
+  against WCAG 2.2 AA in both themes ([docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md#the-project-website)).
+- The site works with a keyboard alone and with a game pad (Xbox, PlayStation, Nintendo or generic), with the pad's
+  button pictures in the footer and a **Controls** list of every key and button.
+- The site moved to the root of its address (<https://gustavomorinaga.github.io/project-vekta/>); the old `/site/`
+  address sends you there. New: a FAQ section, a page for unknown addresses, a sitemap and link previews, and a
+  printout of every section.
+- Known issues: how fast each multiplayer map runs with the most bots, and what a wide field of view costs (9-12 %
+  at 120).
+- The site's News shows the first 8 items of each release and links the rest in the changelog, so the home view
+  stays within its weight budget as a release grows.
+- The docs are brought up to this release: the install, FAQ, status and troubleshooting pages name the European
+  disc, split screen and the trophies; the privacy page says where the compiled shaders are kept; the known issues
+  say what was not yet run (split screen with two people, the European edition past each level's start, the
+  Windows shader cache on a real Windows).
+
+### Fixed
+- Windows: the shader and pipeline caches were off, so every run compiled the game's shaders again and stuttered
+  where they were first met. They now live in the install's `work\vk-cache` (removed with the game); a damaged
+  `pipelines.bin` is ignored instead of handed to the graphics driver (patch 2099).
+- Windows (#121): the controllers, the keyboard and the mouse were read only 64 times a second, in the steps of the
+  Windows system timer, so above 60 fps the view turned and the gun swayed in small jumps, and a press or a stick
+  could arrive a frame late. They are read every 4 ms, as on Linux (patch 4022).
+- Split screen: the game's helper jobs write parts of its graphics command stream while it is being read, and the
+  reader now waits for a part still being written in two more cases: a write that covers a waiting point puts that
+  point last (patch 1023), and a command whose data runs into an unwritten part waits for it instead of reading the
+  wait as data (patch 2103). A 2-player session on Windows twice showed a broken HUD and pause menu after such a
+  misread; long scripted matches never showed it, so these are precautions until it is seen in play again.
+- Menus with the mouse (#180): hovering skips greyed-out items and selects a submenu's item at once, so the
+  highlight keeps up with the pointer and a click opens Extras > Trophies.
+- PC page with the mouse: after a Display Mode or Resolution change the selection stays on the row you were on. It
+  jumped to whatever row the new window put under the pointer (often Frame Rate Limit), so the next left or right
+  changed that row instead: the window changing under a pointer standing still counted as a mouse move.
+- Mouse yaw turns by the same amount whatever the frame times: the game turns at the mean of a frame's turn rate and
+  the last one's, so with frames of different lengths (at 144 when it dips, and at 240 and Unlimited) a flick turned
+  up to 14 % more or less than its counts.
+- Closing the game's window now ends the game also when the game has stopped responding (it showed no new frames):
+  after 2 s the game quits as Quit Game does. On Windows such a game could not be closed at all, only from the Task
+  Manager (ps3recomp patch 2090: the window has a thread of its own).
+- A new resolution or display mode (window, borderless, fullscreen, Alt+Enter, a window resized by hand) is drawn at
+  its full detail at once: the scene kept the size the game started with and was stretched until the next start.
+  The Internal Resolution setting applies at once too, with DLSS and FSR 3.1 as well (ps3recomp patch 2093).
+- Aspect Ratio and Widescreen apply at once: the picture takes its new shape without a restart (ps3recomp patch
+  2094).
+- Anisotropic Filtering applies at once (ps3recomp patch 2095).
+- The Temporal Upscaler applies at once for AMD FSR 3.1: on, off or another mode, also when the game started without
+  it. DLSS still needs a restart unless the game started with DLSS; its choices then say "(on restart)" (ps3recomp
+  patch 2096).
+- RecompLauncher: the game is "Easy Setup" again, as in 0.6.0. Since 0.7.0 the game folder and the disc were two
+  optional boxes, and RecompLauncher counts Easy Setup only for a required one; now one box takes the installed
+  folder, the disc's folder or its DATA000.PKG.
+- Extras > Game Intro plays the whole opening movie again with "Opening Movie" off. The option skipped every
+  showing of the movie, so Extras showed a black frame and went back to the menu; now it only skips the one at
+  start-up.
+- No more red lines along the top and bottom of the movies with an internal resolution above 1x (a higher
+  resolution, DLSS or FSR; #158). The game draws each movie frame from a larger texture, and the scaled picture
+  reached the rows past the frame; at 1x nothing changes.
+- Extras > War Scenes picked with the mouse plays its bot battle instead of going straight back to the menu. The
+  click's press lasted past the loading screen, and any button ends War Scenes, as on the PS3.
+- At 144 fps a few game clock ticks (15 every 5 seconds) came 1 ms late, a slightly longer frame between two short
+  ones: the 144 Hz rate is now stored a hair above 0.144 ticks per ms, as the game stores its own 30 Hz one.
+- The game no longer stays on a black window forever after an earlier first run was stopped while it was writing
+  its file cache (an empty or missing `cache.dat` under `work/vfs/cache/BCUS98116/fios`, or `BCES01743/fios` for the
+  European disc): at start the port removes a cut-short cache, and the game makes a new one, the same bytes, as on a
+  first run. The European PlayStation Store copy keeps no such cache.
+- The launcher no longer calls a session "hang-killed" when the game stopped showing frames for a while, recovered
+  and was then quit normally (it showed "exit 0: ok (hang-killed)"): a hang counts only when the game was still
+  stuck at the end.
+- Level Select's SELECT CHARACTER: the mouse no longer picks a character the level cannot be played with (the
+  greyed rows). Hovering one selected it, and Select then started the level as that character; now the mouse, like
+  the pad, leaves greyed rows alone.
+- Mouse look (#121): looking up and down now turns the same amount per mouse movement as turning left and right, at
+  the same slider value; before, vertical look was about a quarter as fast. Horizontal look is unchanged.
+- Frame pacing at the 60 fps limit (#121): every frame is now shown for the same time in every V-Sync mode.
+  Before, the frames alternated between about 14 and 21 ms unless V-Sync was set to the VRR mode. The 30 fps limit
+  follows the same 59.94 Hz clock and is still uneven ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
+- Mouse look (#121): mouse movement made while the game window was out of focus, just before a menu opened or as
+  the pointer was captured again no longer turns the view all at once afterwards (a sudden jump or flick).
+- Mouse look (#121): a frame that runs slow no longer turns the view twice as far for the same mouse movement (most
+  often at the 144 fps limit).
+- Frame rate at the 60 fps limit in heavy scenes: a frame that takes a little more than 1/60 s is now shown as soon
+  as it is done. It waited for the next 1/60 s tick, and the game starts its next frame only once the last one is
+  shown, so such scenes (two players in split screen at a high resolution, or a slower PC) dropped between 60 and 30
+  fps: a 2-player match at 3440x1440 on Windows ran at about 44 fps, with 30 to 71 frames of 50 ms or more in 3
+  minutes, and now runs at about 51, with 1 to 7. Frames that fit in 1/60 s are shown as before, and no two frames
+  less than 1/60 s apart.
+- Windows: the worker that takes the post-processing chain's jobs never paused while it waited for one (a pause of
+  50 microseconds is none there), so it kept a whole CPU core busy all game long. It now naps while idle: a 2-player
+  match at 3440x1440 ran at about 67 fps instead of 59 at the 144 fps limit and about 54 instead of 50 at the 60
+  limit, 1 player a little better too, with one core less in use.
+
 ## [0.7.0] - 2026-11-23 (pre-release)
 
 ### Added

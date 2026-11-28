@@ -23,7 +23,11 @@ is measured against. The first preview will be v0.1.0.
    its test setup, with both fixes, was installed and built on the maintainer's Windows; its notes say so and
    ask for reports. **Relaxed a sixth time for v0.5.3** (the maintainer's decision, 2026-11-19): its test setup was
    installed, built and played on the maintainer's Windows from both the disc and the PlayStation Store copies; its
-   notes say so and ask for reports. For every other release the gate applies as written.
+   notes say so and ask for reports. **Relaxed a seventh time for v0.8.0** (the maintainer's decision, 2026-11-27):
+   its test setup was installed over 0.6.0 and played on the maintainer's Windows, by one and two players, the fixes
+   that test led to (#188) were measured on the same PC, and on Linux a build of the same code loaded each of the
+   campaign's 36 sections; its notes say so and ask for reports. For every other release the gate applies as
+   written.
 3. **Known issues listed** in [KNOWN_ISSUES.md](KNOWN_ISSUES.md), and a `CHANGELOG.md` section for the version.
 4. **One version string** in the tag, `CHANGELOG.md` and `CITATION.cff`.
 5. **SHA256SUMS** published beside any file the release carries.
@@ -32,7 +36,8 @@ is measured against. The first preview will be v0.1.0.
 
 ## How a release is made
 
-A release carries four files (three up to 0.2.0, which had no Linux folder), each with a `.sha256`, and `SHA256SUMS`. None holds anything of the game; each builds
+A release carries four files (three up to 0.2.0, which had no Linux folder) and `SHA256SUMS` (up to 0.7.0, also a
+`.sha256` beside each file). None holds anything of the game; each builds
 the port from the player's own files ([BUILDING.md](BUILDING.md)).
 
 - `project-vekta-X.Y.Z-source.tar.gz`: the tagged tree with ps3recomp at its pinned commit
@@ -43,10 +48,14 @@ the port from the player's own files ([BUILDING.md](BUILDING.md)).
 - `project-vekta-X.Y.Z-linux.tar.xz` (a `.tar.gz` up to 0.6.0): the Linux folder (`tools/release/assemble_payload.py --platform linux --tar`,
   the same bytes from the same commit): the sources, the patched ps3recomp and the pinned Zig toolchain.
 
-1. With the gates above met, on an up-to-date `main`: `python3 tools/release/bump_version.py X.Y.Z`. It writes
-   `VERSION`, `CITATION.cff`, the README's release link and the `CHANGELOG.md` entry (from `## [Unreleased]`),
+Work for a release lands on its own branch, `release/vX.Y.Z`, made from `main` when the work starts; pull requests
+target that branch, never `main`, and work branches are never named `release/*`.
+
+1. With the gates above met, on an up-to-date `release/vX.Y.Z`: `python3 tools/release/bump_version.py X.Y.Z`. It
+   writes `VERSION`, `CITATION.cff`, the README's release link and the `CHANGELOG.md` entry (from `## [Unreleased]`),
    regenerates the project page and checks the version mentions and the release notes.
-2. Commit that ("Release vX.Y.Z"), merge it through a pull request, then tag the merge commit `vX.Y.Z` and push the tag.
+2. Commit that ("Release vX.Y.Z"), merge it into `release/vX.Y.Z` through a pull request, then tag the merge commit
+   `vX.Y.Z` and push the tag. A tag never moves: a later fix is a new version.
 3. `.github/workflows/release.yml` checks the tag against `VERSION`, writes the notes from the `CHANGELOG.md` entry,
    builds the four files, installs and uninstalls the setup program on a Windows runner, builds the Linux folder's
    toolchain in a Debian 11 container with no compiler, signs the four files' build provenance (the `attest` job:
@@ -54,6 +63,8 @@ the port from the player's own files ([BUILDING.md](BUILDING.md)).
    pre-release with them. Read the draft and publish it by hand.
 4. Publishing runs `.github/workflows/release-check.yml`, which checks the published release against the tag
    (`tools/release/release_check.py`): title, pre-release flag, the files, their sums, and the links.
+5. After publishing, merge `release/vX.Y.Z` into `main` through a pull request ("Release vX.Y.Z"), so `main` holds
+   the released content.
 
 A dry run (Actions, release, "Run workflow") builds the files and previews the notes without publishing anything.
 Its "attest" box also runs the `attest` job on the dry run's files: tick it to try that job before a tag (after a

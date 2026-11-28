@@ -1,10 +1,22 @@
 # Known issues
 
-Last checked 2026-11-11. Each item says what happens, where, and what to do about it today. Details for developers
-are linked.
+Last checked 2026-11-27, for 0.8.0. Each item says what happens, where, and what to do about it today. Details for
+developers are linked.
 
 ## Game
 
+- **Frame-rate limits of 120, 165, 240 and Unlimited are experimental (2026-11-26).** They run the game clock at the
+  limit (Unlimited: 1000 Hz, the finest the game's millisecond timer allows), as the 144 Hz mode does, so they share
+  its weapon ghosting and shaking below. Above the limit the frame rate is the PC's, mostly the speed of one
+  processor core: in Level 1 (2026-11-26, VADER, the maintainer's i7-11700K, the game on 4 cores, V-Sync off, 1280x720 window) 120
+  held 119.9 fps (1 % low 86), 144 held 143.9 (111), 165 held 164.7 (115), 240 ran 174 (105) and Unlimited 183 (101),
+  the game's main thread about 95 % busy from 165 up; the game clock kept real time within 0.1 % at every limit.
+  Mouse look turns as at 60 at every limit (0.04365 degrees per count; flicks and slow sweeps injected in Level 1,
+  within 1.7 % at 60, 144, 240 and Unlimited).
+  A heavier place runs lower: in Level 1's opening battle on the same PC (2026-11-27, scripted input, no window)
+  the 144 limit ran at 115 to 123 fps (the 0.7.0 build: 118 to 120 in the same run), 240 at 121 and Unlimited at 120,
+  with the game clock exact at each.
+  Reports of how they run on your machine are welcome. The default 60 is not affected.
 - **First-person weapon "ghosting" in the 144 Hz mode.** In busy places (the concrete yard with the Helghast dropships
   in chapter 9, "Hidden Pasts", identified by the maintainer on 2026-11-12), on rare frames the whole first-person
   weapon shows its previous frame's pose while the world moves; the PS3's motion blur then doubles it. Only with the
@@ -19,6 +31,10 @@ are linked.
   previous pose, so it is not the ghosting above; with motion blur a large step looks doubled. Seen with the main
   branch's build too, and the same with `PS3_SPURS_WANTED=0` and with `KZ_FRAME_WAIT_SPIN=1`: not caused by the SPURS
   default or the frame clock wait. Cause not known yet.
+- **Uneven frames at the 30 fps limit (2026-11-26).** In Level 1 with the frame-rate limit at 30, frames are shown
+  17, 33 or 50 ms apart instead of an even 33 (p99 50.0 ms, 1 % low 20 fps, V-Sync off, headless; the same on the
+  release branch before and after the 60 fps latency work; again on 2026-11-27, where about a quarter of the
+  2-second stretches had a 50 ms frame). 60 fps is even. Workaround: play at 60.
 - **One crash when a rocket exploded in Level 11 (2026-11-11).** At 144 Hz in `11.SDDockingBay` the game closed
   once when a rocket launcher shot exploded: an SPU job's host stack was 8 bytes off alignment. Not seen again in two
   full plays of the chapter. If it happens, keep `play.log` and the core and play on with the stack tripwire build
@@ -29,6 +45,13 @@ are linked.
   loads, so it is not a steady leak. If a very long session ever crashes or stutters while a level loads, look
   at it first: `KZ_STATS=1` (on in `tools/play.sh`) logs it every 2 s as `heap=` in the `[kz-stats]` lines of
   `play.log`.
+- **Multiplayer maps below 144 fps, and a wide field of view costs (2026-11-25).** Battlefields with the most bots
+  (6 + 7, Team Deathmatch, 2560x1440, the CPU held at 4.0 GHz, two runs each): Canyon Crossing averages 108-110 fps,
+  Delta Creek about 130, Park Terminal and Beachhead about 137, the other four 140-143. The limit is the game's main
+  thread, not the GPU: Canyon Crossing sends about four times the draws of the light maps, and each costs the game's
+  graphics library (PSGL) about 5 us. `field_of_view = 120` draws more of the map and costs 9-12 %: Canyon Crossing
+  109 to 96 fps, Delta Creek 130 to 119 with six times as many stutters. For the smoothest play on a slower CPU, keep
+  the field of view near 87. Figures and method: [dev/performance.md](dev/performance.md).
 - **White and black blotches on some foliage (2026-11-09).** In Level 6 (after its midpoint movie), at 3440x1440
   with the field of view at 120, the palm leaves at the screen's far left showed white and black blotches instead of
   their edges, as if their alpha test or blending went wrong. Seen once in a player's screenshot; not yet
@@ -42,7 +65,22 @@ are linked.
 - **Film grain fades out in chapter 1's fourth part** (`1.HQGrounds`, 2026-11-16). Not a fault of the port: the game
   takes its grain from 0.15 to 0 in about 30 seconds there, the same in RPCS3, so the PC page's Film Grain has nothing
   to scale. The glow likewise shows only where the game draws its source (some spots of Level 11).
-- **No on-screen trophy notice.** Trophies unlock and are logged to `gamedata/trophies/NPWR03819.log`.
+- **Two players in split screen were checked with scripted input only (2026-11-26).** Game > Battlefields > Two
+  Players ran on Linux with player 2 on a virtual controller (every mode and map, 37 of 37 cells), not yet with two
+  people, a real second controller or on Windows. Taking player 2's controller out pauses the match; putting it back
+  resumes it. While two play, AMD FSR 3.1 and NVIDIA DLSS rest and the picture is stretched from their render size,
+  as with a lower Internal Resolution. Reports are welcome.
+- **The European edition is not yet played through (2026-11-25).** Every level of NPEA00418 and of the European
+  disc loads and reaches play on Linux, the German and Italian menus were seen, and on Windows the setup built both
+  and reached the menu (a virtual machine). Not yet checked: play past each level's start, saves loaded back, and
+  its Dutch, French and Spanish ([dev/editions.md](dev/editions.md)).
+- **Trophies (2026-11-27).** The notice, its sound and the Trophies page were checked on Linux only, not yet on
+  Windows, and no trophy has yet been earned live with RecompLauncher itself (its channel was checked with a stand-in
+  launcher). Without the game's trophy set (`TROPDIR` in the game folder, [GETTING-FILES.md](GETTING-FILES.md)),
+  nothing is stored and the Trophies page says the set was not found. With a debug option or scripted input on,
+  trophies are not stored, by design. The trophy for a Battlefields win in split screen needs Game > Battlefields >
+  Two Players. The Trophies page shows no trophy pictures (the notice does), and importing the trophies earned in
+  RPCS3 is not there yet ([ROADMAP.md](ROADMAP.md)).
 
 ## PC
 
@@ -51,12 +89,6 @@ are linked.
 - **The sprint motion blur is stretched outside 16:9** (2026-11-12): the game draws it for a 16:9 screen (its taps
   across are 16/9 of those down, `mb_ref.c`) on the anamorphic frame, so on 21:9 it reaches further at the sides and
   on 4:3 less far; on 4:3 that is what the PS3 showed in its own 4:3 mode on a 4:3 TV. Off with `motion_blur = off`.
-- **The aspect setting applies on the next start**, as the internal resolution does.
-- **The internal resolution scale applies on the next start**, not at once.
-- **A new resolution or display mode is drawn at its full detail from the next start** (2026-11-13): the window or the
-  fullscreen mode changes at once, but the frame keeps the size it was made at when the game started and is scaled to
-  the new one until then (1720×720 to 1280×960 in Level 8: the picture right, softer up and down). The PC page says
-  "(detail on restart)".
 - **Surround sound** (5.1, 7.1) was checked channel by channel, not yet heard on a real surround system.
 - **A Vulkan validation error after turning DLSS or FSR 3.1 off** (2026-11-09): the next start built the upscaler's
   pipelines ahead from the pipeline list on disk, on a device created without `independentBlend`, which the
@@ -70,7 +102,7 @@ are linked.
 - **Windows, AMD RX 5000/6000: the game closed a few seconds into level 1 in 0.6.0 (#129).** AMD's Vulkan driver
   (26.10.1, RX 6600) closed the game while compiling the MLAA pass (the game's anti-aliasing as a GPU shader). A test
   build with a second form of that shader, without the 64-bit integers the driver choked on, played level 1 through
-  on the same card with the MLAA on; the next release uses that form on AMD's Windows driver. If a driver still
+  on the same card with the MLAA on; since 0.7.0 that form is used on AMD's Windows driver. If a driver still
   closes the game in that compile, the next start leaves the MLAA out on it (the glow and motion blur stay). If it
   still happens to you, attach the support package to #129.
 - **The game's `.edat` on another drive is copied** (not tried on Windows yet, 2026-11-15): without a decrypted
@@ -101,6 +133,12 @@ are linked.
   2026-10-28). On a real Windows, a 7-minute session held 140 to 144 fps most of the time with drops to 100 to 120.
 - **No MangoHUD row** on the PC page of the Windows exe (MangoHUD is a Linux Vulkan layer; under Proton use it from
   the Linux side).
+- **The shader cache on Windows is new in 0.8.0 and was run under Wine only (2026-11-27).** The game now keeps its
+  compiled shaders and pipelines in the install's `work\vk-cache`, so a second run does not stutter where the first
+  one compiled them; `play.log` names the folder in a `shader cache:` line. Not yet run on a real Windows.
+- **Changing Internal Resolution while playing with NVIDIA DLSS was not run** (2026-11-26; no DLSS on the test
+  machine): it takes the path checked with AMD FSR 3.1. Choosing DLSS in a game started without it still needs a
+  restart, and its choices say so.
 - **The setup program was tried on one real Windows** (the maintainer's, 2026-10-31: the first build took about four
   minutes, then the game held 60 fps; 0.3.0's installed over 0.2.0 there on 2026-11-06 and played; 0.5.0's test
   setup on 2026-11-16, and the whole campaign played there), not yet on a clean Windows machine.
@@ -109,7 +147,8 @@ are linked.
 
 ## Building
 
-- Only the tested EBOOT works: the lift has its addresses built in ([GETTING-FILES.md](GETTING-FILES.md)).
+- Only the two tested EBOOTs work, the US edition's and the European edition's, both version 01.00: the lift has
+  their addresses built in ([GETTING-FILES.md](GETTING-FILES.md)).
 - On Windows the build runs only from the release folder or the setup program (`Project Vekta.exe`, `scripts\run.cmd`), not from a Git
   clone;
   macOS is not supported.
