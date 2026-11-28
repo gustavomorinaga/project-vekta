@@ -117,6 +117,9 @@ with tempfile.TemporaryDirectory() as tmp:
           "v0.5.2 says only the maintainer's Windows built it")
     check("both the disc and the PlayStation Store copies" in release_notes.notes("0.5.3", es["0.2.0"]),
           "v0.5.3 says only the maintainer's Windows built it, from both copies")
+    check("installed over 0.6.0 and played, by one and two players" in release_notes.notes("0.8.0", es["0.2.0"]) and
+          "installed over 0.6.0" not in release_notes.notes("0.7.0", es["0.2.0"]),
+          "v0.8.0 says only the maintainer's machine built it, and 0.7.0 does not")
     check("your RPCS3 makes the decrypted copies" in release_notes.notes("0.5.0", es["0.2.0"]) and
           "decrypted EBOOT and data archive" in release_notes.notes("0.4.0", es["0.2.0"]),
           "from 0.5.0 the notes name the installed game and the RPCS3 route, not a prepared data archive")
