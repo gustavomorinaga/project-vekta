@@ -46,6 +46,8 @@ program and folder that build it. Until a release that calls itself playable
   Scale (patch 2092). One-player games are unchanged.
 
 ### Changed
+- The release page has fewer files: `SHA256SUMS` lists the SHA-256 of every download, and the separate `.sha256`
+  file beside each one is gone (`sha256sum -c --ignore-missing SHA256SUMS` checks what you downloaded).
 - Trophies are kept more safely (#180): the trophy file is written in full to a temporary file and then put in
   place, so a crash or a power cut while saving keeps the old file. With a debug option that changes the game or input
   from a control script, trophies are not stored, and the log says so

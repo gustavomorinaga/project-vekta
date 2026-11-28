@@ -198,6 +198,8 @@ def notes(version, entry, first=False):
         files = files.replace("setup program: run.cmd builds, play.cmd plays.",
                               "setup program: Project Vekta.exe builds the first time and then plays (scripts\\run.cmd "
                               "asks for your files step by step).")
+    if v >= (0, 8, 0):   # from 0.8.0 SHA256SUMS alone: no .sha256 beside each file (fewer assets)
+        files = files.replace(" (and a .sha256 beside each file).", ".")
     install_first = v > INSTALL_FIRST
     return "\n\n".join([
         f"Project Vekta {version}, {kind}: {STATUS}, see [docs/RELEASE-CRITERIA.md]({blob}/docs/RELEASE-CRITERIA.md).",

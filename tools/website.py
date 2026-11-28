@@ -345,8 +345,8 @@ def download_block(release, headline):
                 f"<p class=\"btns\"><a class=\"btn\" href=\"{tag_url}\">Download v{esc(v)}</a>"
                 f"<a class=\"btn alt\" href=\"{REPO}/releases\">All releases</a></p>\n"
                 f"<p>The release page has the Windows setup program (project-vekta-{esc(v)}-setup.exe, the easiest "
-                "way on Windows), the Windows folder as a zip, the Linux folder and the source archive, each with a "
-                ".sha256 file, and SHA256SUMS: check your download against them.</p>\n</div>\n")
+                "way on Windows), the Windows folder as a zip, the Linux folder and the source archive, and "
+                "SHA256SUMS: check your download against it.</p>\n</div>\n")
     return ("<div class=\"dl\">\n<p class=\"ver\">No release yet</p>\n<p>Nothing has been published yet. When a release "
             f"is, it appears on the <a href=\"{REPO}/releases\">releases page</a>; until then the port is built from "
             "source.</p>\n</div>\n")

@@ -243,6 +243,17 @@ with tempfile.TemporaryDirectory() as tmp:
                          ({"assets": [{"name": src}]}, "missing assets")]:
         check(release_check.check_release(dict(rel, **change), f"v{v}", v), f"{what} is reported")
     check(release_check.check_release(rel, "v0.4.1", v), "a tag that is not VERSION is reported")
+    check(f"{src}.sha256" in release_check.expected_assets(v) and
+          pack_source.name("0.8.0") + ".sha256" not in release_check.expected_assets("0.8.0") and
+          "SHA256SUMS" in release_check.expected_assets("0.8.0") and len(release_check.expected_assets("0.8.0")) == 5,
+          "up to 0.7.0 each file has a .sha256 beside it; from 0.8.0 SHA256SUMS alone")
+    good = (assets / (src + ".sha256")).read_text()
+    (assets / (src + ".sha256")).write_text("0" * 64 + f"  {src}\n")
+    check(any(".sha256" in e for e in release_check.check_hashes(str(assets), v)), "a wrong .sha256 is reported (0.4.0)")
+    (assets / (src + ".sha256")).write_text(good)
+    check("(and a .sha256 beside each file)" in release_notes.notes("0.7.0", es["0.2.0"]) and
+          ".sha256" not in release_notes.notes("0.8.0", es["0.2.0"]),
+          "the notes name the .sha256 files up to 0.7.0 and not from 0.8.0")
     setup = f"project-vekta-{v}-setup.exe"
     (assets / setup).write_bytes(b"changed")
     check(any(setup in e for e in release_check.check_hashes(assets, v)), "a setup program that is not its sum is "

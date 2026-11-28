@@ -32,7 +32,8 @@ is measured against. The first preview will be v0.1.0.
 
 ## How a release is made
 
-A release carries four files (three up to 0.2.0, which had no Linux folder), each with a `.sha256`, and `SHA256SUMS`. None holds anything of the game; each builds
+A release carries four files (three up to 0.2.0, which had no Linux folder) and `SHA256SUMS` (up to 0.7.0, also a
+`.sha256` beside each file). None holds anything of the game; each builds
 the port from the player's own files ([BUILDING.md](BUILDING.md)).
 
 - `project-vekta-X.Y.Z-source.tar.gz`: the tagged tree with ps3recomp at its pinned commit

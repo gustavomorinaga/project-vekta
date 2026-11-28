@@ -46,7 +46,7 @@ Or, from a release, the source archive (`project-vekta-X.Y.Z-source.tar.gz` on t
 its pinned commit, so no submodule step. Check it first, then unpack it:
 
 ```sh
-sha256sum -c project-vekta-X.Y.Z-source.tar.gz.sha256
+sha256sum -c --ignore-missing SHA256SUMS
 tar xzf project-vekta-X.Y.Z-source.tar.gz
 cd project-vekta-X.Y.Z
 ```

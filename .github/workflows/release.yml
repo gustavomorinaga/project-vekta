@@ -8,8 +8,8 @@
 # Nothing runs on a push to a branch or on a pull request.
 # Release rules: the version is VERSION and the tag must say the same (tools/release/release_version.py); the release
 # is a pre-release while the major version is 0; its title is the tag; its notes are written from the tag's
-# CHANGELOG.md entry (tools/release/release_notes.py, which refuses a tag without a released entry); SHA256SUMS and a
-# .sha256 per file sit beside the files; an existing release is never touched, no tag is created, moved or deleted,
+# CHANGELOG.md entry (tools/release/release_notes.py, which refuses a tag without a released entry); SHA256SUMS sits
+# beside the files (each job's own .sha256 only carries its file to the next job, from 0.8.0 it is not published); an existing release is never touched, no tag is created, moved or deleted,
 # and no asset is overwritten. Make the release commit with tools/release/bump_version.py, tag it, push the tag.
 #
 # Jobs, each with a read-only token except attest (it may only sign and store an attestation) and publish:
@@ -34,7 +34,7 @@
 # toolchain.json downloads (each checked against its SHA-256), Docker's python:3.10-slim-bullseye image (the linux
 # job's clean system; nothing from it is published).
 # Published files: project-vekta-<version>-source.tar.gz, project-vekta-<version>-setup.exe,
-# project-vekta-<version>-windows.zip, project-vekta-<version>-linux.tar.xz, a .sha256 for each, SHA256SUMS (tools/release/release_check.py checks them
+# project-vekta-<version>-windows.zip, project-vekta-<version>-linux.tar.xz, SHA256SUMS (tools/release/release_check.py checks them
 # once the release is published).
 name: release
 
@@ -424,7 +424,7 @@ jobs:
           done 3< SHA256SUMS
 
   # Tag pushes only; a dispatch never publishes. A draft pre-release (major 0) titled with the tag, with the source
-  # archive, the setup program and the Windows zip. If a release for the tag already exists the job fails: nothing is
+  # archive, the setup program, the Windows zip, the Linux folder and SHA256SUMS. If a release for the tag already exists the job fails: nothing is
   # edited, re-uploaded or clobbered, and no tag is touched (--verify-tag refuses to create one). No checkout: the job
   # runs no repository code.
   publish:
@@ -464,4 +464,4 @@ jobs:
           test -s release-body.md   # written by the source job from the tag's CHANGELOG.md entry; not an asset
           # shellcheck disable=SC2046
           gh release create "$GITHUB_REF_NAME" --draft $pre --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes-file release-body.md $(for f in $files; do echo "$f" "$f.sha256"; done) SHA256SUMS
+            --notes-file release-body.md $files SHA256SUMS
