@@ -33,6 +33,8 @@ void kz_native_skip(const char* name);
 void kz_native_report_all(void);
 /* Registers a function kz_native_report_all calls at quit (up to 8). */
 void kz_native_at_quit(void (*fn)(void));
+/* psgl_label_wait.cpp: on the GCM user handler's thread, waits for the label before PSGL's label wait. */
+void kz_user_handler_label_wait(ppu_context* ctx);
 
 /* Round to single, as the guest's single-precision instructions do. */
 static inline double S(double x) { return (double)(float)x; }

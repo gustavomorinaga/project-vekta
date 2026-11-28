@@ -7,6 +7,15 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+
+- Split screen, most often on Windows: the HUD, the pause menu and the menus could break during a match. At the end of
+  each frame the game asks the graphics chip to call it back, and the callback, on the port's graphics interrupt
+  thread, could write a few commands into the same command buffer the game was writing at that moment. Neither knew of
+  the other, so commands were lost and some places were left holding old words, which the chip then read. The
+  callback now waits until the chip has passed the point it waits for, and so writes nothing there
+  (`port/kz1hd/native_ppu/psgl_label_wait.cpp`; `KZ_USER_HANDLER_WAIT=0` goes back to the old behaviour).
+
 ## [0.8.2] - 2026-12-08 (pre-release)
 
 ### Fixed

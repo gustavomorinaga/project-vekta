@@ -658,3 +658,36 @@ Glow (`glow = 0-100`, `rsx_vulkan_set_glow_strength(kz_post_256(pct))`, 100 % = 
 lit pixels in the glow source). At 100 % every output equals `check_dump.sh` at strength 256 on every pixel; at 0 % every
 output equals it at strength 0 (MLAA and motion blur only), while the 256 reference differs there by about 8000 pixels:
 the glow alone.
+
+## The user handler and the command buffer (2026-11-28)
+
+The chain is started by the game's GCM user handler, `func_00111078` (registered with `cellGcmSetUserHandler`, OPD
+`0x005CCE68`), which calls `FUN_00110E74(*(u32*)0x8285A0, arg)`. `FUN_00110E74` takes the lwmutex at `S+8`, returns if
+`S+0x184` already holds `arg`, waits for the fence at index `S+0x17C` (`FUN_00321518` -> PSGL's label wait
+`func_00355334`), queues the jobs of the frame's parity, flips the parity and stores `arg`. The only writer of
+`GCM_SET_USER_COMMAND` (method `0xEB00`) is `FUN_0036071C`, called by `FUN_001109E8` at the end of each frame on the
+render thread: the counter `S+0x180` is incremented, written as the command's argument in a 128-byte line of its own,
+and the fence `S+0x17C` (`0x1D6C` `0xC00`, `0x1D70` the swizzled counter, `func_00355228`) comes right after it.
+
+`func_00355334(fence)` returns when the label at the context's label area `+0xC00` has reached `fence+4` (a cached copy
+first, then the label; the compare wraps). Otherwise it writes `0x1710` and `0x1714` three times at `current`, publishes
+put (`func_00317444`: put = `current`), and polls the label with `sys_timer_usleep(30)`. The render thread's inline
+writers store a packet's words and then `current`; nothing guards the context against a second writer
+(`func_0031D668`/`func_0031D66C`, the lock pair around the block hand-out, are empty).
+
+In the port the handler runs on the graphics interrupt thread, and the walker raises it when it reads the `0xEB00`. When
+the walker stops between the command and the fence (put ended there), the handler's wait writes its 32 bytes and
+publishes put while the render thread writes at the same `current`. `KZ_CTX_WATCH` (a diagnostic on the
+`diag/fifo-watch` branch, not in releases) caught it twice in two 2-player matches on Windows: once the handler's
+invalidate overwritten by the render thread's vertex-attribute packets (`0x1740`/`0x1680`/`0x174C`/`0x168C`), once by
+one of its fences, with 16 bytes of `current`'s advance lost. A lost advance leaves a slot nobody wrote below put,
+holding a word of an older lap, and a publish can put the walker in front of words not yet written: the four
+split-screen incidents seen on Windows (an old-lap float pair before a valid `0x1714`, inside an invalidate, then a
+resync that broke the HUD and menus).
+
+`port/kz1hd/native_ppu/psgl_label_wait.cpp` runs before the lifted `func_00355334`: on a host thread of the runtime's
+own (thread id `0x7FFF0000` or more; the render thread is guest thread 1) it reads the same fence and label and waits
+until the label is reached, yielding for 2 ms and then sleeping 100 us at a time, for at most 20 ms. The render thread
+publishes the fence with its next flush, the walker writes the label, and the lifted wait returns without writing. After
+20 ms the lifted wait runs as before (counted, and printed the first times). `KZ_USER_HANDLER_WAIT=0` turns it off.
+Host test: `tools/tests/test_label_wait.sh`.
