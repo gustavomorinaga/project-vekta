@@ -199,7 +199,7 @@ def moved_note(path, root):
     if not any(p in (os.path.normcase("Game"), os.path.normcase("work")) for p in parts[1:-1]):
         return ""
     here = os.path.normcase(os.path.abspath(root)).replace("\\", "/").rstrip("/") + "/"
-    if os.path.normcase(path).replace("\\", "/").startswith(here):
+    if os.path.normcase(os.path.abspath(path)).replace("\\", "/").startswith(here):
         return ""
     how = ("scripts\\prepare.cmd --game, --eboot and --psarc, or the setup program" if os.name == "nt" else
            "scripts/prepare.sh --game, --eboot and --psarc, or tools/install.sh in a source tree")
