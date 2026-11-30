@@ -269,6 +269,10 @@
 <p class="meta">not released yet</p>
 <ul class="rlist">
 <li><span class="kind">Fixed</span>Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for example a game launcher&#x27;s &quot;Recomp Library&quot; folder): SDL2&#x27;s install could not make its <code>libSDL2.so</code> link there (#195).</li>
+<li><span class="kind">Fixed</span>A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a saved path was on another drive than the old folder (RPCS3&#x27;s game folder on D:, the port moved from C:): the setup waited two minutes, said &quot;the build did not start&quot; with an empty log, and its Yes opened C:\Windows\System32. The saved paths that pointed into the old folder now point to the new one, also when the build folder was deleted (work/paths.env now remembers its folder). Windows and Linux.</li>
+<li><span class="kind">Fixed</span>An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where the folder is now; while the old folder is there the page stays hidden, as before.</li>
+<li><span class="kind">Fixed</span>Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in work/logs/firstrun-crash.log; with no log yet, the setup&#x27;s Yes opens work\logs. A missing file saved inside another copy of the port folder is named as a moved folder, with how to give the files again.</li>
+<li><span class="kind">Fixed</span>The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</li>
 </ul>
 </article>
 <article class="rel">
@@ -310,13 +314,13 @@
 <h3>Changelog</h3>
 <ul class="clog">
 <li><time>next</time><span><b>Unreleased</b> Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for...</span></li>
+<li><time>next</time><span><b>Unreleased</b> A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a...</span></li>
+<li><time>next</time><span><b>Unreleased</b> An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where...</span></li>
+<li><time>next</time><span><b>Unreleased</b> Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in...</span></li>
+<li><time>next</time><span><b>Unreleased</b> The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</span></li>
 <li><time datetime="2026-11-28">11-28</time><span><b>0.8.0</b> Trophies in the game (#180, #181): when you earn one, a card slides in at the top right with the trophy&#x27;s picture from...</span></li>
 <li><time datetime="2026-11-28">11-28</time><span><b>0.8.0</b> More frame-rate limits on the PC page and in RecompLauncher: 120, 165, 240 and Unlimited (fps_limit = 0, a 1000 Hz...</span></li>
 <li><time datetime="2026-11-28">11-28</time><span><b>0.8.0</b> RecompLauncher: the game&#x27;s page lists the PC settings (display, picture, upscaling, mouse, sound and language), read...</span></li>
-<li><time datetime="2026-11-28">11-28</time><span><b>0.8.0</b> RecompLauncher: the game box also takes the European edition, the folder RPCS3 installed it in (NPEA00418) or your...</span></li>
-<li><time datetime="2026-11-28">11-28</time><span><b>0.8.0</b> The European edition of Killzone HD (NPEA00418, from the European PlayStation Store): the build finds it in the game...</span></li>
-<li><time datetime="2026-11-28">11-28</time><span><b>0.8.0</b> The European disc of Killzone HD (BCES-01743): give a copy of the disc&#x27;s folder to --disc FOLDER (or &quot;From my Killzone...</span></li>
-<li><time datetime="2026-11-28">11-28</time><span><b>0.8.0</b> Two players on one PC (Game &gt; Battlefields &gt; Two Players, split screen): &quot;Two Players&quot; is now enabled with a single...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>

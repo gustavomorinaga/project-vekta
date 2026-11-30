@@ -74,6 +74,10 @@ AppSupportURL={#IssuesURL}
 AppUpdatesURL=https://github.com/gustavomorinaga/project-vekta/releases
 VersionInfoVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\ProjectVekta
+; The folder page on an update too, so that ShouldSkipPage decides: hidden while the earlier install's folder is there,
+; shown when it is gone (the player moved it to another folder or drive: issue #193, where the update could only go to
+; the old folder)
+DisableDirPage=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -754,8 +758,18 @@ begin
       'holds PS3_GAME).';
 end;
 
+{ An update whose earlier install folder is gone: the player moved or renamed it (issue #193) }
+function PrevDirGone: Boolean;
+begin
+  Result := (WizardForm.PrevAppDir <> '') and not DirExists(WizardForm.PrevAppDir);
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if (CurPageID = wpSelectDir) and PrevDirGone then
+    WizardForm.SelectDirLabel.Caption := '{#AppName} was installed in ' + WizardForm.PrevAppDir + ', which is not ' +
+      'there any more. If you moved it, pick the folder it is in now: the update goes there, and the build finds ' +
+      'your game files at their new place.';
   if (CurPageID = SourcePage.ID) and not RpcsLooked then CheckRpcs3(Pick('RPCS3', 'Rpcs3Dir'));
   if CurPageID = FilesPage.ID then FillFiles;
 end;
@@ -886,6 +900,8 @@ begin
     (PageID = FilesPage.ID) or (PageID = DlssPage.ID));
   if (UseRpcs3 or UseDisc) and ((PageID = GamePage.ID) or (PageID = FilesPage.ID)) then Result := True;
   if (PageID = DiscPage.ID) and not UseDisc then Result := True;
+  { An update keeps its folder, as before DisableDirPage=no, unless that folder is gone (PrevDirGone) }
+  if (PageID = wpSelectDir) and (WizardForm.PrevAppDir <> '') and not PrevDirGone then Result := True;
 end;
 
 { The required files, checked; silent installs with any of them missing build nothing }
@@ -972,11 +988,17 @@ end;
 procedure ShowBuildError;
 var
   RC: Integer;
+  Where: String;
 begin
+  { No LOG line came (firstrun.py never got going): the logs folder, not an empty path, which opened the setup's own
+    folder (C:\Windows\System32, issue #193) }
+  Where := BuildLog;
+  if Where = '' then Where := ExpandConstant('{app}\work\logs');
   if MsgBox('The build did not finish:' + #13#10 + #13#10 + BuildReason + #13#10 + #13#10 +
-            'Its log: ' + BuildLog + #13#10 + #13#10 + 'Open the log now? (Start {#AppName} after a fix: the build ' +
+            'Its log: ' + Where + #13#10 + #13#10 + 'Open the log now? (Start {#AppName} after a fix: the build ' +
             'resumes where it stopped.)', mbError, MB_YESNO) = IDYES then
-    ShellExec('open', BuildLog, '', '', SW_SHOW, ewNoWait, RC);
+    if (BuildLog <> '') or DirExists(Where) then
+      ShellExec('open', Where, '', '', SW_SHOW, ewNoWait, RC);
 end;
 
 procedure RunBuild;
@@ -1026,7 +1048,8 @@ begin
           Finished := True;
           BuildOK := False;
           BuildReason := 'The build did not start (no word from it in two minutes). Start Project Vekta from the ' +
-            'Start menu to build on the first start; its console says what is wrong.';
+            'Start menu to build on the first start; its console says what is wrong. The build''s logs are in ' +
+            ExpandConstant('{app}\work\logs') + '.';
           Log('build: ' + BuildReason);
         end;
       end;
