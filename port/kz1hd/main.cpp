@@ -284,10 +284,14 @@ static void kz_tick_rate(void)
     const int hz = g_kz_tick_hz;
     static int applied = 30;         /* the rate the clock object holds */
     static uint32_t cap30;           /* the game's own tick cap */
-    static double ms30 = -1;         /* the game's own ticks per ms */
-    if (ms30 < 0) { uint64_t u; memcpy(&u, vm_base + KZ_GA(0x21C0F0u), 8); u = __builtin_bswap64(u); memcpy(&ms30, &u, 8); }
     uint32_t p; memcpy(&p, vm_base + 0x828734u, 4); p = __builtin_bswap32(p);
     if (!p || p >= 0xF0000000u) return;
+    static int sites = -1;           /* tick_rate.h: all five copies of the factor hold the game's own (read once the game runs) */
+    if (sites < 0) {
+        sites = kz_tick_sites_ok(vm_base);
+        if (!sites && hz != 30) fprintf(stderr, "[kz] KZ_TICK_HZ=%d ignored: the tick factor is not the game's at every site\n", hz);
+    }
+    if (!sites) return;
     uint32_t v; memcpy(&v, vm_base + p + 0x54, 4); v = __builtin_bswap32(v);
     const float cur = 1.0f / (float)applied; uint32_t cur_bits; memcpy(&cur_bits, &cur, 4);
     if (v == 0x3D088889u) {          /* 1/30: the game's (also after a re-init of the clock) */
@@ -297,8 +301,7 @@ static void kz_tick_rate(void)
         applied = 30;
         if (hz == 30) return;
     } else if (applied == 30 || v != cur_bits || hz == applied) return;   /* not ours, or in force */
-    { const double d = hz == 30 ? ms30 : kz_tick_factor(hz); uint64_t u;   /* tick_rate.h: a hair above hz / 1000 */ memcpy(&u, &d, 8); u = __builtin_bswap64(u);
-      memcpy(vm_base + KZ_GA(0x21C0F0u), &u, 8); }
+    kz_tick_sites_set(vm_base, hz);   /* every copy, or the frame after a menu, flush or reset jumps the cap */
     const float f = 1.0f / (float)hz; memcpy(&v, &f, 4); v = __builtin_bswap32(v);
     memcpy(vm_base + p + 0x54, &v, 4);
     /* +0x74 caps the ticks one frame may advance: the same span of game time

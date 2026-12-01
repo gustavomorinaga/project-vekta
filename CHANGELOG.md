@@ -30,6 +30,9 @@ program and folder that build it. Until a release that calls itself playable
 - The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in
   Skirmish on Park Terminal, on Windows): the "frame done" signals in the skipped part are still given to the game, so
   it loses a frame instead of waiting forever (#199).
+- At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause
+  menu or another menu closes, a checkpoint loads or a level starts: the game clock's rate is now set in all five
+  places the game reads it, not in one.
 
 ## [0.8.0] - 2026-11-28 (pre-release)
 
