@@ -18,8 +18,8 @@ run in a clone (the player's files, the lift and the build go to its work/ like 
   third_party/rl_achievements/  the Recomp Achievements SDK (its own licence), which port/kz1hd/rl_bridge.cpp uses
   third_party/fidelityfx-fsr3/  AMD FSR 3.1's vendored sources (MIT), which the build compiles, and in tools/ffx/
                   the header that adapts them to the platform's compiler (ffx_mingw_compat.h, ffx_linux_compat.h)
-  work/ps3recomp-patched/  the patched ps3recomp (tools/ps3recomp-patched.sh), without .github, docs, packaging and
-                  scratch: the player needs no Git, the patches are already applied. Its .patchset must be the one
+  work/ps3recomp-patched/  the patched ps3recomp (tools/ps3recomp-patched.sh), without .github, docs, packaging,
+                  scratch and TOOLKIT_LEFT_OUT: the player needs no Git, the patches are already applied. Its .patchset must be the one
                   of the repository's port/patches (a stale tree is refused).
   work/toolchain-cache/    the Windows entries of tools/release/toolchain.json (llvm-mingw, CMake, Ninja, the
                   embeddable Python, SDL2, zlib, glslang, the Vulkan headers, FFmpeg), unpacked by fetch_toolchain.py
@@ -74,6 +74,9 @@ import recomplauncher  # noqa: E402
 import kzbuild  # noqa: E402
 
 TOOLKIT = "work/ps3recomp-patched"
+# ps3recomp files no download carries: extract_jobmods.py holds keys of its own and the port never runs it (kzbuild.py
+# uses tools/extract_spu_modules.py). pack_source.py leaves the same file out of the source archive.
+TOOLKIT_LEFT_OUT = ["extract_jobmods.py"]
 CACHE = "work/toolchain-cache"
 # (source in the repository, path in the payload, kind, options)
 RULES = [
@@ -100,7 +103,7 @@ RULES = [
     ("installer/art/vekta.ico", "installer/art/vekta.ico", "file", {}),   # KZ1HD.exe's icon (port/kz1hd/app.rc)
     ("port/cmake", "port/cmake", "tree", {"include": ["*.cmake"]}),
     (TOOLKIT, TOOLKIT, "tree", {"exclude_dirs": [".github", "docs", "packaging", "scratch"],
-                                "exclude": ["*.pyc"]}),
+                                "exclude": ["*.pyc", *TOOLKIT_LEFT_OUT]}),
     ("VERSION", "VERSION", "file", {}),
     ("LICENSE", "LICENSE", "file", {}),
     ("NOTICE.md", "NOTICE.md", "file", {}),

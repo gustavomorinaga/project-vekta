@@ -172,6 +172,8 @@ with tempfile.TemporaryDirectory() as tmp:
     sub.mkdir()
     git(sub, "init", "-q")
     (sub / "CMakeLists.txt").write_text("project(x)\n")
+    (sub / "tools").mkdir()
+    (sub / "tools" / "extract_jobmods.py").write_text("# left out\n")
     git(sub, "add", ".")
     git(sub, "commit", "-q", "-m", "s")
     pin = git(sub, "rev-parse", "HEAD").strip()
@@ -196,6 +198,7 @@ with tempfile.TemporaryDirectory() as tmp:
         pinned = t.extractfile("project-vekta-1.2.3/third_party/ps3recomp.pin").read().decode().strip()
     check("project-vekta-1.2.3/third_party/ps3recomp/CMakeLists.txt" in names, "the submodule's files are in")
     check(pinned == pin, "the submodule's pinned commit is in")
+    check(not any(n.endswith("/extract_jobmods.py") for n in names), "ps3recomp's extract_jobmods.py is left out")
     check(not any("work/" in n or "untracked" in n for n in names), "only tracked files are in")
     check(mode == 0o755, "executables keep their mode")
     sha = (tmp / "a" / (a.name + ".sha256")).read_text().split()[0]

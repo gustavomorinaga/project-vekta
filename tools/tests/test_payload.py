@@ -100,6 +100,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(not any(p.startswith(("third_party/ps3recomp/", "port/patches/", ".github/", "work/toolchain-cache/downloads/",
                                 "work/toolchain-cache/llvm-mingw-linux/", "work/ps3recomp-patched/docs/"))
                   for p in paths), "no submodule, patches, workflows, downloads, Linux compiler or ps3recomp docs")
+    check("work/ps3recomp-patched/tools/extract_jobmods.py" not in paths, "ps3recomp's extract_jobmods.py is left out")
     check(not any("/lib/linux/" in p or "/amiga/" in p for p in paths), "clang's Linux runtimes and zlib's Amiga "
           "files are left out")
     check(not any("__pycache__" in p or p.endswith(".pyc") for p in paths), "no Python caches")

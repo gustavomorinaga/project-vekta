@@ -33,6 +33,14 @@ program and folder that build it. Until a release that calls itself playable
 - At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause
   menu or another menu closes, a checkpoint loads or a level starts: the game clock's rate is now set in all five
   places the game reads it, not in one.
+### Changed
+- The notices now say plainly what the downloads hold about keys: the repository holds none, but the downloads
+  include ps3recomp, whose EDAT reader carries the EDAT format's fixed keys to open the disc's data archive. Earlier
+  texts said the downloads held no key (NOTICE.md, docs/GETTING-FILES.md, docs/INSTALL.md, the setup, the site).
+
+### Removed
+- ps3recomp's `tools/extract_jobmods.py`, which holds keys of its own and which the port never runs, is no longer in
+  the release folders or the source archive.
 
 ## [0.8.0] - 2026-11-28 (pre-release)
 

@@ -8,7 +8,7 @@ the build needs it).
 Reproducible: the same commit gives the same bytes. Paths sorted, all under project-vekta-X.Y.Z/; every entry dated with
 HEAD's commit time, owned by 0:0 with no names; modes 0755 for executables and 0644 for the rest; symbolic links kept;
 gzip with no name and no time. It reads only what git tracks, so work/, build output and anything ignored stay out;
-it refuses a tree with uncommitted changes to tracked files, and a --version that is not VERSION. One file is added:
+it leaves out LEFT_OUT (ps3recomp's extract_jobmods.py) and refuses a tree with uncommitted changes to tracked files, and a --version that is not VERSION. One file is added:
 third_party/ps3recomp.pin, the submodule's pinned commit, which tools/ps3recomp-patched.sh reads where there is no git. Nothing of the
 game is in the tree (tools/check-tree.sh), so nothing of it is in the archive. Standard library and git only.
 Exit 0 = written, 1 = refused, 2 = usage.
@@ -36,10 +36,15 @@ def name(version):
     return f"project-vekta-{version}-source.tar.gz"
 
 
+# Tracked files the archive leaves out: ps3recomp's extract_jobmods.py holds keys of its own and the port never runs it
+# (assemble_payload.py's TOOLKIT_LEFT_OUT leaves it out of the release folders).
+LEFT_OUT = {"third_party/ps3recomp/tools/extract_jobmods.py"}
+
+
 def tracked(root):
-    """Tracked paths at HEAD, the submodule's files included (not the submodule's own entry)."""
+    """Tracked paths at HEAD, the submodule's files included (not the submodule's own entry), minus LEFT_OUT."""
     out = git(root, "ls-files", "-z", "--recurse-submodules").decode("utf-8").split("\0")
-    return sorted(p for p in out if p and not (root / p).is_dir())
+    return sorted(p for p in out if p and p not in LEFT_OUT and not (root / p).is_dir())
 
 
 def pack(root, version, out_dir):

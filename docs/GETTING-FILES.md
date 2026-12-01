@@ -25,7 +25,8 @@ the archive's key to the system when it starts, as on a PS3; the port's runtime 
 4014) uses it to open the archive and keeps the opened copy in `work/edat-cache` (3.1 GB). The game folder is only
 read. The install does this once after the build (`tools/kzbuild.py data`: the game runs without a window until the
 archive is open, about a minute), checks the result against the `data_ps3.psarc` row below, and takes the movies out
-of it. No key is in this repository or in the downloads.
+of it. This repository holds no key. The downloads include ps3recomp, whose EDAT reader carries the EDAT format's
+fixed keys; the archive's own key comes from your game when it starts.
 
 **From your RPCS3.** `tools/install.sh`, the release folders' `Project Vekta.exe` and `./project-vekta` (with no question), `scripts\run.cmd` and
 `scripts/run.sh` (or `tools/release/firstrun.py --rpcs3 [DIR]`) find

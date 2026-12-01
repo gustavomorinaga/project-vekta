@@ -46,7 +46,10 @@ Overview: [README.md](README.md) and [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md
   ([docs/GETTING-FILES.md](docs/GETTING-FILES.md)). Two things are allowed, decided for 0.5.0 (#67): ps3recomp's own
   EDAT reader opens the game's free `data_ps3.psarc.edat` with the key the game passes at run time, as a PS3 does
   (patch 4014; the port keeps the result in `work/`), and the installer may ask the player's own RPCS3 to decrypt
-  copies of the player's files. Nothing is ever written into the player's game or RPCS3 folders.
+  copies of the player's files. Nothing is ever written into the player's game or RPCS3 folders. The downloads carry
+  ps3recomp, and with it its EDAT reader's fixed EDAT-format keys: say so wherever the docs talk about keys, and never
+  claim the downloads hold no key. ps3recomp's `tools/extract_jobmods.py` (its own keys, unused by the port) is left
+  out of every download (`assemble_payload.py`, `pack_source.py`).
 - **ps3recomp stays pristine.** Never edit `third_party/ps3recomp/` or move the pin as part of a fix. Every change
   to it is a new patch in `port/patches/`, named in its area's number block and added at the end of
   `port/patches/series`; `tools/ps3recomp-patched.sh` applies the series in order and fails on a patch that does not

@@ -96,9 +96,11 @@ builds the port from their own copy of the game. Addresses, structure layouts an
 
 ## Rights holders
 
-- **No circumvention tools.** This repository ships no decryption or copy-protection circumvention tools, no keys and
-  no instructions for decrypting game or firmware files. The port only reads files that players make themselves from
-  their own copy of the game and their own console's firmware.
+- **Decryption.** This repository holds no keys, no decryptor for the game's executable (SELF) files and no
+  instructions for decrypting game or firmware files. The downloads include ps3recomp (MIT), whose EDAT reader carries
+  the EDAT format's fixed keys: it opens the disc package's data archive with the key the game itself passes to the
+  system at start, as a PS3 does. Anything else that needs decrypting is decrypted by the player's own RPCS3, from
+  the player's own copy. The port only reads the player's files; it never writes to them.
 - **Contact.** If you hold rights in material you believe is in this repository, report it privately through this
   repository's *Security* tab (*Report a vulnerability*). Every report is reviewed promptly, and anything identified
   as infringing is removed while it is checked.
