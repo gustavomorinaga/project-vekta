@@ -7,6 +7,11 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- Linux folder: the first run no longer stops while building its libraries when the folder's path has a space in it
+  (for example a game launcher's "Recomp Library" folder): SDL2's install could not make its `libSDL2.so` link
+  there (#195).
+
 ## [0.8.0] - 2026-11-28 (pre-release)
 
 ### Added

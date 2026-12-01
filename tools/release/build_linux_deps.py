@@ -71,15 +71,27 @@ def run(argv, log, env):
         raise RuntimeError(f"{argv[0]} failed (exit {r.returncode}):\n{tail}")
 
 
-def cmake_build(name, src, build, prefix, jobs, options, log, env):
+def cmake_build(name, src, build, prefix, jobs, options, log, env, before_install=None):
     if os.path.isdir(build):
         shutil.rmtree(build)
     run(["cmake", "-G", "Ninja", "-S", src, "-B", build, f"-DCMAKE_TOOLCHAIN_FILE={TOOLCHAIN_FILE}",
          f"-DKZ_LINUX_DEPS={prefix}", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={prefix}", *options],
         log, env)
     run(["cmake", "--build", build, "-j", str(jobs)], log, env)
+    if before_install:
+        before_install(build)
     run(["cmake", "--install", build], log, env)
     print(f"{name}: built", flush=True)
+
+
+def sdl2_dev_link(build):
+    """libSDL2.so -> libSDL2-2.0.so in SDL2's build folder, before its install (issue #195). SDL2's install makes that
+    link with execute_process(COMMAND ${CMAKE_COMMAND} ...), the CMake path unquoted (SDL2 2.32.10 CMakeLists.txt,
+    the install(CODE) under SDL_SHARED): our CMake is in work/toolchain-cache, so a folder with a space in its path
+    ("Recomp Library") splits it, the link is silently not made and install(FILES libSDL2.so) stops the build."""
+    link = os.path.join(build, "libSDL2.so")
+    if not os.path.lexists(link):
+        os.symlink("libSDL2-2.0.so", link)
 
 
 def make_executable(cache):
@@ -141,7 +153,8 @@ def main(argv=None):
                 copytree(c("vulkan-headers", "include", name), os.path.join(a.prefix, "include", name),
                          fetch_toolchain.place)
             print("vulkan-headers: staged", flush=True)
-            cmake_build("sdl2", c("sdl2-src"), os.path.join(tmp, "sdl2"), a.prefix, a.jobs, SDL2_OPTIONS, log, env)
+            cmake_build("sdl2", c("sdl2-src"), os.path.join(tmp, "sdl2"), a.prefix, a.jobs, SDL2_OPTIONS, log, env,
+                        sdl2_dev_link)
             cmake_build("zlib", c("zlib"), os.path.join(tmp, "zlib"), a.prefix, a.jobs,
                         ["-DZLIB_BUILD_EXAMPLES=OFF"], log, env)
             # zlib linked statically: no shared library for find_package(ZLIB) to prefer

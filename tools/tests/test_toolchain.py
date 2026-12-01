@@ -11,6 +11,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -227,6 +228,21 @@ check(r.returncode == 0 and "manifest ok" in r.stdout, "--check passes on the re
 bld = (ROOT / "tools" / "release" / "build_linux_deps.py").read_text()
 check('GLSLANG_CXX_FLAGS = "-Os -DNDEBUG"' in bld and 'f"-DCMAKE_CXX_FLAGS_RELEASE={GLSLANG_CXX_FLAGS}"' in bld,
       "build_linux_deps.py builds glslang with -Os (not Release's -O3)")
+
+# SDL2's install makes libSDL2.so with an unquoted ${CMAKE_COMMAND}: in a folder with a space in its path the link is
+# not made and the install stops (#195), so build_linux_deps.py makes it before the install
+import build_linux_deps  # noqa: E402
+tmp = tempfile.mkdtemp()
+try:
+    b = os.path.join(tmp, "Recomp Library", "sdl2")
+    os.makedirs(b)
+    open(os.path.join(b, "libSDL2-2.0.so"), "wb").close()
+    build_linux_deps.sdl2_dev_link(b)
+    build_linux_deps.sdl2_dev_link(b)
+    check(os.readlink(os.path.join(b, "libSDL2.so")) == "libSDL2-2.0.so", "sdl2_dev_link makes libSDL2.so, twice is fine")
+finally:
+    shutil.rmtree(tmp)
+check(re.search(r"SDL2_OPTIONS, log, env,\s+sdl2_dev_link\)", bld), "the SDL2 build makes the link before its install")
 
 print("test_toolchain:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)
