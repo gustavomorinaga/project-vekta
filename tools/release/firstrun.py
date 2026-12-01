@@ -98,6 +98,7 @@ KEEP_LOGS = 5
 GIB = 1 << 30
 NINJA_RE = re.compile(r"^\[(\d+)/(\d+)\]")
 REASON_MAX = 900
+STATUS_RESULT_WAIT = 10.0   # seconds Runner.status retries the RESULT line (Windows sharing violations)
 DLSS_CHOICE = "dlss-choice"
 DLSS_SET = "dlss-sdk"
 DLSS_LICENSE_URL = "https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt"
@@ -745,13 +746,22 @@ class Runner:
         if line.startswith("LOG "):
             self.status_head = line
         tmp = self.status_file + ".tmp"
-        try:
-            tail = "".join(f"REASON {r}\n" for r in self.reasons) if line.startswith("RESULT ok=0") else ""
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write(self.status_head + "\n" + (line if line != self.status_head else "") + "\n" + tail)
-            os.replace(tmp, self.status_file)
-        except OSError:
-            pass
+        tail = "".join(f"REASON {r}\n" for r in self.reasons) if line.startswith("RESULT ok=0") else ""
+        # On Windows the replace fails while the setup has the status file open (it reads it every 250 ms). A lost
+        # PROGRESS line is harmless, a lost RESULT line left the setup's build page waiting for ever (issue #193:
+        # data, stamp and RESULT came within a millisecond, all during one read). So retry: briefly for PROGRESS,
+        # up to STATUS_RESULT_WAIT seconds for the RESULT line.
+        deadline = time.monotonic() + (STATUS_RESULT_WAIT if line.startswith("RESULT ") else 0.5)
+        while True:
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    f.write(self.status_head + "\n" + (line if line != self.status_head else "") + "\n" + tail)
+                os.replace(tmp, self.status_file)
+                return True
+            except OSError:
+                if time.monotonic() >= deadline:
+                    return False
+                time.sleep(0.05)
 
     def progress(self, i, done, total):
         part = (done / total) if total else 0.0

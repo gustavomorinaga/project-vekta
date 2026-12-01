@@ -478,5 +478,27 @@ check(cgf.moved_note("/new/ProjectVekta/work/prep/EBOOT.elf", "/new/ProjectVekta
       cgf.moved_note("/d/RPCS3/EBOOT.elf", "/new/ProjectVekta") == "" and cgf.moved_note("/x/work/a", "") == "",
       "no such note in this folder, outside Game/ and work/, or without --root")
 
+# issue #193 (second report): on Windows os.replace fails while the setup reads the status file; the RESULT line
+# must still arrive (it was lost with the two lines before it, and the setup's page waited for ever)
+with tempfile.TemporaryDirectory() as tmp:
+    st = os.path.join(tmp, "status")
+    r = firstrun.Runner(firstrun.Ctx(root=tmp, paths={}, work=tmp), [], None, out=io.StringIO(), status_file=st)
+    r.emit("LOG x.log", to_log=False)
+    real_replace, fails_left = firstrun.os.replace, [5]
+
+    def busy_replace(a, b):
+        if fails_left[0] > 0:
+            fails_left[0] -= 1
+            raise PermissionError(13, "The process cannot access the file because it is being used")
+        return real_replace(a, b)
+
+    firstrun.os.replace = busy_replace
+    try:
+        r.emit("RESULT ok=1 step=- elapsed=202", to_log=False)
+    finally:
+        firstrun.os.replace = real_replace
+    check(open(st).read().splitlines()[:2] == ["LOG x.log", "RESULT ok=1 step=- elapsed=202"],
+          f"the RESULT line survives a status file held open for a while: {open(st).read()!r}")
+
 print("test_firstrun:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

@@ -238,6 +238,7 @@ var
   DlssCheck: TNewCheckBox;
   StopBtn: TNewButton;
   StopFile: String;
+  StopAsked: Boolean;
   BuildRan, BuildOK, BuildStopped: Boolean;
   BuildReason, BuildLog: String;
 
@@ -1014,6 +1015,7 @@ begin
   if MsgBox('Stop the build now?' + #13#10 + #13#10 + 'The steps already done are kept: the next start of ' +
             '{#AppName} resumes where it stopped.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
   SaveStringToFile(StopFile, 'stop', False);
+  StopAsked := True;
   Log('build: stop requested');
   StopBtn.Enabled := False;
   StopBtn.Caption := 'Stopping...';
@@ -1035,12 +1037,28 @@ begin
       ShellExec('open', Where, '', '', SW_SHOW, ewNoWait, RC);
 end;
 
+{ The RESULT line of firstrun.py's log (Log, '' when it has none yet) }
+function LogResult(Path: String; var Line: String): Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if not LoadStringsFromFile(Path, Lines) then Exit;
+  for I := GetArrayLength(Lines) - 1 downto 0 do
+    if Pos('RESULT ', Lines[I]) = 1 then begin
+      Line := Lines[I];
+      Result := True;
+      Exit;
+    end;
+end;
+
 procedure RunBuild;
 var
   Page: TOutputProgressWizardPage;
   Py, Status, Params, L, Name, Pct: String;
   Lines: TArrayOfString;
-  RC, P, I, Silent: Integer;
+  RC, P, I, Silent, Polls, StopPolls: Integer;
   Finished: Boolean;
 begin
   Py := ExpandConstant('{app}\work\toolchain-cache\python\python.exe');
@@ -1070,6 +1088,9 @@ begin
     end;
     Finished := False;
     Silent := 0;
+    Polls := 0;
+    StopPolls := 0;
+    StopAsked := False;
     { SetProgress lets the window answer clicks (the Stop button) and repaint; Sleep alone would not }
     while not Finished do begin
       Sleep(250);
@@ -1112,6 +1133,27 @@ begin
           else
             Page.SetText(StepLabel(Name), 'Step ' + Field(L, 'step') + ', ' + Clock(StrToIntDef(Field(L, 'elapsed'), 0)));
           Page.SetProgress(StrToIntDef(Pct, 0) * 10, 1000);
+        end;
+      end;
+      { The status file can miss its last lines (issue #193: the page stayed on step 8/9 after RESULT ok=1, and Stop
+        did nothing, firstrun.py had ended). Every 4 s the log, which firstrun.py only appends to, is read too: its
+        RESULT line ends the wait. }
+      Polls := Polls + 1;
+      if not Finished and (BuildLog <> '') and (Polls mod 16 = 0) and LogResult(BuildLog, L) then begin
+        Finished := True;
+        BuildOK := Field(L, 'ok') = '1';
+        BuildStopped := Field(L, 'step') = 'cancelled';
+        if not BuildOK and (BuildReason = '') then
+          BuildReason := 'The build stopped at the step "' + Field(L, 'step') + '"; its log says why.';
+        Log('build: the result came from the log: ' + L);
+      end;
+      { Stop pressed and no result 30 s later: firstrun.py is gone; stop waiting (the first start resumes) }
+      if not Finished and StopAsked then begin
+        StopPolls := StopPolls + 1;
+        if StopPolls >= 120 then begin
+          Finished := True;
+          BuildStopped := True;
+          Log('build: no answer to the stop in 30 s; stopped waiting');
         end;
       end;
     end;
