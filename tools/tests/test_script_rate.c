@@ -163,6 +163,37 @@ int main(void)
         smooth_frame(&st, 15, 0.5f, shown_move, 0); check("stopped: not moved again", g_shown[0], -1, 0);
     }
 
+    /* A checkpoint restore during the ride (func_0021D0F8, note 46 of the KB): the game puts the platform back at the
+     * dock and the restored script no longer moves it. With every copy of the tick constant scaled the step number
+     * goes on after the restore, so a table kept across it slides the platform back to where the script had it
+     * before; RestoreCheckpoint forgets the table (script_update.cpp) and the platform stays at the dock. */
+    for (int forget = 0; forget < 2; forget++) {
+        struct smooth_state st = {0};
+        const int hz = 144;
+        float x = 0;
+        int64_t t = 1;
+        for (; t < hz * 10; t++) {   /* 10 s of the ride, one tick a frame */
+            const int64_t step = t * SCRIPT_RATE_HZ / hz;
+            const float frac = (float)(t * SCRIPT_RATE_HZ - step * hz) / hz;
+            smooth_frame(&st, step, frac, shown_move, 0);
+            if ((t * SCRIPT_RATE_HZ) % hz < SCRIPT_RATE_HZ) {   /* the first frame of a step: OnUpdate */
+                x = (float)(x + 0.34f);
+                const float p[3] = {x, 0, 0};
+                float out[3];
+                smooth_set(&st, 0x1234, p, step, frac, out);
+                g_shown[0] = out[0];
+            }
+        }
+        if (forget) smooth_reset(&st);   /* RestoreCheckpoint */
+        g_shown[0] = 0;                  /* the restore put the platform back at the dock */
+        t += hz * 2;                     /* the restore's load: two seconds later, the flush's frame */
+        const int64_t step = t * SCRIPT_RATE_HZ / hz;
+        smooth_frame(&st, step, (float)(t * SCRIPT_RATE_HZ - step * hz) / hz, shown_move, 0);
+        check(forget ? "after a restore that forgets the table, the platform stays at the dock"
+                     : "after a restore that keeps the table, the platform is pulled back (the defect)",
+              g_shown[0], forget ? 0 : x, 0.01);
+    }
+
     if (fails) { fprintf(stderr, "%d failure(s)\n", fails); return 1; }
     printf("all passed\n");
     return 0;

@@ -18,6 +18,12 @@
  * vtable +0x5C (the transform changed). Calls made inside those OnUpdates
  * go through script_smooth.h, and every frame slides the objects it holds.
  * KZ_SCRIPT_SMOOTH=0 (default 1): objects jump once per 1/30 s instead.
+ *
+ * func_0021D0F8 is GameSystem::RestoreCheckpoint (one caller, the checkpoint
+ * service func_0021D540): it puts the saved objects back, so the slides held
+ * here are forgotten before it runs. Kept, the first frame after the restore
+ * would end them at the positions the script set before it (the
+ * 11.SDDockingBay platform, its door and its sound pulled off the dock).
  */
 #include "native_ppu.h"
 #include "../script_rate.h"
@@ -119,4 +125,13 @@ void func_00069A3C(ppu_context* ctx)
         return;
     }
     func_00069A3C_lifted(ctx);
+}
+
+void func_0021D0F8(ppu_context* ctx)
+{
+    smooth_reset(&s_smooth);
+    s_step = -1;
+    static int said;
+    if (said++ < 8) fprintf(stderr, "[kz] checkpoint restore: script slides forgotten\n");
+    func_0021D0F8_lifted(ctx);
 }
