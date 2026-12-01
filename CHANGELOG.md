@@ -27,6 +27,9 @@ program and folder that build it. Until a release that calls itself playable
   work/logs/firstrun-crash.log; with no log yet, the setup's Yes opens work\logs. A missing file saved inside another
   copy of the port folder is named as a moved folder, with how to give the files again.
 - The build stamp's patch hash in a release folder ends in its patch set instead of "unknown".
+- The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in
+  Skirmish on Park Terminal, on Windows): the "frame done" signals in the skipped part are still given to the game, so
+  it loses a frame instead of waiting forever (#199).
 
 ## [0.8.0] - 2026-11-28 (pre-release)
 

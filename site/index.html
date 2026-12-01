@@ -274,6 +274,7 @@
 <li><span class="kind">Fixed</span>The setup&#x27;s build page no longer stays on &quot;Preparing the game&#x27;s data&quot; after a build that finished (#193): its last status lines could be lost while the setup was reading the file, and Stop then did nothing. The result is written again until it lands, the page also reads it from the build&#x27;s log, and Stop stops waiting after 30 s.</li>
 <li><span class="kind">Fixed</span>Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in work/logs/firstrun-crash.log; with no log yet, the setup&#x27;s Yes opens work\logs. A missing file saved inside another copy of the port folder is named as a moved folder, with how to give the files again.</li>
 <li><span class="kind">Fixed</span>The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</li>
+<li><span class="kind">Fixed</span>The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in Skirmish on Park Terminal, on Windows): the &quot;frame done&quot; signals in the skipped part are still given to the game, so it loses a frame instead of waiting forever (#199).</li>
 </ul>
 </article>
 <article class="rel">
@@ -320,8 +321,8 @@
 <li><time>next</time><span><b>Unreleased</b> The setup&#x27;s build page no longer stays on &quot;Preparing the game&#x27;s data&quot; after a build that finished (#193): its last...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</span></li>
+<li><time>next</time><span><b>Unreleased</b> The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in Skirmish...</span></li>
 <li><time datetime="2026-11-28">11-28</time><span><b>0.8.0</b> Trophies in the game (#180, #181): when you earn one, a card slides in at the top right with the trophy&#x27;s picture from...</span></li>
-<li><time datetime="2026-11-28">11-28</time><span><b>0.8.0</b> More frame-rate limits on the PC page and in RecompLauncher: 120, 165, 240 and Unlimited (fps_limit = 0, a 1000 Hz...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -429,8 +430,8 @@ tools/install.sh</pre>
 <section id="about" class="sec" aria-labelledby="h-about">
 <h2 id="h-about">About</h2>
 <p class="lede">Built on ps3recomp v0.19.0: PPU and SPU code lifted to C++, the RSX command stream replayed on Vulkan.</p>
-<p class="meta">how it works · ps3recomp v0.19.0 · 187 patches</p>
-<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.19.0 with 187 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
+<p class="meta">how it works · ps3recomp v0.19.0 · 188 patches</p>
+<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.19.0 with 188 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
 <p>It follows <a href="https://github.com/undecuple/project-helghast">Project Helghast</a> and <a href="https://github.com/undecuple/project-pyrrhus">Project Pyrrhus</a>, the same method applied to Killzone 3 and Killzone 2, and reuses their general runtime work. About <strong>65 %</strong> of Killzone HD is done, and 43 % of the whole trilogy plan; what comes next: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/ROADMAP.md">the roadmap</a>.</p>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/HOW-IT-WORKS.md">The technical overview<span aria-hidden="true"> &gt;</span></a></p>
 </section>
