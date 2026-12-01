@@ -199,6 +199,12 @@ Project Vekta is a fan project, not official and not affiliated with or endorsed
 Guerrilla Games. Killzone and Killzone HD are (c) Sony Interactive Entertainment; nothing of the game is licensed or
 included here.
 
+**About your game's licence.** The PlayStation software licence of your copy may not allow copying, changing or
+reverse engineering the game, and what the law allows differs from country to country. Building this port from your
+copy may go against that licence. Use the port only with a copy you own, and decide for yourself. Why the project is
+built the way it is: [docs/LEGAL.md](docs/LEGAL.md); how notices from rights holders are handled:
+[docs/RIGHTS-HOLDERS.md](docs/RIGHTS-HOLDERS.md).
+
 <p align="center"><img src="assets/divider-rule.png" width="900" alt=""></p>
 
 ## Related projects and official channels

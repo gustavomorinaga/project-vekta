@@ -176,6 +176,11 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#LauncherExe}"; WorkingDir: 
 Filename: "{app}\{#LauncherExe}"; WorkingDir: "{app}"; Description: "&Play {#AppName} now"; Flags: postinstall nowait skipifsilent; Check: BuildSucceeded
 Filename: "{app}\scripts\run.cmd"; WorkingDir: "{app}"; Description: "&Build now in a console (it asks again where your files are)"; Flags: postinstall shellexec skipifsilent unchecked; Check: BuildNotDone
 
+[Messages]
+; The licence page shows the port's own licence (LICENSE, MIT). Its label also says that the game's licence is the
+; player's to weigh (docs/LEGAL.md, installed beside it).
+LicenseLabel3=Project Vekta's own licence is below. Your game's licence may not allow building this port from it: use only a copy you own (docs\LEGAL.md in the install folder).
+
 [UninstallDelete]
 Type: files; Name: "{app}\vekta-install.ini"
 ; NVIDIA DLSS, when the player chose it: the SDK's files the build fetched, and the choice

@@ -7,6 +7,11 @@ Every download builds the port on your own PC, from your own game. Nothing of th
 game is downloaded. The first build takes 5 to 30 minutes: about five on a fast
 PC with an SSD, nearer half an hour with four cores and a hard disk.
 
+> **About your game's licence.** The PlayStation software licence of your copy may not allow copying, changing or
+> reverse engineering the game, and what the law allows differs from country to country. Building this port from
+> your copy may go against that licence. Use the port only with a copy you own, and decide for yourself; see
+> [LEGAL.md](LEGAL.md).
+
 ## Before you start
 
 You need these files from your own game. No PS3 system software (firmware) is needed.

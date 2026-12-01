@@ -49,7 +49,8 @@ Overview: [README.md](README.md) and [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md
   copies of the player's files. Nothing is ever written into the player's game or RPCS3 folders. The downloads carry
   ps3recomp, and with it its EDAT reader's fixed EDAT-format keys: say so wherever the docs talk about keys, and never
   claim the downloads hold no key. ps3recomp's `tools/extract_jobmods.py` (its own keys, unused by the port) is left
-  out of every download (`assemble_payload.py`, `pack_source.py`).
+  out of every download (`assemble_payload.py`, `pack_source.py`), and the release scrub refuses a key-like constant
+  anywhere but the EDAT reader (`KEY_ALLOWED`). The legal reasoning is in [docs/LEGAL.md](docs/LEGAL.md).
 - **ps3recomp stays pristine.** Never edit `third_party/ps3recomp/` or move the pin as part of a fix. Every change
   to it is a new patch in `port/patches/`, named in its area's number block and added at the end of
   `port/patches/series`; `tools/ps3recomp-patched.sh` applies the series in order and fails on a patch that does not

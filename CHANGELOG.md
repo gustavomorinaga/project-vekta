@@ -33,10 +33,22 @@ program and folder that build it. Until a release that calls itself playable
 - At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause
   menu or another menu closes, a checkpoint loads or a level starts: the game clock's rate is now set in all five
   places the game reads it, not in one.
+### Added
+- [docs/LEGAL.md](docs/LEGAL.md): why the port is built the way it is (interoperability in the US, the EU and
+  Brazil, what is in the repository and why, decryption, names and marks), and
+  [docs/RIGHTS-HOLDERS.md](docs/RIGHTS-HOLDERS.md): how notices from rights holders are handled. The README,
+  docs/INSTALL.md and the setup's licence page now say that your game's own licence may not allow building the port
+  from it.
+- The release scrub refuses a 16-byte constant named like a key outside ps3recomp's EDAT reader, so a new key cannot
+  reach a release without the notices being updated.
+
 ### Changed
 - The notices now say plainly what the downloads hold about keys: the repository holds none, but the downloads
   include ps3recomp, whose EDAT reader carries the EDAT format's fixed keys to open the disc's data archive. Earlier
   texts said the downloads held no key (NOTICE.md, docs/GETTING-FILES.md, docs/INSTALL.md, the setup, the site).
+- NOTICE.md: the FFmpeg build in the release folders is LGPL-3.0 (it said LGPL-2.1 or later) and names the libraries
+  built into it; Ninja's licence is in `licenses/`; the functions the port writes again from the game's behaviour are
+  named, with no game code copied into them.
 
 ### Removed
 - ps3recomp's `tools/extract_jobmods.py`, which holds keys of its own and which the port never runs, is no longer in
