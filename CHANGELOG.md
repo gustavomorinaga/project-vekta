@@ -17,7 +17,8 @@ program and folder that build it. Until a release that calls itself playable
   C:\Windows\System32. The saved paths that pointed into the old folder now point to the new one, also when the
   build folder was deleted (work/paths.env now remembers its folder). Windows and Linux.
 - An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to
-  where the folder is now; while the old folder is there the page stays hidden, as before.
+  where the folder is now, and the game files it remembers inside the old folder are taken from the new one; while
+  the old folder is there the page stays hidden, as before.
 - Any error before the build's steps now ends with its reason in the setup and the launchers, with the traceback in
   work/logs/firstrun-crash.log; with no log yet, the setup's Yes opens work\logs. A missing file saved inside another
   copy of the port folder is named as a moved folder, with how to give the files again.

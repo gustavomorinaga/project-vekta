@@ -446,8 +446,25 @@ begin
   if FileExists(D) then FilesPage.Values[I] := D;
 end;
 
+{ A remembered path inside the earlier install folder, which is gone (moved, issue #193): the same place in the
+  folder picked now, when it is there }
+function MovedPath(P: String): String;
+var
+  Old, Tail: String;
+begin
+  Result := P;
+  Old := AddBackslash(WizardForm.PrevAppDir);
+  if (P = '') or (WizardForm.PrevAppDir = '') or DirExists(WizardForm.PrevAppDir) or
+     (CompareText(Copy(P, 1, Length(Old)), Old) <> 0) then Exit;
+  Tail := Copy(P, Length(Old) + 1, MaxInt);
+  if FileExists(AddBackslash(WizardDirValue) + Tail) or DirExists(AddBackslash(WizardDirValue) + Tail) then
+    Result := AddBackslash(WizardDirValue) + Tail;
+end;
+
 procedure FillFiles;
 begin
+  FilesPage.Values[0] := MovedPath(FilesPage.Values[0]);
+  FilesPage.Values[1] := MovedPath(FilesPage.Values[1]);
   FillFile(0, 'EBOOT.elf');
   FillFile(1, 'data_ps3.psarc');
 end;
@@ -764,12 +781,29 @@ begin
   Result := (WizardForm.PrevAppDir <> '') and not DirExists(WizardForm.PrevAppDir);
 end;
 
+{ The folder page's label is one line high: the moved-folder note wraps, and what is under it moves down }
+procedure ShowDirNote;
+var
+  H: Integer;
+begin
+  H := WizardForm.SelectDirLabel.Height;
+  WizardForm.SelectDirLabel.WordWrap := True;
+  WizardForm.SelectDirLabel.AdjustHeight;
+  H := WizardForm.SelectDirLabel.Height - H;
+  WizardForm.SelectDirBrowseLabel.Top := WizardForm.SelectDirBrowseLabel.Top + H;
+  WizardForm.DirEdit.Top := WizardForm.DirEdit.Top + H;
+  WizardForm.DirBrowseButton.Top := WizardForm.DirBrowseButton.Top + H;
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if (CurPageID = wpSelectDir) and PrevDirGone then
+  if (CurPageID = wpSelectDir) and PrevDirGone then begin
     WizardForm.SelectDirLabel.Caption := '{#AppName} was installed in ' + WizardForm.PrevAppDir + ', which is not ' +
       'there any more. If you moved it, pick the folder it is in now: the update goes there, and the build finds ' +
       'your game files at their new place.';
+    ShowDirNote;
+  end;
+  if CurPageID = GamePage.ID then GamePage.Values[0] := MovedPath(GamePage.Values[0]);
   if (CurPageID = SourcePage.ID) and not RpcsLooked then CheckRpcs3(Pick('RPCS3', 'Rpcs3Dir'));
   if CurPageID = FilesPage.ID then FillFiles;
 end;
