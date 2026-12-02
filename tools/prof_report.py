@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Per-thread, per-function table of a KZ_PROF sample file (see port/kz1hd/prof.cpp).
 
-Usage: prof_report.py <kz_prof.txt> <binary> [--top N] [--group]
+Usage: prof_report.py <kz_prof.txt> <binary> [--top N] [--group] [--json]
   --group  also fold lifted SPU functions into their job module / image
            (jobmod_<hash>, pm_<addr>) and PPU functions into "PPU code".
+  --json   the per-thread table as one JSON document on stdout (not with --callers, --incl or --ops)
 The binary's load bias is taken from the first sample that lands in main.
 """
 import bisect, collections, subprocess, sys
@@ -121,6 +122,19 @@ for s in samples:
     names[tid] = tname
     per[tid][name(rip)] += 1
 total = sum(sum(c.values()) for c in per.values())
+if "--json" in sys.argv:
+    # the per-thread table as one JSON document (threads with 1 % of the samples or more, their top N functions)
+    import json
+    threads = []
+    for tid in sorted(per, key=lambda t: -sum(per[t].values())):
+        c = per[tid]; n = sum(c.values())
+        if n < total * 0.01: continue
+        threads.append({"tid": tid, "name": names[tid], "samples": n,
+                        "functions": [{"name": k, "samples": v, "percent": 100.0 * v / n} for k, v in c.most_common(top)]})
+    json.dump({"schema_version": 1, "report": "prof", "samples": total, "sample_unit": "1 ms of thread CPU time",
+               "bias": hex(bias), "grouped": group, "threads": threads}, sys.stdout, indent=1)
+    print()
+    sys.exit(0)
 print(f"{total} samples (1 per ms of thread CPU time), bias 0x{bias:x}")
 for tid in sorted(per, key=lambda t: -sum(per[t].values())):
     c = per[tid]; n = sum(c.values())

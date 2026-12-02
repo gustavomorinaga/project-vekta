@@ -4,6 +4,7 @@
 tools/tests/test_patch_series.py
 tools/tests/test_features.py
 tools/tests/test_switches.py
+tools/tests/test_report_json.py
 tools/tests/test_website.py
 tools/tests/test_site.py
 tools/tests/test_site_images.py

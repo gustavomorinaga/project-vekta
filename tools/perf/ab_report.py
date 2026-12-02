@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report of a tools/perf/ab.sh run: one line per run and the paired A/B difference.
 
-usage: ab_report.py <out dir>
+usage: ab_report.py [--json] <out dir>   (--json: the same numbers as one JSON document)
 
 Per run (from the game's own lines, port/kz1hd/route.cpp and perf.cpp): fps over the route, 1 % and 0.1 % low, p50/p99,
 the main PPU thread's CPU time per frame (its CPU share over the replay window, read by perf.cpp from
@@ -12,7 +12,7 @@ recorded path (position differences).
 Pairs are the runs in order (A then B, or B then A, as ab.sh ran them); the difference B - A of each pair cancels the
 slow drift of a session. The interval is mean +- t(0.975, n-1) * sd / sqrt(n) of the paired differences (Student's t),
 an approximation that assumes the pair differences are independent and roughly normal."""
-import glob, math, os, re, statistics, sys
+import glob, json, math, os, re, statistics, sys
 
 T975 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23, 12: 2.18,
         15: 2.13, 20: 2.09, 30: 2.04}
@@ -75,13 +75,52 @@ def parse(log):
             elif l.startswith("top "): r["top"].append(" ".join(l.split()[2:3]) + " " + l.split()[1] + "%")
     return r
 
-d = sys.argv[1]
+args = [a for a in sys.argv[1:] if a != "--json"]
+as_json = "--json" in sys.argv[1:]
+if len(args) != 1:
+    sys.exit("usage: ab_report.py [--json] <out dir>")
+d = args[0]
 setup = open(os.path.join(d, "setup.txt")).read() if os.path.exists(os.path.join(d, "setup.txt")) else ""
 runs = []
 for log in sorted(glob.glob(os.path.join(d, "[0-9][0-9]-[AB].log"))):
     tag = os.path.basename(log)[:-4]
     r = parse(log)
     runs.append((tag, r))
+ok = [(t, r) for t, r in runs if r]
+warnings = []
+if len({(r["frames"], r["posdiff"]) for _, r in ok}) > 1:
+    warnings.append("the runs did not all replay the same frames (frames/position differences differ): not the same scene")
+pairs = []
+for i in range(0, len(ok) - 1, 2):
+    (t1, r1), (t2, r2) = ok[i], ok[i + 1]
+    if t1[-1] == t2[-1]: continue
+    a, b = (r1, r2) if t1.endswith("A") else (r2, r1)
+    pairs.append((a, b))
+diffs_out = []
+for key, label in (("fps", "fps"), ("low1", "1% low fps"), ("low01", "0.1% low fps"), ("p50", "p50 frame ms"),
+                   ("main_ms", "main thread CPU ms/frame"), ("cpu_total", "all threads CPU ms/frame")):
+    diffs = [b[key] - a[key] for a, b in pairs if key in a and key in b]
+    if not diffs: continue
+    am = statistics.mean(a[key] for a, b in pairs if key in a and key in b)
+    m = statistics.mean(diffs)
+    h = t975(len(diffs) - 1) * statistics.stdev(diffs) / math.sqrt(len(diffs)) if len(diffs) > 1 else None
+    diffs_out.append({"key": key, "label": label, "pairs": len(diffs), "a_mean": am, "b_minus_a": m,
+                      "percent": 100 * m / am if am else None,
+                      "ci95": [m - h, m + h] if h is not None else None})
+
+if as_json:
+    # One JSON document on stdout, for scripts and agents: the same numbers as the text report. A run with no route
+    # summary has "finished": false. Units: fps, ms, ms/frame; schema_version changes when a key changes meaning.
+    def clean(v):
+        return None if isinstance(v, float) and math.isnan(v) else v
+    doc = {"schema_version": 1, "report": "ab", "dir": os.path.abspath(d), "setup": setup.rstrip().splitlines(),
+           "runs": [dict({"run": t, "side": t[-1], "finished": bool(r)},
+                         **({k: clean(v) for k, v in r.items()} if r else {})) for t, r in runs],
+           "warnings": warnings, "pairs": len(pairs), "differences": diffs_out}
+    json.dump(doc, sys.stdout, indent=1, sort_keys=True)
+    print()
+    sys.exit(0)
+
 print(setup.rstrip())
 print("(CPU ms/frame below: whole process and main / RSX / SPURS+SPU / rest, from route_play.sh's per-second /proc samples)")
 print(f"{'run':6} {'fps':>7} {'1%low':>6} {'0.1%':>6} {'p50ms':>6} {'p99ms':>6} {'mainCPU':>7} {'ms/fr':>6} {'frames':>6} {'posdiff':>8}  load(1/5/15)  others")
@@ -93,25 +132,10 @@ for tag, r in runs:
     if "cpu_groups" in r:
         g = r["cpu_groups"]
         print(f"{'':6} all threads {r['cpu_total']:6.2f} ms/frame = main {g['main']:5.2f} + rsx {g['rsx']:5.2f} + spu {g['spu']:5.2f} + rest {g['rest']:5.2f}")
-ok = [(t, r) for t, r in runs if r]
-if len({(r["frames"], r["posdiff"]) for _, r in ok}) > 1:
-    print("WARNING: the runs did not all replay the same frames (frames/position differences differ): not the same scene")
-pairs = []
-for i in range(0, len(ok) - 1, 2):
-    (t1, r1), (t2, r2) = ok[i], ok[i + 1]
-    if t1[-1] == t2[-1]: continue
-    a, b = (r1, r2) if t1.endswith("A") else (r2, r1)
-    pairs.append((a, b))
+for w in warnings:
+    print("WARNING: " + w)
 print(f"\n{len(pairs)} pairs; paired difference B - A (mean, 95 % interval):")
-for key, label, unit in (("fps", "fps", ""), ("low1", "1% low fps", ""), ("low01", "0.1% low fps", ""),
-                         ("p50", "p50 frame ms", ""), ("main_ms", "main thread CPU ms/frame", ""),
-                         ("cpu_total", "all threads CPU ms/frame", "")):
-    diffs = [b[key] - a[key] for a, b in pairs if key in a and key in b]
-    if not diffs: continue
-    am = statistics.mean(a[key] for a, b in pairs if key in a and key in b)
-    m = statistics.mean(diffs)
-    if len(diffs) > 1:
-        h = t975(len(diffs) - 1) * statistics.stdev(diffs) / math.sqrt(len(diffs))
-        ci = f"[{m - h:+.3f}, {m + h:+.3f}]"
-    else: ci = "(one pair: no interval)"
-    print(f"  {label:26} A mean {am:9.3f}   B - A {m:+8.3f} ({100 * m / am:+.2f} %)  {ci}")
+for x in diffs_out:
+    ci = f"[{x['ci95'][0]:+.3f}, {x['ci95'][1]:+.3f}]" if x["ci95"] else "(one pair: no interval)"
+    pct = f"{x['percent']:+.2f} %" if x["percent"] is not None else "n/a"
+    print(f"  {x['label']:26} A mean {x['a_mean']:9.3f}   B - A {x['b_minus_a']:+8.3f} ({pct})  {ci}")
