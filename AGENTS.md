@@ -115,7 +115,9 @@ of the repository.
   the Content-Security-Policy, WCAG 2.2 AA, the weight budget; `docs/dev/website.md`) and passes
   `tools/release/check_site.py` and `node tools/site-tests/site_browser.mjs`.
 - Never write that something works unless you ran it, and say how. Findings are dated.
-- Environment switches are documented where they are read (`getenv`), with their default.
+- Environment switches are documented where they are read (`getenv`), with their default. `docs/dev/switches.md`
+  indexes them all; it is generated (`python3 tools/switches.py`, checked by a host test), so a new or moved switch
+  means running it.
 
 ## Commits and pull requests
 
