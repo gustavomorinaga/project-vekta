@@ -371,6 +371,21 @@ begin
     Result := AddBackslash(Result) + '{#EuTitleId}';
 end;
 
+function HasIso(Dir: String): Boolean;
+var
+  F: TFindRec;
+begin
+  Result := FindFirst(AddBackslash(Dir) + '*.iso', F);
+  if Result then FindClose(F);
+end;
+
+{ What to do with a disc image (.iso) found where a folder was expected (#202) }
+function IsoAdvice: String;
+begin
+  Result := 'Right-click the .iso, Open with, Windows Explorer: it opens as a drive; pick that drive. Or extract ' +
+    'it with 7-Zip and pick the folder with PS3_GAME in it.';
+end;
+
 function GameProblem(Dir: String): String;
 var
   Id: String;
@@ -606,10 +621,9 @@ begin
   WizardForm.PageDescriptionLabel.Width := WizardForm.PageDescriptionLabel.Width - ScaleX(8);
   SourcePage := CreateInputOptionPage(wpSelectTasks, 'Your game',
     'From your RPCS3, your game disc, or files you pick.',
-    'Setup looks for RPCS3 with Killzone HD ({#TitleId}, or NPEA00418 in Europe) installed in its dev_hdd0\game ' +
-    'folder. With it, your RPCS3 decrypts a copy of the game''s EBOOT during the build. A disc copied to this PC or ' +
-    'a disc image (.iso), even one in RPCS3''s game list, goes through "From my disc". Your folders are only read.',
-    True, False);
+    'Setup looks for RPCS3 with Killzone HD ({#TitleId}, or NPEA00418 in Europe) in dev_hdd0\game: your RPCS3 ' +
+    'then decrypts a copy of the game''s EBOOT during the build. A disc copy or disc image (.iso), even one in ' +
+    'RPCS3''s list, goes through "From my disc". Your folders are only read.', True, False);
   SourcePage.Add('Use my RPCS3 install');
   SourcePage.Add('I will pick the game folder and the decrypted files myself');
   { One line at 125% too: OptionListHeight counts one line per item (two lines put the list in a scroll box) }
@@ -634,9 +648,10 @@ begin
     scrolls, as the reasons can be longer than the room left on the page (#202: they were cut off) }
   RpcsNote := TNewMemo.Create(SourcePage);
   RpcsNote.Parent := SourcePage.Surface;
-  RpcsNote.Left := 0;
-  RpcsNote.Top := RpcsBrowse.Top + RpcsBrowse.Height + ScaleY(8);
-  RpcsNote.Width := SourcePage.SurfaceWidth;
+  { beside the button, not under it: the box gets the button's row too, room for several lines at 1280x800 }
+  RpcsNote.Left := RpcsBrowse.Left + RpcsBrowse.Width + ScaleX(8);
+  RpcsNote.Top := RpcsBrowse.Top;
+  RpcsNote.Width := SourcePage.SurfaceWidth - RpcsNote.Left;
   RpcsNote.Height := SourcePage.SurfaceHeight - RpcsNote.Top;
   RpcsNote.ReadOnly := True;
   RpcsNote.WordWrap := True;
@@ -784,21 +799,6 @@ end;
 
 { '' when Dir can be the disc's folder, else why not; firstrun.py --disc then finds and checks the package (or the
   European disc's PS3_GAME files) itself }
-function HasIso(Dir: String): Boolean;
-var
-  F: TFindRec;
-begin
-  Result := FindFirst(AddBackslash(Dir) + '*.iso', F);
-  if Result then FindClose(F);
-end;
-
-{ What to do with a disc image (.iso) found where a folder was expected (#202) }
-function IsoAdvice: String;
-begin
-  Result := 'Right-click the .iso, Open with, Windows Explorer: it opens as a drive; pick that drive. Or extract ' +
-    'it with 7-Zip and pick the folder with PS3_GAME in it.';
-end;
-
 function DiscProblem(Dir: String): String;
 begin
   Result := '';

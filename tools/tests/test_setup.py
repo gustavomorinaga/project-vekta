@@ -378,5 +378,17 @@ lc = (ROOT / "installer" / "launcher" / "launcher.c").read_text()
 check('#include "../../port/kz1hd/cpu_level.h"' in lc and 'L"--cpu-check"' in lc and "return kz_cpu_level();" in lc,
       "the launcher's --cpu-check exits with port/kz1hd/cpu_level.h's level")
 
+# Pascal Script needs a routine declared (or declared `forward`) before its first use; the compile on Windows is the
+# only other check (#202: GameProblem called HasIso, defined further down, and ISCC stopped)
+iss_text = iss.decode()
+code = iss_text[iss_text.index("[Code]"):]
+code = re.sub(r"//.*", "", re.sub(r"'[^']*'", "''", re.sub(r"\{[^}]*\}", "", code)))
+first_decl = {}
+for m in re.finditer(r"(?m)^(?:function|procedure)\s+(\w+)", code):
+    first_decl.setdefault(m.group(1), m.start())
+used_early = [n for n, at in first_decl.items()
+              if (u := re.search(r"\b%s\b" % n, code)) and u.start() < at]
+check(not used_early, f"vekta.iss: each routine is declared before it is used: {used_early}")
+
 print("test_setup:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)
