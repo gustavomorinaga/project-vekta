@@ -1,4 +1,4 @@
-# LeakSanitizer suppressions for a KZ_ASAN=ON build (docs/medicao.md):
+# LeakSanitizer suppressions for a KZ_ASAN=ON build (docs/dev/measuring.md):
 #   LSAN_OPTIONS=suppressions=tools/perf/asan.supp
 # Only libraries outside the port: their allocations live until exit by design.
 leak:libnvidia

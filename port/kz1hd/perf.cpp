@@ -15,7 +15,7 @@
  * The histogram's edges are the frame times of common refresh rates (240,
  * 165, 144, 120, 90, 60 and 30 Hz). A stutter is an interval over twice the
  * window's median. The thread table is CPU time over wall time, from
- * /proc/self/task: 100% is a thread that never waited (docs/medicao.md).
+ * /proc/self/task: 100% is a thread that never waited (docs/dev/measuring.md).
  *
  * KZ_RENDERDOC=<n>[,<count>]: in a run started under RenderDoc
  * (renderdoccmd capture, or qrenderdoc), capture <count> frames (default 1)
