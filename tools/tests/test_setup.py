@@ -100,7 +100,7 @@ check(files_sec.index("rpcs3_import.py\"; DestDir: \"{tmp}") < files_sec.index('
       and 'Source: "{#Payload}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak'
       in files_sec, "the RPCS3 helper is unpacked from its own small solid block, ahead of the payload (no freeze)")
 check("ewWaitUntilTerminated" not in text[text.index("procedure CheckRpcs3(Hint: String);\r\nvar"):text.index("function UseRpcs3")]
-      and "npbstMarquee" in text and "RpcsNote.Caption := 'Your RPCS3 cannot be used:'" in text,
+      and "npbstMarquee" in text and "RpcsNote.Text := 'Your RPCS3 cannot be used:'" in text,
       "the RPCS3 check shows a progress page, never blocks the window, and prints its reasons on the page")
 check("RpcsBrowse.OnClick := @RpcsBrowseClick;" in text and "CheckRpcs3(D);" in text
       and "if Hint <> '' then Args := ' --rpcs3 ' + Quote(Hint);" in text and "DeleteFile(Res);" in text

@@ -36,12 +36,12 @@ install"), with a "Find RPCS3..." button for an RPCS3 it did not find by itself.
 `rpcs3.exe` is, RPCS3's config folder, or the game folder RPCS3 installed (`dev_hdd0\game\NPUA80856`). On a fresh
 Windows, RPCS3 itself needs Microsoft's Visual C++ 2015-2022 runtime (x64) and your graphics card's driver
 (for `vulkan-1.dll`) before it starts, and on Windows 10 its `.7z` download needs [7-Zip](https://www.7-zip.org/) to
-unpack; see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+unpack (by hand; the disc route below unpacks its own RPCS3 download by itself); see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 **No RPCS3? Straight from the disc.** With the Killzone Trilogy disc copied to your PC (its folder, with
 `PS3_EXTRA` in it, or just the package `PS3_EXTRA\...\DATA000.PKG`), `Project Vekta.exe --disc FOLDER`,
-`./project-vekta --disc FOLDER`, `scripts/prepare.sh --disc FOLDER`, the setup's "Your game" page ("From my Killzone
-Trilogy disc") and RecompLauncher's game box (given the disc's folder or the package) download the official RPCS3 (version
+`./project-vekta --disc FOLDER`, `scripts/prepare.sh --disc FOLDER`, the setup's "Your game" page ("From my
+disc") and RecompLauncher's game box (given the disc's folder or the package) download the official RPCS3 (version
 0.0.43-20640 from RPCS3's own GitHub releases, about 37 MB on Windows and 83 MB on Linux, checked by SHA-256) into
 the port's `work\toolchain-cache\rpcs3`. It installs the package into `work\prep\disc`, with no window and none of
 your settings, and decrypts a copy of `EBOOT.BIN` into `work\prep`. About 4 GB more disk is used; a minute or less
@@ -49,8 +49,12 @@ on an SSD. A copy of the European Killzone HD disc (BCES-01743: its folder, with
 same way; nothing is installed from it, the official RPCS3 only decrypts a copy of its `EBOOT.BIN`, and its data
 archive is read where it is. The PlayStation Store package needs your licence, so it goes through "Use my RPCS3
 install" instead. A
-disc image (`.iso`) must be opened first (double-click it on Windows, or mount it on Linux). Windows 11 unpacks the RPCS3 download by
-itself; on Windows 10, install [7-Zip](https://www.7-zip.org) first.
+disc image (`.iso`) must be opened first: on Windows, right-click it, Open with, Windows Explorer, and pick the drive
+it opens as (or extract it with 7-Zip and pick the folder with `PS3_GAME`); on Linux, mount it. A disc listed in
+RPCS3's game list (an `.iso` or a folder) is not an installed game: it goes this way too, and "Use my RPCS3 install"
+says where RPCS3 has it. On Windows the RPCS3 download is unpacked by Windows 11 itself, else by your 7-Zip
+(found wherever it is installed), else by 7-Zip's own `7zr.exe` 26.00 (0.6 MB, downloaded from 7-Zip's GitHub
+releases and checked by SHA-256).
 
 This project gives no instructions for decrypting anything. The setup and the scripts only read your files; on the
 RPCS3 route your own RPCS3 decrypts copies of them, and the disc's data archive is opened by the port's runtime with

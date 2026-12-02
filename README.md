@@ -92,7 +92,7 @@ The full dated table is [docs/STATUS.md](docs/STATUS.md).
    on Linux. Check it against `SHA256SUMS`.
 2. Start it: the setup, `Project Vekta.exe` in the zip or `./project-vekta` in the Linux folder. When the game is in
    your RPCS3 it is found and used. With no RPCS3, the copied Killzone Trilogy disc works too (the setup's "From my
-   Killzone Trilogy disc", or `--disc FOLDER`: the official RPCS3 is downloaded to install it). Otherwise it asks
+   disc", or `--disc FOLDER`: the official RPCS3 is downloaded to install it). Otherwise it asks
    where your files are. You should see your files checked, with anything wrong named.
 3. Let it build, once, in 5 to 30 minutes (longer on a hard disk or an older CPU). Nothing of the game is shipped or downloaded, and nothing is written
    into your game files.

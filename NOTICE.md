@@ -92,6 +92,11 @@ nor in any release, and no RPCS3 code is used here. Only when the player chooses
 (`--disc`, `tools/release/rpcs3_disc.py`), it is downloaded from RPCS3's own GitHub releases on the player's PC,
 checked by SHA-256, and run as a separate program to install the player's package and decrypt its EBOOT.
 
+7-Zip: 7-Zip's `7zr.exe` 26.00 (<https://www.7-zip.org>, Igor Pavlov, GNU LGPL) is not in this repository nor in any
+release. Only on Windows, when the RPCS3 download above can be unpacked neither by Windows nor by a 7-Zip the player
+installed, it is downloaded from 7-Zip's own GitHub releases (<https://github.com/ip7z/7zip>) on the player's PC,
+checked by SHA-256, and run as a separate program to unpack that download.
+
 The website's browser tests (`tools/site-tests/`) use [Playwright](https://playwright.dev) 1.63.0 (Apache-2.0) and
 its Chromium, and [axe-core](https://github.com/dequelabs/axe-core) 4.10.2 (MPL-2.0), pinned in that folder's
 `package-lock.json`; npm installs them in CI and on a developer's machine. Neither is in this repository, in the

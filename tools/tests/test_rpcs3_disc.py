@@ -283,6 +283,93 @@ with tempfile.TemporaryDirectory() as tmp:
     check(launch.classify("disc", [rd.HELP["eu_pkg"]], 1) == launch.WRONG_EDITION, "the EU package: edition code")
     check("--disc" in launch.parser().format_help(), "the launcher takes --disc")
 
+# ---- unpacking RPCS3's Windows build (#202: 7-Zip installed on D:, Windows 10's tar cannot open the .7z)
+with tempfile.TemporaryDirectory() as t:
+    tmp = pathlib.Path(t)
+    d7 = tmp / "D" / "Program Files (x86)" / "7-Zip"
+    pf = tmp / "C" / "Program Files"
+    for exe in (d7 / "7z.exe", pf / "7-Zip" / "7z.exe"):
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"MZ")
+    env = {"ProgramFiles": str(pf), "ProgramW6432": str(pf), "ProgramFiles(x86)": str(tmp / "C" / "nothing"),
+           "SystemRoot": str(tmp / "C" / "Windows")}
+    exes = rd.seven_zip_exes(env, registry=lambda: [str(d7), str(tmp / "gone")], which=lambda n: None)
+    check(exes == [str(d7 / "7z.exe"), str(pf / "7-Zip" / "7z.exe")],
+          f"7-Zip found where its installer recorded it, then in Program Files, once each, only if there: {exes}")
+    tools = rd.unpack_tools("a.7z", "out", env, registry=lambda: [str(d7)], which=lambda n: None)
+    check(tools[0][0].endswith(os.path.join("System32", "tar.exe")) and [x[0] for x in tools[1:]] == exes
+          and tools[1][1:] == ["x", "-y", "-oout", "a.7z"], f"Windows' tar first, then each 7-Zip: {tools}")
+
+    bad = tmp / "bad.sh"
+    bad.write_text("#!/bin/sh\necho 'ERROR: Unsupported Method : a.7z' >&2\nexit 2\n")
+    good = tmp / "good.sh"
+    good.write_text('#!/bin/sh\nfor a; do case "$a" in -o*) touch "${a#-o}/rpcs3.exe";; esac; done\n')
+    for f in (bad, good):
+        f.chmod(0o755)
+    said = []
+    dest = tmp / "rpcs3"
+    ok = rd._unpack_7z("a.7z", str(dest), tools=[[str(tmp / "no-tar.exe")], [str(bad)],
+                                                  [str(good), "x", "-y", "-o" + str(dest), "a.7z"]], log=said.append)
+    check(ok and (dest / "rpcs3.exe").is_file(), f"the next tool is tried until rpcs3.exe is there: {said}")
+    check(any("no-tar.exe is not there" in x for x in said)
+          and any("failed (exit 2): ERROR: Unsupported Method" in x for x in said)
+          and any(x.startswith("rpcs3: unpacked with") for x in said), f"each try is logged: {said}")
+    check(not rd._unpack_7z("a.7z", str(tmp / "r2"), tools=[[str(bad)]], log=said.append), "no tool: False")
+
+    # fetch on Windows: the pinned 7zr.exe when nothing installed unpacks it, checked by size and SHA-256
+    seven = b"MZ 7zr stand-in"
+    archive = b"7z stand-in"
+    saved = (rd.WINDOWS, rd.PIN, rd.SEVENZR)
+    rd.WINDOWS = True
+    url7 = "https://github.com/RPCS3/rpcs3-binaries-win/releases/download/build-x/rpcs3-test_win64_msvc.7z"
+    rd.PIN = {"version": "test", "windows": (url7, len(archive), sha(archive)), "linux": ("x", 1, "0" * 64)}
+    rd.SEVENZR = ("test", "https://github.com/ip7z/7zip/releases/download/test/7zr.exe", len(seven), sha(seven))
+    try:
+        fetched = []
+
+        def dl2(u, dest, fail7zr=False, body7zr=seven):
+            fetched.append(u)
+            if u.endswith("7zr.exe") and fail7zr:
+                raise OSError("no network")
+            pathlib.Path(dest).write_bytes(body7zr if u.endswith("7zr.exe") else archive)
+
+        calls = []
+
+        def unpack(a, d, tools=None, log=None):
+            calls.append(tools)
+            if tools is None:
+                return False   # neither tar nor an installed 7-Zip
+            os.makedirs(d, exist_ok=True)
+            pathlib.Path(d, "rpcs3.exe").write_bytes(b"MZ")
+            return tools[0][0].endswith("7zr.exe")
+
+        w = tmp / "wwin"
+        said = []
+        exe, code = rd.fetch(str(w), log=said.append, download=dl2, unpack=unpack)
+        z = w / "toolchain-cache" / "7zr" / "test" / "7zr.exe"
+        check(code is None and exe == [str(w / "toolchain-cache" / "rpcs3" / "test" / "rpcs3.exe")]
+              and calls[0] is None and calls[1][0] == [str(z), "x", "-y", "-o" + str(w / "toolchain-cache" / "rpcs3" / "test"),
+                                                       str(w / "toolchain-cache" / "rpcs3" / "rpcs3-test_win64_msvc.7z")],
+              f"7zr.exe unpacks it when nothing else does: {code} {exe} {calls}")
+        check(fetched == [url7, rd.SEVENZR[1]] and z.is_file()
+              and not (w / "toolchain-cache" / "rpcs3" / "rpcs3-test_win64_msvc.7z").exists(),
+              f"downloaded from the pinned URLs, the archive deleted afterwards: {fetched}")
+        check(rd.fetch_7zr(str(w), download=lambda u, d: fetched.append(u))[0] == str(z) and len(fetched) == 2,
+              "a good 7zr.exe already there is not downloaded again")
+
+        calls.clear()
+        said = []
+        w2 = tmp / "wwin2"
+        res = rd.fetch(str(w2), log=said.append, download=lambda u, d: dl2(u, d, fail7zr=True), unpack=unpack)
+        check(res == (None, "unpack") and not (w2 / "toolchain-cache" / "rpcs3" / "test").exists()
+              and any("7zr.exe download failed" in x for x in said), f"no 7zr.exe either: unpack, logged: {res} {said}")
+        w3 = tmp / "wwin3"
+        res = rd.fetch(str(w3), download=lambda u, d: dl2(u, d, body7zr=b"MZ tampered"), unpack=unpack)
+        check(res == (None, "unpack") and not (w3 / "toolchain-cache" / "7zr" / "test" / "7zr.exe").exists(),
+              f"a wrong 7zr.exe is deleted and not run: {res}")
+    finally:
+        rd.WINDOWS, rd.PIN, rd.SEVENZR = saved
+
 # ---- the pins and paths of the real thing
 check(rd.CONTENT_ID.startswith("UP9000-NPUA80856"), "the content ID is Killzone HD's")
 for k, suffix in (("linux", "_linux64.AppImage"), ("windows", "_win64_msvc.7z")):
@@ -290,5 +377,8 @@ for k, suffix in (("linux", "_linux64.AppImage"), ("windows", "_win64_msvc.7z"))
     check(u.startswith(f"https://github.com/RPCS3/rpcs3-binaries-{'linux' if k == 'linux' else 'win'}/releases/")
           and u.endswith(suffix) and REAL_PIN["version"] in u, f"{k}: the official RPCS3 build from its GitHub: {u}")
     check(size > 1 << 20 and len(digest) == 64 and digest == digest.lower(), f"{k}: pinned size and SHA-256")
+v, u, size, digest = rd.SEVENZR
+check(u == f"https://github.com/ip7z/7zip/releases/download/{v}/7zr.exe" and size > 100000 and len(digest) == 64
+      and digest == digest.lower(), f"7zr.exe: 7-Zip's own GitHub release, pinned size and SHA-256: {u}")
 print("test_rpcs3_disc:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

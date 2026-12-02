@@ -84,6 +84,8 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
+; "Setup Log <date> #<n>.txt" in %TEMP%, every run (not only with /LOG): a tester can attach it to a report (#202)
+SetupLogging=yes
 LicenseFile={#Payload}\LICENSE
 ; The look: installer\art\ (tools/release/installer_art.py, from the project's own art in the site's palette).
 SetupIconFile=art\vekta-setup.ico
@@ -232,7 +234,7 @@ Type: filesandordirs; Name: "{app}\work\toolchain-cache\python\__pycache__"
 [Code]
 var
   SourcePage: TInputOptionWizardPage;
-  RpcsNote: TNewStaticText;
+  RpcsNote: TNewMemo;
   RpcsBrowse: TNewButton;
   DirNoteShown: Boolean;   { the update note is set once: ShowDirNote moves the controls under it each time }
   RpcsLooked, RpcsOK: Boolean;
@@ -374,6 +376,17 @@ var
   Id: String;
 begin
   Result := '';
+  if not FileExists(AddBackslash(Dir) + 'PARAM.SFO') and
+     (FileExists(AddBackslash(Dir) + 'PS3_GAME\PARAM.SFO') or DirExists(AddBackslash(Dir) + 'PS3_EXTRA')) then begin
+    Result := 'This is a copy of a game disc (it holds PS3_GAME), not an installed game folder. Go Back and choose ' +
+      '"From my disc", then pick this folder.';
+    Exit;
+  end;
+  if not FileExists(AddBackslash(Dir) + 'PARAM.SFO') and HasIso(Dir) then begin
+    Result := 'This folder holds a disc image (.iso), not an installed game folder. Go Back, choose "From my disc" ' +
+      'and give it the disc: ' + IsoAdvice;
+    Exit;
+  end;
   if not FileExists(AddBackslash(Dir) + 'PARAM.SFO') then begin
     Result := 'No PARAM.SFO in this folder. Pick the installed game folder: {#TitleId}, installed from the ' +
       'Killzone Trilogy disc''s Killzone HD package (it holds PARAM.SFO, TROPDIR and USRDIR; in RPCS3 it is ' +
@@ -381,7 +394,10 @@ begin
     Exit;
   end;
   Id := SfoField(AddBackslash(Dir) + 'PARAM.SFO', 'TITLE_ID');
-  if (Id <> '{#TitleId}') and (Id <> '{#EuTitleId}') then
+  if Id = 'BCES01743' then
+    Result := 'This is the PS3_GAME folder of the European Killzone HD disc (BCES-01743), not an installed game ' +
+      'folder. Go Back and choose "From my disc", then pick the disc''s folder (the one this PS3_GAME is in).'
+  else if (Id <> '{#TitleId}') and (Id <> '{#EuTitleId}') then
     Result := 'This is not Killzone HD: its PARAM.SFO says title ' + Id + ', the port needs {#TitleId} ' +
       '(the Killzone HD package of the Killzone Trilogy disc) or {#EuTitleId} (the European edition).';
 end;
@@ -589,14 +605,15 @@ begin
   WizardForm.PageNameLabel.Width := WizardForm.PageNameLabel.Width - ScaleX(8);
   WizardForm.PageDescriptionLabel.Width := WizardForm.PageDescriptionLabel.Width - ScaleX(8);
   SourcePage := CreateInputOptionPage(wpSelectTasks, 'Your game',
-    'From your RPCS3, your Killzone Trilogy disc, or files you pick.',
-    'Setup looks for RPCS3 with Killzone HD ({#TitleId}, or NPEA00418 in Europe) installed. With it, your RPCS3 ' +
-    'decrypts a copy of the game''s EBOOT into the install folder during the build, and nothing needs preparing by ' +
-    'hand. Your game, disc and RPCS3 folders are only read.', True, False);
+    'From your RPCS3, your game disc, or files you pick.',
+    'Setup looks for RPCS3 with Killzone HD ({#TitleId}, or NPEA00418 in Europe) installed in its dev_hdd0\game ' +
+    'folder. With it, your RPCS3 decrypts a copy of the game''s EBOOT during the build. A disc copied to this PC or ' +
+    'a disc image (.iso), even one in RPCS3''s game list, goes through "From my disc". Your folders are only read.',
+    True, False);
   SourcePage.Add('Use my RPCS3 install');
   SourcePage.Add('I will pick the game folder and the decrypted files myself');
   { One line at 125% too: OptionListHeight counts one line per item (two lines put the list in a scroll box) }
-  SourcePage.Add('From my Killzone Trilogy disc (no RPCS3 needed)');
+  SourcePage.Add('From my disc (the setup gets the official RPCS3)');
   SourcePage.Add('Show me how');
   SourcePage.SelectedValueIndex := 1;
   if (Pick('DISC', 'Disc') <> '') and ((ExpandConstant('{param:DISC|}') <> '') or
@@ -613,29 +630,32 @@ begin
   RpcsBrowse.Height := ScaleY(23);
   RpcsBrowse.Caption := '&Find RPCS3...';
   RpcsBrowse.OnClick := @RpcsBrowseClick;
-  { What the RPCS3 check found, or why the RPCS3 option is greyed out, under the button }
-  RpcsNote := TNewStaticText.Create(SourcePage);
+  { What the RPCS3 check found, or why the RPCS3 option is greyed out, under the button: a read-only box that
+    scrolls, as the reasons can be longer than the room left on the page (#202: they were cut off) }
+  RpcsNote := TNewMemo.Create(SourcePage);
   RpcsNote.Parent := SourcePage.Surface;
   RpcsNote.Left := 0;
   RpcsNote.Top := RpcsBrowse.Top + RpcsBrowse.Height + ScaleY(8);
   RpcsNote.Width := SourcePage.SurfaceWidth;
-  RpcsNote.AutoSize := False;
-  RpcsNote.WordWrap := True;
   RpcsNote.Height := SourcePage.SurfaceHeight - RpcsNote.Top;
-  RpcsNote.Caption := '';
+  RpcsNote.ReadOnly := True;
+  RpcsNote.WordWrap := True;
+  RpcsNote.ScrollBars := ssVertical;
+  RpcsNote.TabStop := False;
+  RpcsNote.Text := '';
   DiscPage := CreateInputDirPage(SourcePage.ID, 'Your game',
-    'Your Killzone Trilogy disc, copied to this PC.',
-    'Pick the copied disc''s folder: it holds PS3_GAME and PS3_EXTRA, or only PS3_GAME for the European Killzone ' +
-    'disc (BCES-01743). A disc image (.iso) must be opened first: ' +
-    'double-click it and pick the drive it opens as. Setup only reads it. The build downloads the official RPCS3 ' +
-    '(about 37 MB, from RPCS3''s own GitHub releases), which installs the Killzone HD package into the install ' +
-    'folder with no window and decrypts a copy of its EBOOT there: about 4 GB more disk. On Windows 10, install ' +
-    '7-Zip first (https://www.7-zip.org) to unpack it.', False, '');
-  DiscPage.Add('Killzone Trilogy disc folder:');
+    'Your Killzone Trilogy disc, or European Killzone HD disc, copied to this PC.',
+    'Pick the disc''s folder: it holds PS3_GAME (and PS3_EXTRA on Killzone Trilogy). A disc image (.iso): ' +
+    'right-click it, Open with, Windows Explorer, and pick the drive it opens as; or extract it with 7-Zip and pick ' +
+    'the folder with PS3_GAME. Setup only reads it. The build downloads the official RPCS3 (37 MB, from its GitHub ' +
+    'releases), which installs or decrypts the game''s files into the install folder: about 4 GB more disk. Your ' +
+    '7-Zip unpacks it on Windows 10, or 7-Zip''s own 7zr.exe (0.6 MB), downloaded too.', False, '');
+  DiscPage.Add('Disc folder (with PS3_GAME in it):');
   GamePage := CreateInputDirPage(DiscPage.ID, 'Your game',
-    'The installed Killzone HD ({#TitleId}, or NPEA00418 in Europe), from your own Killzone Trilogy disc or PlayStation Store copy.',
+    'Killzone HD as RPCS3 installed it ({#TitleId}, or NPEA00418 in Europe), with the decrypted files you made.',
     'Pick the installed game folder: it holds PARAM.SFO, TROPDIR and USRDIR (in RPCS3: dev_hdd0\game\{#TitleId}; ' +
-    'picking the folder it is in also works). Setup only reads it.', False, '');
+    'picking the folder it is in also works). Setup only reads it. A disc copy or a disc image (.iso) is not ' +
+    'taken here: go Back and choose "From my disc".', False, '');
   GamePage.Add('Installed game folder ({#TitleId}):');
   FilesPage := CreateInputFilePage(GamePage.ID, 'Your decrypted files',
     'Files made from your own game.',
@@ -739,13 +759,13 @@ begin
         SourcePage.SelectedValueIndex := 1;
     end;
     RpcsNote.Font.Color := clWindowText;
-    RpcsNote.Caption := 'Found: Killzone HD in ' + RpcsGame + '.';
+    RpcsNote.Text := 'Found: Killzone HD in ' + RpcsGame + '.';
   end else begin
     SourcePage.CheckListBox.ItemCaption[0] := 'Use my RPCS3 install (not available: the reason is below)';
     SourcePage.CheckListBox.ItemEnabled[0] := False;
     if SourcePage.SelectedValueIndex <> 2 then SourcePage.SelectedValueIndex := 1;
     RpcsNote.Font.Color := clRed;
-    RpcsNote.Caption := 'Your RPCS3 cannot be used:' + #13#10 + RpcsProblems + #13#10 +
+    RpcsNote.Text := 'Your RPCS3 cannot be used:' + #13#10 + RpcsProblems + #13#10 +
       'Press "Find RPCS3..." for another folder, or choose another way above.';   { one line: room for the reason at 125% }
   end;
 end;
@@ -764,6 +784,21 @@ end;
 
 { '' when Dir can be the disc's folder, else why not; firstrun.py --disc then finds and checks the package (or the
   European disc's PS3_GAME files) itself }
+function HasIso(Dir: String): Boolean;
+var
+  F: TFindRec;
+begin
+  Result := FindFirst(AddBackslash(Dir) + '*.iso', F);
+  if Result then FindClose(F);
+end;
+
+{ What to do with a disc image (.iso) found where a folder was expected (#202) }
+function IsoAdvice: String;
+begin
+  Result := 'Right-click the .iso, Open with, Windows Explorer: it opens as a drive; pick that drive. Or extract ' +
+    'it with 7-Zip and pick the folder with PS3_GAME in it.';
+end;
+
 function DiscProblem(Dir: String): String;
 begin
   Result := '';
@@ -773,6 +808,11 @@ begin
   else if not DirExists(Dir) then
     Result := 'There is no folder ' + Dir + '. Pick the folder of your copied Killzone Trilogy disc (it holds ' +
       'PS3_GAME and PS3_EXTRA) or European Killzone disc (it holds PS3_GAME); a disc image (.iso) must be opened first.'
+  else if not DirExists(AddBackslash(Dir) + 'PS3_EXTRA') and
+          (CompareText(ExtractFileName(RemoveBackslashUnlessRoot(Dir)), 'PS3_EXTRA') <> 0) and
+          not FileExists(AddBackslash(Dir) + 'PS3_GAME\PARAM.SFO') and
+          not FileExists(AddBackslash(Dir) + 'PARAM.SFO') and HasIso(Dir) then
+    Result := 'This folder holds a disc image (.iso), which setup cannot read as it is. ' + IsoAdvice
   else if not DirExists(AddBackslash(Dir) + 'PS3_EXTRA') and
           (CompareText(ExtractFileName(RemoveBackslashUnlessRoot(Dir)), 'PS3_EXTRA') <> 0) and
           not FileExists(AddBackslash(Dir) + 'PS3_GAME\PARAM.SFO') and
@@ -913,8 +953,9 @@ begin
       'copy with its licence.' + #13#10 +
       '2. Run this setup again and choose "Use my RPCS3 install": your RPCS3 makes the copies the port needs, in ' +
       'the install folder. Nothing is written into the game''s or RPCS3''s folders.' + #13#10#13#10 +
-      'Or, with no RPCS3: copy your Killzone Trilogy disc (or European Killzone disc) to this PC and choose "From ' +
-      'my Killzone Trilogy disc": the official RPCS3 is downloaded and makes the copies in the install folder.' + #13#10#13#10 +
+      'Or, with a disc (no RPCS3 of yours needed): copy your Killzone Trilogy disc (or European Killzone HD disc) to ' +
+      'this PC, or open its .iso as a drive (right-click, Open with, Windows Explorer) or extract it with 7-Zip, and ' +
+      'choose "From my disc": the official RPCS3 is downloaded and makes the copies in the install folder.' + #13#10#13#10 +
       'Or, with the decrypted files you already have: choose "I will pick the game folder and the decrypted files ' +
       'myself" and give the installed game folder and EBOOT.elf.' + #13#10#13#10 +
       'Every step: {#InstallDoc}' + #13#10 + 'What each file must be: {#FilesDoc}', mbInformation, MB_OK);

@@ -56,7 +56,7 @@ Trilogy) holds the game itself, not a package. A copy of the disc's folder (`PS3
 files read as the game reads them has the European edition's program and archive, byte for byte: its `EBOOT.BIN`
 decrypts to the `EBOOT.elf` of the second table and its `PS3_GAME/USRDIR/data_ps3.psarc` is that table's
 `data_ps3.psarc` (measured on 2026-11-25). Give the disc copy's folder to the disc route below (`--disc FOLDER`, or
-"From my Killzone Trilogy disc" in the setup): nothing is installed, the official RPCS3 decrypts a copy of
+"From my disc" in the setup): nothing is installed, the official RPCS3 decrypts a copy of
 `EBOOT.BIN` into `work/prep`, and the port reads the archive where it is (the folder is only read). A raw image of the
 disc, whose files are still encrypted as they are on the disc, is named and refused. Its `PARAM.SFO` is checked by
 its fields (title `BCES01743`, version and app version 01.00), as a copy of the disc may change other bytes of it.
