@@ -17,8 +17,9 @@ program and folder that build it. Until a release that calls itself playable
   C:\Windows\System32. The saved paths that pointed into the old folder now point to the new one, also when the
   build folder was deleted (work/paths.env now remembers its folder). Windows and Linux.
 - An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to
-  where the folder is now, and the game files it remembers inside the old folder are taken from the new one; while
-  the old folder is there the page stays hidden, as before.
+  where the folder is now, and the game files it remembers inside the old folder are taken from the new one. An
+  update whose folder is there shows the page too, filled in with that folder and a note that the update goes
+  there (#202; before, the page was hidden on an update).
 - The setup's build page no longer stays on "Preparing the game's data" after a build that finished (#193): its
   last status lines could be lost while the setup was reading the file, and Stop then did nothing. The result is
   written again until it lands, the page also reads it from the build's log, and Stop stops waiting after 30 s.

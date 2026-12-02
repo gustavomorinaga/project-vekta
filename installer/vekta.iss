@@ -229,6 +229,7 @@ var
   SourcePage: TInputOptionWizardPage;
   RpcsNote: TNewStaticText;
   RpcsBrowse: TNewButton;
+  DirNoteShown: Boolean;   { the update note is set once: ShowDirNote moves the controls under it each time }
   RpcsLooked, RpcsOK: Boolean;
   RpcsHint, RpcsRoot, RpcsGame, RpcsProblems: String;
   GamePage: TInputDirWizardPage;
@@ -803,6 +804,13 @@ begin
       'there any more. If you moved it, pick the folder it is in now: the update goes there, and the build finds ' +
       'your game files at their new place.';
     ShowDirNote;
+  end else if (CurPageID = wpSelectDir) and (WizardForm.PrevAppDir <> '') and not DirNoteShown then begin
+    { An update shows its folder too, filled in, so the player sees where it goes (#202) }
+    WizardForm.SelectDirLabel.Caption := '{#AppName} is already installed in the folder below: Next updates it ' +
+      'there, keeping your saves, settings and build. To move it, close this setup, move the folder, then run ' +
+      'the setup again.';
+    ShowDirNote;
+    DirNoteShown := True;
   end;
   if CurPageID = GamePage.ID then GamePage.Values[0] := MovedPath(GamePage.Values[0]);
   if (CurPageID = SourcePage.ID) and not RpcsLooked then CheckRpcs3(Pick('RPCS3', 'Rpcs3Dir'));
@@ -935,8 +943,6 @@ begin
     (PageID = FilesPage.ID) or (PageID = DlssPage.ID));
   if (UseRpcs3 or UseDisc) and ((PageID = GamePage.ID) or (PageID = FilesPage.ID)) then Result := True;
   if (PageID = DiscPage.ID) and not UseDisc then Result := True;
-  { An update keeps its folder, as before DisableDirPage=no, unless that folder is gone (PrevDirGone) }
-  if (PageID = wpSelectDir) and (WizardForm.PrevAppDir <> '') and not PrevDirGone then Result := True;
 end;
 
 { The required files, checked; silent installs with any of them missing build nothing }
