@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-241 switches: 103 read in `port/kz1hd/`, 144 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
+242 switches: 103 read in `port/kz1hd/`, 145 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -17,6 +17,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `GCM_PARK_IN_PACKET` | patch 2103 |  |
 | `GCM_PARK_SKIP` | patch 2004 | [port-journal.md](port-journal.md), [testing.md](testing.md), [windows-build.md](windows-build.md) |
 | `GCM_REPORT_DBG` | patch 2006 |  |
+| `GCM_RESYNC_LABEL_SCAN` | patch 2105 |  |
 | `GCM_RING_RECYCLE` | patch 2025 | [patch-numbers.md](patch-numbers.md) |
 | `GCM_SUBCH1_2D` | patch 2017 |  |
 | `HOME` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); [sys_info.c](../../port/kz1hd/sys_info.c); patch 2010, 2099 | [BUILDING.md](../BUILDING.md), [launchers.md](launchers.md), [windows-build.md](windows-build.md) |
