@@ -148,6 +148,8 @@ def run_one(name, args):
         os.killpg(proc.pid, signal.SIGKILL)
         proc.wait()
     lock.close()
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools/perf/run_manifest.py"), log, "--binary", binary,
+                    "--note", f"ingame_internal_res {name}"])   # run.json beside the log: commit, binary, GPU
     return check(name, settings, steps, out, log, args)
 
 

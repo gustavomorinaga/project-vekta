@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Host test for the --json output of the measuring reports: tools/perf/ab_report.py, tools/perf/frametimes.py
-(show and soak), tools/prof_report.py and tools/check-deps.sh. Each is run on synthetic logs in a temporary folder
+(show and soak), tools/prof_report.py and tools/check-deps.sh, and for tools/perf/run_manifest.py (a run's .run.json). Each is run on synthetic logs in a temporary folder
 (no game, no GPU) and must print one JSON document with schema_version 1 and the numbers the text report gives."""
 import json
 import os
@@ -116,6 +116,28 @@ with tempfile.TemporaryDirectory() as t:
             check(d["schema_version"] == 1 and d["report"] == "prof" and d["samples"] == 40, "prof: schema and 40 samples")
             fn = {x["name"]: x["samples"] for x in d["threads"][0]["functions"]}
             check(fn.get("hot") == 30 and fn.get("cold") == 10, f"prof: 30 samples in hot, 10 in cold, got {fn}")
+
+    # run_manifest: the session header, the GPU line and the summary from a log; the binary's hash
+    log, binf, route = os.path.join(t, "r.log"), os.path.join(t, "KZ1HD"), os.path.join(t, "l4.route")
+    open(binf, "wb").write(b"binary")
+    open(route, "w").write("route")
+    open(log, "w").write("[kz-sys] os: Linux 6.1\n[kz-sys] display: one\n[kz-sys] display: two\n"
+                         "[kz-sys] settings: fps_limit=60\n[RSX vulkan] gpu: Test GPU, vendor 0x10DE (NVIDIA), device 0x2482, "
+                         "driver version 580.1, VRAM 8192 MiB\n" + route_log(200.0, 5.0, 90.0, 7))
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools/perf/run_manifest.py"), log, "--binary", binf,
+                        "--route", route, "--note", "level 4"], capture_output=True, text=True)
+    mf = os.path.join(t, "r.run.json")
+    check(r.returncode == 0 and os.path.exists(mf), "run_manifest writes r.run.json: " + r.stderr[-300:])
+    if os.path.exists(mf):
+        d = json.load(open(mf))
+        check(d["schema_version"] == 1 and d["report"] == "run" and d["note"] == "level 4", "run: schema and note")
+        check(d["binary"]["sha256"] == "9a3a45d01531a20e89ac6ae10b0b0beb0492acd7216a368aa062d1a5fecaf9cd",
+              "run: the binary's sha256")
+        check(d["route"]["bytes"] == 5, "run: the route's size")
+        check(d["session"]["os"] == "Linux 6.1" and d["session"]["display"] == ["one", "two"], "run: session header")
+        check(d["gpu"].startswith("Test GPU") and "580.1" in d["gpu"], "run: the GPU and its driver")
+        check(len(d["summary"]) == 2, f"run: the [perf] and [route] summary, got {d['summary']}")
+        check(isinstance(d["repo"]["dirty"], bool) and d["repo"]["commit"], "run: the repository's commit and state")
 
 # check-deps: the same items as the table, and the exit code says whether something required is missing
 cd = os.path.join(ROOT, "tools/check-deps.sh")

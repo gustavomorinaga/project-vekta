@@ -48,6 +48,8 @@ def run(limit, args):
     subprocess.run(["taskset", "-c", "0-3", "env", f"KZ_BIN={os.path.abspath(args.bin)}",
                     os.path.join(ROOT, "tools/run.sh"), str(args.secs), log], env=env)
     lock.close()
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools/perf/run_manifest.py"), log, "--binary",
+                    os.path.abspath(args.bin), "--note", f"ingame_fps_limits {limit}"])   # run.json: commit, binary, GPU
     with open(log, errors="replace") as f:
         lines = f.read().splitlines()
     stats = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in
