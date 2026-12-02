@@ -1,6 +1,7 @@
 # Testing the port
 
-How the port is driven and checked without hands on the keyboard. Everything here needs your own game files.
+How the port is driven and checked without hands on the keyboard. Everything here needs your own game files. Which
+tool answers which question, and the machine's locks: [tooling.md](tooling.md); every switch: [switches.md](switches.md).
 
 ## Headless runs
 

@@ -23,8 +23,8 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_CAM_LOG` | [native_ppu/camera.cpp](../../port/kz1hd/native_ppu/camera.cpp); [native_ppu/hud.cpp](../../port/kz1hd/native_ppu/hud.cpp); [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [frame-map.md](frame-map.md), [testing.md](testing.md) |
 | `KZ_CONSOLE` | [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md), [windows-build.md](windows-build.md) |
 | `KZ_CPU_LEVEL_MAX` | [cpu_check.c](../../port/kz1hd/cpu_check.c) | [BUILDING.md](../BUILDING.md) |
-| `KZ_CRASH_DIR` | [crash_report.c](../../port/kz1hd/crash_report.c) | [TROUBLESHOOTING.md](../TROUBLESHOOTING.md), [crash-reports.md](crash-reports.md), [testing.md](testing.md) |
-| `KZ_CRASH_TEST` | [crash_report.c](../../port/kz1hd/crash_report.c); [main.cpp](../../port/kz1hd/main.cpp) | [crash-reports.md](crash-reports.md), [testing.md](testing.md) |
+| `KZ_CRASH_DIR` | [crash_report.c](../../port/kz1hd/crash_report.c) | [TROUBLESHOOTING.md](../TROUBLESHOOTING.md), [crash-reports.md](crash-reports.md), [testing.md](testing.md), [tooling.md](tooling.md) |
+| `KZ_CRASH_TEST` | [crash_report.c](../../port/kz1hd/crash_report.c); [main.cpp](../../port/kz1hd/main.cpp) | [crash-reports.md](crash-reports.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_CRASH_TEST_DELAY` | [crash_report.c](../../port/kz1hd/crash_report.c) | [crash-reports.md](crash-reports.md), [testing.md](testing.md) |
 | `KZ_CRASH_WER` | [crash_report.c](../../port/kz1hd/crash_report.c) | [crash-reports.md](crash-reports.md) |
 | `KZ_DEBUG_GIVE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [trophies.md](trophies.md) |
@@ -71,26 +71,26 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_NATIVE_VERIFY` | [native/native.c](../../port/kz1hd/native/native.c); [native_ppu/native_ppu.cpp](../../port/kz1hd/native_ppu/native_ppu.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
 | `KZ_NATIVE_VERIFY_SELF` | [native_ppu/verify.cpp](../../port/kz1hd/native_ppu/verify.cpp) | [performance.md](performance.md) |
 | `KZ_NO_MOVIES` | [ffmpeg_dyn.h](../../port/kz1hd/ffmpeg_dyn.h) | [BUILDING.md](../BUILDING.md), [windows-build.md](windows-build.md) |
-| `KZ_PERF_EVERY` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md) |
-| `KZ_PERF_OUT` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md) |
+| `KZ_PERF_EVERY` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md), [tooling.md](tooling.md) |
+| `KZ_PERF_OUT` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md), [tooling.md](tooling.md) |
 | `KZ_PGO_DUMP` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_POKE` | [main.cpp](../../port/kz1hd/main.cpp) | [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_POST_LOG` | [native_ppu/post.cpp](../../port/kz1hd/native_ppu/post.cpp) | [testing.md](testing.md), [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_PREPARE_DATA` | [main.cpp](../../port/kz1hd/main.cpp) |  |
-| `KZ_PROF` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
+| `KZ_PROF` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_PROF_STACK` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
 | `KZ_PROF_TRIGGER` | [prof.cpp](../../port/kz1hd/prof.cpp) | [testing.md](testing.md) |
 | `KZ_PROF_TS` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md) |
 | `KZ_PROF_WALL` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md) |
-| `KZ_PTRACER` | [main.cpp](../../port/kz1hd/main.cpp) | [port-journal.md](port-journal.md), [testing.md](testing.md) |
-| `KZ_RENDERDOC` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md), [testing.md](testing.md) |
+| `KZ_PTRACER` | [main.cpp](../../port/kz1hd/main.cpp) | [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
+| `KZ_RENDERDOC` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_RL_ACH` | [rl_bridge.cpp](../../port/kz1hd/rl_bridge.cpp) | [FEATURES.md](../FEATURES.md), [PRIVACY.md](../PRIVACY.md), [trophies.md](trophies.md) |
 | `KZ_ROUTE_AUDIO_CLOCK` | [route.cpp](../../port/kz1hd/route.cpp) |  |
 | `KZ_ROUTE_EXIT` | [route.cpp](../../port/kz1hd/route.cpp) |  |
 | `KZ_ROUTE_LOOP` | [route.cpp](../../port/kz1hd/route.cpp) | [measuring.md](measuring.md) |
 | `KZ_ROUTE_LOOSE` | [route.cpp](../../port/kz1hd/route.cpp) | [measuring.md](measuring.md), [perf-bench.md](perf-bench.md), [ps3recomp-v019-migration.md](ps3recomp-v019-migration.md), [testing.md](testing.md) |
 | `KZ_ROUTE_PACE` | [route.cpp](../../port/kz1hd/route.cpp) |  |
-| `KZ_ROUTE_PLAY` | [perf.cpp](../../port/kz1hd/perf.cpp); [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [measuring.md](measuring.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [trophies.md](trophies.md) |
+| `KZ_ROUTE_PLAY` | [perf.cpp](../../port/kz1hd/perf.cpp); [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [measuring.md](measuring.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [tooling.md](tooling.md), [trophies.md](trophies.md) |
 | `KZ_ROUTE_REBASE` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md) |
 | `KZ_ROUTE_REC` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md) |
 | `KZ_ROUTE_SHOTS` | [route.cpp](../../port/kz1hd/route.cpp) |  |
@@ -194,8 +194,8 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_SCALE_FIT` | patch 0001, 2093, 2094 | [upscalers.md](upscalers.md) |
 | `PS3RECOMP_VK_SCALE_XY` | patch 0001 |  |
 | `PS3RECOMP_VK_SC_FAIL` | patch 2057 |  |
-| `PS3RECOMP_VK_VALIDATION` | patch 2064, 2065 | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md) |
-| `PS3RECOMP_VK_WINDOW` | [main.cpp](../../port/kz1hd/main.cpp) | [AGENTS.md](../../AGENTS.md), [BUILDING.md](../BUILDING.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [windows-build.md](windows-build.md) |
+| `PS3RECOMP_VK_VALIDATION` | patch 2064, 2065 | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [tooling.md](tooling.md) |
+| `PS3RECOMP_VK_WINDOW` | [main.cpp](../../port/kz1hd/main.cpp) | [AGENTS.md](../../AGENTS.md), [BUILDING.md](../BUILDING.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md), [windows-build.md](windows-build.md) |
 | `PS3RECOMP_VK_WINDOW_THREAD` | patch 2090 |  |
 | `PS3RECOMP_WTRACK` | patch 3031 | [patch-numbers.md](patch-numbers.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |
 | `PS3_EDAT_CACHE` | [main.cpp](../../port/kz1hd/main.cpp); patch 4014 |  |
@@ -214,7 +214,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3_SYSCALL_HIST` | patch 3003 | [patch-numbers.md](patch-numbers.md), [port-journal.md](port-journal.md) |
 | `PS3_TIMEBASE_SCALE` | patch 3006 | [patch-numbers.md](patch-numbers.md), [port-journal.md](port-journal.md) |
 | `PS3_TITLE` | [main.cpp](../../port/kz1hd/main.cpp) |  |
-| `PS3_TRACE` | patch 2009 | [measuring.md](measuring.md), [patch-numbers.md](patch-numbers.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
+| `PS3_TRACE` | patch 2009 | [measuring.md](measuring.md), [patch-numbers.md](patch-numbers.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `PS3_TRACE_MIN_US` | patch 3004 | [patch-numbers.md](patch-numbers.md) |
 | `PS3_TROPHY_TRP` | patch 5001 |  |
 | `PS3_USLEEP_MAX_US` | patch 3002 | [patch-numbers.md](patch-numbers.md), [port-journal.md](port-journal.md) |

@@ -146,6 +146,9 @@ thread up to about a fifth of its time, but it does not limit.
 
 ## Tools and measuring with care
 
+The switches and scripts, and the locks a shared machine needs: [measuring.md](measuring.md) and
+[tooling.md](tooling.md).
+
 - **Compare only in alternating A/B on the same executable.** Use an environment switch, or two copies of the binary,
   both named `KZ1HD` in separate folders (`KZ_BIN=`); `pkill -x KZ1HD` does not kill copies with another name. Drift
   between sessions reaches ±3 fps and has already produced two false "gains".

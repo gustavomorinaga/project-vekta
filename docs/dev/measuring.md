@@ -3,7 +3,7 @@
 The measuring switches built into the port, and what they showed when they were added (2026-11-04). Everything here
 is off by default and changes nothing in the game while off. Comparing two builds is in [perf-bench.md](perf-bench.md);
 Vulkan validation and RenderDoc are in [testing.md](testing.md); where the time goes is in
-[performance.md](performance.md).
+[performance.md](performance.md); the map of all the tools is [tooling.md](tooling.md).
 
 The code: `port/kz1hd/perf.cpp` (present intervals, CPU per thread, memory, the RenderDoc trigger),
 `port/kz1hd/route.cpp` (one window per replay, `KZ_ROUTE_LOOP`), `tools/perf/` (`soak.sh`, `frametimes.py`,
@@ -49,7 +49,10 @@ thread, keeps the executable's name, the name `pgrep -x` and `pkill -x` look for
 | `KZ_RENDERDOC=<n>[,<count>]` | a RenderDoc capture from the n-th frame of a replay ([testing.md](testing.md)) |
 
 `python3 tools/perf/frametimes.py show before.txt after.txt` prints the percentiles and histogram of each
-`KZ_PERF_OUT` file and the change in fps, p50, p99, p99.9 and the lows.
+`KZ_PERF_OUT` file and the change in fps, p50, p99, p99.9 and the lows. `frametimes.py`, `ab_report.py` and
+`prof_report.py` take `--json` for the same numbers as one JSON document (`schema_version` 1). Every
+`tools/perf/route_play.sh` run also leaves `<prefix>.run.json` (`tools/perf/run_manifest.py`): the commit and whether
+the tree was dirty, the binary's sha256, the GPU and driver, and the `[kz-sys]` session header.
 
 ## Soak tests
 
