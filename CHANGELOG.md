@@ -33,6 +33,16 @@ program and folder that build it. Until a release that calls itself playable
 - At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause
   menu or another menu closes, a checkpoint loads or a level starts: the game clock's rate is now set in all five
   places the game reads it, not in one.
+- Setup, the game from a disc (#202): the official RPCS3 download is unpacked on Windows 10 with a 7-Zip installed on
+  any drive (found where its installer recorded it), and without any 7-Zip with 7-Zip's own `7zr.exe`, downloaded at
+  a pinned version and checked by SHA-256; the build log names each try. The option is now "From my disc (the setup
+  gets the official RPCS3)", and its page explains a disc image (`.iso`): open it as a drive, or extract it with
+  7-Zip.
+- Setup, "Your game" (#202): the reasons why "Use my RPCS3 install" is greyed out sit in a box that scrolls, instead
+  of being cut off; a European disc in RPCS3's game list is named, with where it is and the way to take it; a disc
+  copy, a European disc's `PS3_GAME` or a folder with an `.iso`, given as the installed game folder, gets the way to
+  take it instead of "No PARAM.SFO".
+
 ### Added
 - [docs/LEGAL.md](docs/LEGAL.md): why the port is built the way it is (interoperability in the US, the EU and
   Brazil, what is in the repository and why, decryption, names and marks), and
@@ -41,6 +51,7 @@ program and folder that build it. Until a release that calls itself playable
   from it.
 - The release scrub refuses a 16-byte constant named like a key outside ps3recomp's EDAT reader, so a new key cannot
   reach a release without the notices being updated.
+- The setup program writes its own log (`Setup Log <date> #<n>.txt` in `%TEMP%`) on every run, for bug reports.
 
 ### Changed
 - The notices now say plainly what the downloads hold about keys: the repository holds none, but the downloads
@@ -53,18 +64,6 @@ program and folder that build it. Until a release that calls itself playable
 ### Removed
 - ps3recomp's `tools/extract_jobmods.py`, which holds keys of its own and which the port never runs, is no longer in
   the release folders or the source archive.
-- Setup, the game from a disc (#202): the official RPCS3 download is unpacked on Windows 10 with a 7-Zip installed on
-  any drive (found where its installer recorded it), and without any 7-Zip with 7-Zip's own `7zr.exe`, downloaded at
-  a pinned version and checked by SHA-256; the build log names each try. The option is now "From my disc (the setup
-  gets the official RPCS3)", and its page explains a disc image (`.iso`): open it as a drive, or extract it with
-  7-Zip.
-- Setup, "Your game" (#202): the reasons why "Use my RPCS3 install" is greyed out sit in a box that scrolls, instead
-  of being cut off; a European disc in RPCS3's game list is named, with where it is and the way to take it; a disc
-  copy, a European disc's `PS3_GAME` or a folder with an `.iso`, given as the installed game folder, gets the way to
-  take it instead of "No PARAM.SFO".
-
-### Added
-- The setup program writes its own log (`Setup Log <date> #<n>.txt` in `%TEMP%`) on every run, for bug reports.
 
 ## [0.8.0] - 2026-11-28 (pre-release)
 
