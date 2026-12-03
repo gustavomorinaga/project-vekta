@@ -26,8 +26,10 @@ is measured against. The first preview will be v0.1.0.
    notes say so and ask for reports. **Relaxed a seventh time for v0.8.0** (the maintainer's decision, 2026-11-27):
    its test setup was installed over 0.6.0 and played on the maintainer's Windows, by one and two players, the fixes
    that test led to (#188) were measured on the same PC, and on Linux a build of the same code loaded each of the
-   campaign's 36 sections; its notes say so and ask for reports. For every other release the gate applies as
-   written.
+   campaign's 36 sections; its notes say so and ask for reports. **Relaxed an eighth time for v0.8.1** (the
+   maintainer's decision, 2026-12-02): its test setup was installed over 0.8.0 on the maintainer's Windows, and the
+   campaign's second chapter and a one-player Battlefield match were played; its notes say so and ask for reports.
+   For every other release the gate applies as written.
 3. **Known issues listed** in [KNOWN_ISSUES.md](KNOWN_ISSUES.md), and a `CHANGELOG.md` section for the version.
 4. **One version string** in the tag, `CHANGELOG.md` and `CITATION.cff`.
 5. **SHA256SUMS** published beside any file the release carries.
