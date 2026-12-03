@@ -46,7 +46,11 @@ Overview: [README.md](README.md) and [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md
   ([docs/GETTING-FILES.md](docs/GETTING-FILES.md)). Two things are allowed, decided for 0.5.0 (#67): ps3recomp's own
   EDAT reader opens the game's free `data_ps3.psarc.edat` with the key the game passes at run time, as a PS3 does
   (patch 4014; the port keeps the result in `work/`), and the installer may ask the player's own RPCS3 to decrypt
-  copies of the player's files. Nothing is ever written into the player's game or RPCS3 folders.
+  copies of the player's files. Nothing is ever written into the player's game or RPCS3 folders. The downloads carry
+  ps3recomp, and with it its EDAT reader's fixed EDAT-format keys: say so wherever the docs talk about keys, and never
+  claim the downloads hold no key. ps3recomp's `tools/extract_jobmods.py` (its own keys, unused by the port) is left
+  out of every download (`assemble_payload.py`, `pack_source.py`), and the release scrub refuses a key-like constant
+  anywhere but the EDAT reader (`KEY_ALLOWED`). The legal reasoning is in [docs/LEGAL.md](docs/LEGAL.md).
 - **ps3recomp stays pristine.** Never edit `third_party/ps3recomp/` or move the pin as part of a fix. Every change
   to it is a new patch in `port/patches/`, named in its area's number block and added at the end of
   `port/patches/series`; `tools/ps3recomp-patched.sh` applies the series in order and fails on a patch that does not
@@ -89,7 +93,10 @@ of the repository.
   its own (as `0004` does); never leave one failing or skip it.
 - **Anything that reads the game** can run inside `tools/sandbox.sh [--gpu] -- CMD` (bubblewrap: system, repository
   and game files read-only, only `work/` writable, no network). Not yet tried on a full lift, build and run.
-  `tools/check-deps.sh` lists missing build tools.
+  `tools/check-deps.sh` lists missing build tools (`--dev`: the debugging and measuring ones too).
+- **One game and one heavy build at a time on a shared machine.** A run that starts the game holds
+  `work/bench.lock`; lifts and builds hold `work/build.lock`; a benchmark holds both (`flock <lock> <command>`).
+  Which tool answers which question: [docs/dev/tooling.md](docs/dev/tooling.md).
 - A change to the runtime or a patch is checked in the game before it is called working: say which level, how long,
   with what input (`PAD_SCRIPT`, by hand) and what the log or a screenshot showed. Headless runs use
   `PS3RECOMP_VK_WINDOW=0` (see `tools/run.sh`).
@@ -111,7 +118,9 @@ of the repository.
   the Content-Security-Policy, WCAG 2.2 AA, the weight budget; `docs/dev/website.md`) and passes
   `tools/release/check_site.py` and `node tools/site-tests/site_browser.mjs`.
 - Never write that something works unless you ran it, and say how. Findings are dated.
-- Environment switches are documented where they are read (`getenv`), with their default.
+- Environment switches are documented where they are read (`getenv`), with their default. `docs/dev/switches.md`
+  indexes them all; it is generated (`python3 tools/switches.py`, checked by a host test), so a new or moved switch
+  means running it.
 
 ## Commits and pull requests
 

@@ -100,7 +100,7 @@ check(files_sec.index("rpcs3_import.py\"; DestDir: \"{tmp}") < files_sec.index('
       and 'Source: "{#Payload}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak'
       in files_sec, "the RPCS3 helper is unpacked from its own small solid block, ahead of the payload (no freeze)")
 check("ewWaitUntilTerminated" not in text[text.index("procedure CheckRpcs3(Hint: String);\r\nvar"):text.index("function UseRpcs3")]
-      and "npbstMarquee" in text and "RpcsNote.Caption := 'Your RPCS3 cannot be used:'" in text,
+      and "npbstMarquee" in text and "RpcsNote.Text := 'Your RPCS3 cannot be used:'" in text,
       "the RPCS3 check shows a progress page, never blocks the window, and prints its reasons on the page")
 check("RpcsBrowse.OnClick := @RpcsBrowseClick;" in text and "CheckRpcs3(D);" in text
       and "if Hint <> '' then Args := ' --rpcs3 ' + Quote(Hint);" in text and "DeleteFile(Res);" in text
@@ -377,6 +377,18 @@ check(m is not None and int(m.group(1)) == kzbuild.cpu_required(kzbuild.march({}
 lc = (ROOT / "installer" / "launcher" / "launcher.c").read_text()
 check('#include "../../port/kz1hd/cpu_level.h"' in lc and 'L"--cpu-check"' in lc and "return kz_cpu_level();" in lc,
       "the launcher's --cpu-check exits with port/kz1hd/cpu_level.h's level")
+
+# Pascal Script needs a routine declared (or declared `forward`) before its first use; the compile on Windows is the
+# only other check (#202: GameProblem called HasIso, defined further down, and ISCC stopped)
+iss_text = iss.decode()
+code = iss_text[iss_text.index("[Code]"):]
+code = re.sub(r"//.*", "", re.sub(r"'[^']*'", "''", re.sub(r"\{[^}]*\}", "", code)))
+first_decl = {}
+for m in re.finditer(r"(?m)^(?:function|procedure)\s+(\w+)", code):
+    first_decl.setdefault(m.group(1), m.start())
+used_early = [n for n, at in first_decl.items()
+              if (u := re.search(r"\b%s\b" % n, code)) and u.start() < at]
+check(not used_early, f"vekta.iss: each routine is declared before it is used: {used_early}")
 
 print("test_setup:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

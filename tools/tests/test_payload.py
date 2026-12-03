@@ -100,6 +100,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(not any(p.startswith(("third_party/ps3recomp/", "port/patches/", ".github/", "work/toolchain-cache/downloads/",
                                 "work/toolchain-cache/llvm-mingw-linux/", "work/ps3recomp-patched/docs/"))
                   for p in paths), "no submodule, patches, workflows, downloads, Linux compiler or ps3recomp docs")
+    check("work/ps3recomp-patched/tools/extract_jobmods.py" not in paths, "ps3recomp's extract_jobmods.py is left out")
     check(not any("/lib/linux/" in p or "/amiga/" in p for p in paths), "clang's Linux runtimes and zlib's Amiga "
           "files are left out")
     check(not any("__pycache__" in p or p.endswith(".pyc") for p in paths), "no Python caches")
@@ -249,6 +250,14 @@ with tempfile.TemporaryDirectory() as tmp:
         (bad / name).write_bytes(data)
         got = ap.scrub(name, str(bad / name))
         check(got and why in got, f"{name} is refused ({why}): {got}")
+    fake_key = ", ".join(f"0x{i:02x}" for i in range(16)).encode()   # a stand-in, not a real key
+    (bad / "k.c").write_bytes(b"static const uint8_t MY_KEY[16] = {\n    " + fake_key + b"};\n")
+    got = ap.scrub("work/ps3recomp-patched/libs/k.c", str(bad / "k.c"))
+    check(got and "key-like" in got, f"a key-like constant outside KEY_ALLOWED is refused: {got}")
+    check(ap.scrub("work/ps3recomp-patched/libs/filesystem/edat.c", str(bad / "k.c")) is None,
+          "the EDAT reader may hold its format's keys (KEY_ALLOWED)")
+    (bad / "nk.c").write_bytes(b"static const uint8_t table[16] = {" + fake_key + b"};\n")
+    check(ap.scrub("nk.c", str(bad / "nk.c")) is None, "a 16-byte table not named like a key passes")
     (bad / "ok.txt").write_text("C:\\Us" "ers\\Public\\x and %USERPROFILE%")
     check(ap.scrub("ok.txt", str(bad / "ok.txt")) is None, "Public and variables are not home paths")
     (bad / "t.exe").write_bytes(b"MZ" + b"/ho" b"me/builder/" + b"x" * 100)

@@ -64,6 +64,11 @@ FIXES_080_NOTE = ("This release has been tried only on the maintainer's machine 
                   "PC; Linux: a build of the same code loaded each of the campaign's 36 sections); no other machine "
                   "has built it yet. Reports of an install or a build elsewhere, working or not, are welcome as "
                   "issues.")
+# v0.8.1: gate 2 relaxed an eighth time (maintainer's decision, 2026-12-02), after the test setup on his Windows.
+FIXES_081_NOTE = ("This release has been tried only on the maintainer's machine (Windows: the test setup installed "
+                  "over 0.8.0, the campaign's second chapter and a one-player Battlefield match played); no other "
+                  "machine has built it yet. Reports of an install or a build elsewhere, working or not, are welcome "
+                  "as issues.")
 # v0.5.4: the fix was confirmed on the reporter's own Windows 11 machine (issue #94, 2026-11-20).
 FIXES_054_NOTE = ("The fix in this release was confirmed on the reporter's own Windows 11 machine with a test build of "
                   "the same code (#94): the setup, given the PATH that had stopped 0.5.3, decrypted both files with "
@@ -215,7 +220,7 @@ def notes(version, entry, first=False):
         *([] if install_first else [files]),
         *({"0.1.0": [FIRST_BUILD_NOTE], "0.2.0": [SETUP_BUILD_NOTE], "0.3.0": [OVER_020_NOTE], "0.5.0": [INSTALL_050_NOTE], "0.5.1": [INSTALL_050_NOTE],
            "0.5.2": [FIXES_052_NOTE], "0.5.3": [FIXES_053_NOTE], "0.5.4": [FIXES_054_NOTE],
-           "0.8.0": [FIXES_080_NOTE]}.get(version, [])),
+           "0.8.0": [FIXES_080_NOTE], "0.8.1": [FIXES_081_NOTE]}.get(version, [])),
     ]) + "\n"
 
 

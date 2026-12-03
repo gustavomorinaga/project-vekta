@@ -481,7 +481,7 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
-# Tracy (docs/medicao.md): KZ_TRACY_DIR=<a checkout of github.com/wolfpld/tracy,
+# Tracy (docs/dev/measuring.md): KZ_TRACY_DIR=<a checkout of github.com/wolfpld/tracy,
 # the same version as the profiler that connects> builds its client in. Every
 # PS3_TRACE span of the runtime becomes a zone (ps3_trace.h), the presents and
 # the game's frames are frame marks. On demand: nothing is collected until a
@@ -502,7 +502,7 @@ endif()
 # KZ_ASAN=ON: AddressSanitizer (and LeakSanitizer at exit) on the runtime and
 # the port's own sources; the lifted code stays as it is (its guest memory is
 # one mapping ASan does not see into). For soak tests of host leaks and
-# overruns: tools/perf/asan.supp, docs/medicao.md.
+# overruns: tools/perf/asan.supp, docs/dev/measuring.md.
 option(KZ_ASAN "AddressSanitizer on the runtime and the port's own sources" OFF)
 if(KZ_ASAN)
     set(_kz_asan -fsanitize=address -fno-omit-frame-pointer)

@@ -120,6 +120,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check("installed over 0.6.0 and played, by one and two players" in release_notes.notes("0.8.0", es["0.2.0"]) and
           "installed over 0.6.0" not in release_notes.notes("0.7.0", es["0.2.0"]),
           "v0.8.0 says only the maintainer's machine built it, and 0.7.0 does not")
+    check("installed over 0.8.0, the campaign's second chapter" in release_notes.notes("0.8.1", es["0.2.0"]) and
+          "installed over 0.8.0" not in release_notes.notes("0.8.0", es["0.2.0"]),
+          "v0.8.1 says only the maintainer's machine built it, and 0.8.0 does not")
     check("your RPCS3 makes the decrypted copies" in release_notes.notes("0.5.0", es["0.2.0"]) and
           "decrypted EBOOT and data archive" in release_notes.notes("0.4.0", es["0.2.0"]),
           "from 0.5.0 the notes name the installed game and the RPCS3 route, not a prepared data archive")
@@ -172,6 +175,8 @@ with tempfile.TemporaryDirectory() as tmp:
     sub.mkdir()
     git(sub, "init", "-q")
     (sub / "CMakeLists.txt").write_text("project(x)\n")
+    (sub / "tools").mkdir()
+    (sub / "tools" / "extract_jobmods.py").write_text("# left out\n")
     git(sub, "add", ".")
     git(sub, "commit", "-q", "-m", "s")
     pin = git(sub, "rev-parse", "HEAD").strip()
@@ -196,6 +201,7 @@ with tempfile.TemporaryDirectory() as tmp:
         pinned = t.extractfile("project-vekta-1.2.3/third_party/ps3recomp.pin").read().decode().strip()
     check("project-vekta-1.2.3/third_party/ps3recomp/CMakeLists.txt" in names, "the submodule's files are in")
     check(pinned == pin, "the submodule's pinned commit is in")
+    check(not any(n.endswith("/extract_jobmods.py") for n in names), "ps3recomp's extract_jobmods.py is left out")
     check(not any("work/" in n or "untracked" in n for n in names), "only tracked files are in")
     check(mode == 0o755, "executables keep their mode")
     sha = (tmp / "a" / (a.name + ".sha256")).read_text().split()[0]

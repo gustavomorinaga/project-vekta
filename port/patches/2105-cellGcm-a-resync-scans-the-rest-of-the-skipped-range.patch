@@ -1,0 +1,166 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Tue, 1 Dec 2026 19:27:58 -0300
+Subject: [PATCH] cellGcm: a resync scans the rest of the skipped range for
+ label writes
+
+A resync replays the label releases it skips by walking the skipped range
+as a command stream, and that walk stops at the first word it cannot read
+as a command: a JUMP back, a CALL, a stray float. Everything past it was
+dropped without a look. Killzone HD (Skirmish, Park Terminal, Windows,
+issue #199): the walker circled, the resync moved get 384 KB on to put,
+no label was replayed, and the main thread waited on its PSGL frame fence
+(0x1D6C offset, 0x1D70 back-end release) for the rest of the run: the
+picture froze for good.
+
+Past the point where the walk stops, the rest of the range is now scanned
+word by word, as the fence scan already is, for the sync packets alone:
+subchannel 0, count 1 or 2, every method one of 0x64/0x6C (NV406E) or
+0x01A4/0x1D6C/0x1D70/0x1D74 (NV4097), replayed in ring order so a label
+keeps its last release. The draws in the range are still lost: a frame
+drops instead of the game freezing. GCM_RESYNC_LABEL_SCAN=0 turns the
+scan off. "[cellGcmSys] resync: N of them found word by word past ..."
+says when it found any.
+
+test_gcm_resync_labels.c: a second ring whose walk stops at a JUMP back,
+with a float, junk, the fence pair, a subchannel-1 release and a count-2
+offset+release packet past it: the two sync pairs are replayed in order,
+nothing else is. Fails without the scan.
+---
+ libs/video/cellGcmSys.c                   | 53 ++++++++++++++++++++++-
+ libs/video/tests/test_gcm_resync_labels.c | 41 ++++++++++++++++++
+ 2 files changed, 93 insertions(+), 1 deletion(-)
+
+diff --git a/libs/video/cellGcmSys.c b/libs/video/cellGcmSys.c
+index cb43459..1a4250e 100644
+--- a/libs/video/cellGcmSys.c
++++ b/libs/video/cellGcmSys.c
+@@ -2307,7 +2307,8 @@ static void gcm_fifo_resync_why(const char* why, u32* getoff, u32 put)
+          * the range are still lost. */
+         static rsx_state s_resync_state;   /* the sync methods do not touch it */
+         unsigned labels = 0;
+-        for (u32 io = from; io + 4 <= land; ) {
++        u32 io = from;
++        for (; io + 4 <= land; ) {
+             const u32 ea = gcm_io2ea(io); if (!ea) break;
+             const u32 w = vm_read32(ea), type = w >> 29;
+             if (w == 0 || (w & 0xFFFFFF00u) == GCM_FLIP_MARKER) { io += 4; continue; }   /* NOP, flip (counted above) */
+@@ -2336,9 +2337,59 @@ static void gcm_fifo_resync_why(const char* why, u32* getoff, u32 put)
+             }
+             io += 4 + count * 4;
+         }
++        /* The walk above stops at the first word it cannot read as a command:
++         * a JUMP back (the very loop a "circling" resync gives up on), a CALL,
++         * a stray float. Everything past it was dropped without a look, and a
++         * frame-end label in there is waited on for good. Killzone HD (Park
++         * Terminal, issue #199): circling at get, resync 384 KB on to put, no
++         * label replayed, the main thread polling its PSGL fence (0x1D6C
++         * offset, 0x1D70 release) for the rest of the run.
++         *
++         * So the rest of the range is scanned word by word, as the fence scan
++         * above already is, for the sync packets alone: subchannel 0, count 1
++         * or 2, every method of the packet one of 0x64/0x6C (NV406E) or
++         * 0x01A4/0x1D6C/0x1D70/0x1D74 (NV4097). They are replayed in ring
++         * order, so the last release of a label is the one it keeps, as when
++         * the walker runs them. A float that matches one of these headers
++         * exactly is a denormal; GCM_RESYNC_LABEL_SCAN=0 turns the scan off. */
++        unsigned scanned = 0;
++        const u32 stop = io;
++        { static int on = -1;
++          if (on < 0) { const char* e = getenv("GCM_RESYNC_LABEL_SCAN"); on = !(e && e[0] == '0'); }
++          for (io = stop; on && io + 8 <= land; ) {
++            const u32 ea = gcm_io2ea(io); if (!ea) { io += 4; continue; }
++            const u32 w = vm_read32(ea), type = w >> 29;
++            const u32 count = (w >> 18) & 0x7FFu, method = w & 0x1FFCu, subch = (w >> 13) & 7u;
++            int sync = (type == 0 || type == 2) && subch == 0 && (count == 1 || count == 2) &&
++                       io + 4 + count * 4 <= land;
++            for (u32 i = 0; sync && i < count; i++) {
++                const u32 m = (type == 0) ? method + i * 4 : method;
++                sync = m == 0x64u || m == 0x6Cu || m == 0x01A4u ||
++                       m == 0x1D6Cu || m == 0x1D70u || m == 0x1D74u;
++            }
++            if (!sync) { io += 4; continue; }
++            for (u32 i = 0; i < count; i++) {
++                const u32 dea = gcm_io2ea(io + 4 + i * 4); if (!dea) break;
++                const u32 m = (type == 0) ? method + i * 4 : method, v = vm_read32(dea);
++                if (m == 0x64u) s_sema_offset = v;
++                else if (m == 0x6Cu) {
++                    atomic_thread_fence(memory_order_release);
++                    vm_write32(GCM_LABEL_GUEST_BASE + (s_sema_offset & 0xFFFFu), v);
++                    scanned++;
++                } else {
++                    rsx_process_method(&s_resync_state, m, v);
++                    scanned += (m == 0x1D70u || m == 0x1D74u);
++                }
++            }
++            io += 4 + count * 4;
++          } }
++        labels += scanned;
+         if (rescued || labels) { static int m = 0; if (PS3_LOG_FIRST(m, 8))
+             fprintf(stderr, "[cellGcmSys] resync rescued %u fence(s) and %u label"
+                     " write(s) from 0x%08X..0x%08X\n", rescued, labels, from, land); }
++        if (scanned) { static int k = 0; if (PS3_LOG_FIRST(k, 8))
++            fprintf(stderr, "[cellGcmSys] resync: %u of them found word by word past"
++                    " 0x%08X, where the command walk stopped\n", scanned, stop); }
+     }
+     *getoff = land;
+ }
+diff --git a/libs/video/tests/test_gcm_resync_labels.c b/libs/video/tests/test_gcm_resync_labels.c
+index 829b3c4..3f91da5 100644
+--- a/libs/video/tests/test_gcm_resync_labels.c
++++ b/libs/video/tests/test_gcm_resync_labels.c
+@@ -12,6 +12,9 @@
+  * semaphore offset + release, a forward JUMP over garbage, and an NV4097
+  * semaphore offset + back-end release.
+  *
++ * A second ring (issue #199) stops the command walk at a JUMP back; the sync
++ * packets past it are found by the word-by-word scan.
++ *
+  * gcc -std=gnu17 -I include -I libs/video
+  *   libs/video/tests/test_gcm_resync_labels.c -ffunction-sections
+  *   -fdata-sections -Wl,--gc-sections -pthread -o /tmp/test_gcm_resync_labels
+@@ -168,6 +171,44 @@ int main(void)
+           seen_m[1] == 0x1D74u && seen_v[1] == 0x133u,
+           "the skipped NV4097 offset and release reached rsx_process_method, in order");
+ 
++    /* Issue #199: the command walk stops at a JUMP back (the loop a circling
++     * walker gives up on) with a frame-end fence further on. The rest of the
++     * range is scanned word by word for sync packets: the float and the
++     * junk between them are stepped over, the 0x1D6C/0x1D70 pair and a
++     * count-2 offset+release packet are replayed in order, a 0x1D70 on
++     * subchannel 1 is not. */
++    const u32 seen_before = seen_n;
++    u32 b = 0x1000u;
++    io = b;
++    gw32(IO_ADDR + io, 0x20000000u | io); io += 4;      /* park */
++    gw32(IO_ADDR + io, 0x20000000u | 0x0800u); io += 4; /* JUMP back: the walk stops */
++    gw32(IO_ADDR + io, 0x3F800000u); io += 4;           /* 1.0f */
++    gw32(IO_ADDR + io, 0xDEADBEEFu); io += 4;
++    io = put_method(io, 0x1D6Cu, 0x0C00u);              /* PSGL frame fence: offset */
++    io = put_method(io, 0x1D70u, 0x00020001u);          /* ... and back-end release */
++    gw32(IO_ADDR + io, (1u << 18) | (1u << 13) | 0x1D70u);   /* subchannel 1: not sync */
++    gw32(IO_ADDR + io + 4, 0x11111111u); io += 8;
++    gw32(IO_ADDR + io, (2u << 18) | 0x1D6Cu);           /* offset + release, one packet */
++    gw32(IO_ADDR + io + 4, 0x0C10u);
++    gw32(IO_ADDR + io + 8, 0x00030001u); io += 12;
++    const u32 put2 = io;
++
++    s_fifo_getoff = b;
++    vm_write32(ctrl + 4, b);
++    vm_write32(ctrl + 0, put2);
++    cellGcm_rsx_process_fifo();
++    check(s_fifo_getoff == b, "second ring: the first pass stops on the park");
++    wait_past_grace();
++    cellGcm_rsx_process_fifo();
++    check(s_fifo_getoff == put2, "second ring: the resync moved get to put");
++    check(seen_n == seen_before + 4 &&
++          seen_m[seen_before + 0] == 0x1D6Cu && seen_v[seen_before + 0] == 0x0C00u &&
++          seen_m[seen_before + 1] == 0x1D70u && seen_v[seen_before + 1] == 0x00020001u &&
++          seen_m[seen_before + 2] == 0x1D6Cu && seen_v[seen_before + 2] == 0x0C10u &&
++          seen_m[seen_before + 3] == 0x1D70u && seen_v[seen_before + 3] == 0x00030001u,
++          "past a JUMP back, the frame fence and the offset+release packet are replayed, in order; "
++          "the float, the junk and the subchannel-1 packet are not");
++
+     printf("[gcm_resync_labels] %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);
+     free(vm_base);
+     return fails ? 1 : 0;

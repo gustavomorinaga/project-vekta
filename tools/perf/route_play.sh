@@ -10,7 +10,8 @@
 # route was recorded with, as the mouse look is replayed through mouse_invert/mouse_yaw/mouse_pitch and the FOV
 # changes what the AI sees), ROUTE_SAVE, WIN=1 (a window),
 # EXTRA_ENV="VAR=value ..." (more variables for the game), TOP_AT (seconds into the replay for the snapshot of the
-# other processes' CPU, default 40). The game runs as <binary dir>/KZ1HD-perf so that scripts which clean up with
+# other processes' CPU, default 40). Beside the log: <out>.run.json (tools/perf/run_manifest.py: commit, binary
+# hash, GPU and driver, the session header). The game runs as <binary dir>/KZ1HD-perf so that scripts which clean up with
 # pkill -x KZ1HD leave it alone; only this script's own PID is ever killed.
 set -u
 bin=$(readlink -f "$1"); route=$(readlink -f "$2"); n=$3; out=$(readlink -m "$4")
@@ -63,4 +64,6 @@ for _ in $(seq "${ROUTE_MAX:-1800}"); do kill -0 $pid 2>/dev/null || break; slee
 kill -9 $pid 2>/dev/null
 wait $pid 2>/dev/null
 echo "loadavg_end $(cut -d' ' -f1-3 /proc/loadavg)" >> "$out.env"
+python3 "$KZ_ROOT/tools/perf/run_manifest.py" "$log" --binary "$bin" --route "$route" --note "level $n" ||
+    echo "route_play: no $out.run.json" >&2
 grep -a "^\[route\] replay ended\|^\[perf\] replay: [0-9]" "$log"

@@ -49,7 +49,7 @@
  * that differs is reported once and counted, with the largest difference;
  * the replay goes on. So is the first difference in the random generator.
  *
- * How exact a replay is (2026-10-31, docs/rotas.md): with both of the game's
+ * How exact a replay is (2026-10-31, docs/dev/perf-bench.md): with both of the game's
  * random generators restored as the route starts (H rng, H rng2: their seeds
  * depended on the menus' timing) and the sounds on a generator of their own
  * (sound_variant), a Level 1 combat route of 6369 frames matched in every
@@ -389,7 +389,7 @@ extern "C" int kz_route_clock(uint32_t clock, int32_t* n, int32_t* now, int32_t*
      * started, and the frame waits for the mixer (at most 100 ms). Mixed in
      * real time, an AI agent's wait for its action to end (agent +0x3F0,
      * func_00137158) ended in other frames at another frame rate, and the
-     * agents decided differently (measured, docs/rotas.md). */
+     * agents decided differently (measured 2026-11-01). */
     if (s_audio_clock) {
         double next = e->ms;
         for (size_t i = s_at; i < s_ev.size() && i < s_at + 64; i++) if (s_ev[i].type == 'F') { next = s_ev[i].ms; break; }

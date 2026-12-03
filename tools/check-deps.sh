@@ -1,13 +1,28 @@
 #!/usr/bin/env bash
 # Checks that the tools and libraries docs/BUILDING.md lists are there, before a lift or a build fails half-way.
 # Prints one line per item and exits 1 when something required is missing. Reads nothing of the game.
-#   tools/check-deps.sh [--win]   --win also checks the Windows cross build (tools/build-win.sh)
+#   tools/check-deps.sh [--win] [--dev] [--json]
+#     --win   also checks the Windows cross build (tools/build-win.sh)
+#     --dev   also lists the optional debugging and measuring tools (docs/dev/tooling.md)
+#     --json  one JSON document on stdout instead of the table: {"schema_version": 1, "report": "check-deps", "ok": ...,
+#             "items": [{"status": "ok"|"MISSING"|"optional", "name": ..., "hint": ...}]}; the exit code is the same
 set -uo pipefail
 KZ_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$KZ_ROOT/tools/env.sh"
-WIN=0; [[ "${1:-}" == --win ]] && WIN=1
+WIN=0; DEV=0; JSON=0
+for a in "$@"; do
+  case "$a" in
+    --win) WIN=1 ;; --dev) DEV=1 ;; --json) JSON=1 ;;
+    *) echo "usage: tools/check-deps.sh [--win] [--dev] [--json]" >&2; exit 2 ;;
+  esac
+done
 missing=0
-row() { printf '%-9s %-34s %s\n' "$1" "$2" "$3"; }
+items=()
+jstr() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; printf '"%s"' "$s"; }
+row() {
+  if (( JSON )); then items+=("{\"status\": $(jstr "$1"), \"name\": $(jstr "$2"), \"hint\": $(jstr "$3")}")
+  else printf '%-9s %-34s %s\n' "$1" "$2" "$3"; fi
+}
 need() {   # need <name> <hint> <test...>: required
   local name=$1 hint=$2; shift 2
   if "$@" >/dev/null 2>&1; then row ok "$name" ""; else row MISSING "$name" "$hint"; missing=1; fi
@@ -46,6 +61,24 @@ if (( WIN )); then
       test -d "${KZ_WORK:-work}/toolchain-cache/llvm-mingw-linux/bin"
   fi
   want "Wine (tools/wine-test.sh)"   "wine; or --proton with a Proton folder" command -v "${KZ_WINE:-wine}"
+fi
+if (( DEV )); then
+  # what docs/dev/measuring.md, testing.md and the debugging notes use; none is needed to build or play
+  want "perf (profiling)"             "perf (Arch: perf); kernel.perf_event_paranoid <= 1 for user profiles" command -v perf
+  want "gdb"                          "gdb"                                    command -v gdb
+  want "lldb"                         "lldb"                                   command -v lldb
+  want "eu-stack (thread stacks)"     "elfutils"                               command -v eu-stack
+  want "renderdoccmd (KZ_RENDERDOC)"  "renderdoc"                              command -v renderdoccmd
+  want "tracy-capture (KZ_TRACY_DIR)" "tracy, the same version as the checkout built in" command -v tracy-capture
+  want "Vulkan validation layer"      "vulkan-validation-layers"               test -f /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
+  want "nvidia-smi (soak VRAM)"       "the NVIDIA driver's utilities; other GPUs: no VRAM column" command -v nvidia-smi
+fi
+if (( JSON )); then
+  ok=true; (( missing )) && ok=false
+  printf '{"schema_version": 1, "report": "check-deps", "ok": %s, "items": [' "$ok"
+  sep=""; for i in "${items[@]}"; do printf '%s\n  %s' "$sep" "$i"; sep=","; done
+  printf '\n]}\n'
+  exit "$missing"
 fi
 (( missing )) && echo "check-deps: something required is missing (docs/BUILDING.md, step 2)" || echo "check-deps: ok"
 exit "$missing"

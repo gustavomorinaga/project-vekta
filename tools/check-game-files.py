@@ -190,6 +190,23 @@ def wrong_kind(label, head):
     return f"it starts with {head.hex()}"
 
 
+def moved_note(path, root):
+    """For a missing file saved inside a port folder's Game/ or work/ that is not this one: the port folder was most
+    likely moved or renamed since (issue #193); else ""."""
+    if not root or not path:
+        return ""
+    parts = [os.path.normcase(p) for p in path.replace("\\", "/").split("/") if p]
+    if not any(p in (os.path.normcase("Game"), os.path.normcase("work")) for p in parts[1:-1]):
+        return ""
+    here = os.path.normcase(os.path.abspath(root)).replace("\\", "/").rstrip("/") + "/"
+    if os.path.normcase(os.path.abspath(path)).replace("\\", "/").startswith(here):
+        return ""
+    how = ("scripts\\prepare.cmd --game, --eboot and --psarc, or the setup program" if os.name == "nt" else
+           "scripts/prepare.sh --game, --eboot and --psarc, or tools/install.sh in a source tree")
+    return ("\n         this path is in another copy of the port's folder: if you moved or renamed it, give your "
+            f"files again ({how}), and the saved paths are written anew")
+
+
 def main():
     args = sys.argv[1:]
     quick = "--quick" in args
@@ -207,7 +224,8 @@ def main():
     for label, path, size, digest, magic, required, what in FILES:
         tag = "required" if required else "optional"
         if not os.path.isfile(path):
-            where = folder_note(label, path) if os.path.isdir(path) else f"nothing at {path}"
+            where = folder_note(label, path) if os.path.isdir(path) else \
+                f"nothing at {path}" + moved_note(path, opt("--root"))
             print(f"MISSING  {label} ({tag}): {where}\n         expected: {what}")
             bad |= required
             continue

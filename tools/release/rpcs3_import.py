@@ -55,6 +55,9 @@ import edition_map  # noqa: E402  (tools/edition_map.py: each edition's title id
 TITLE = "NPUA80856"
 EU_TITLE = "NPEA00418"
 TITLES = (TITLE, EU_TITLE)   # looked for in this order: the US edition when RPCS3 has both
+# The European disc (BCES-01743): RPCS3 lists it in games.yml (a folder or an .iso), never in dev_hdd0/game. It goes
+# through the disc route (rpcs3_disc.py); resolve only says so, with where RPCS3 has it (#202).
+EU_DISC_TITLE = "BCES01743"
 # rpcs3_locate's problems that do not apply to a game installed in dev_hdd0/game (see the docstring)
 IGNORED = ("missing_disc", "no_decrypted_eboot")
 # The tested files (docs/GETTING-FILES.md, tools/check-game-files.py): (input, output, size, SHA-256)
@@ -76,6 +79,10 @@ HELP = {
     "no_game": "RPCS3 has no Killzone HD (NPUA80856, or NPEA00418 in Europe) installed in dev_hdd0/game. Install "
                "the game's package from the Killzone Trilogy disc, or your PlayStation Store copy with its licence, "
                "in RPCS3 (see its documentation), then check again.",
+    "eu_disc_listed": "RPCS3 has the European Killzone HD disc (BCES01743) in its game list, at the place named "
+                      "below. A disc game is not installed in dev_hdd0/game, so this way cannot take it: choose "
+                      "\"From my disc\" and pick that disc folder (the one with PS3_GAME in it). A disc image "
+                      "(.iso) must be opened as a drive or extracted with 7-Zip first.",
     "game_incomplete": "The Killzone HD folder in RPCS3 is missing a file (named below). Install the game again in "
                        "RPCS3, then check again.",
     "no_exe": "The RPCS3 program itself was not found (rpcs3.exe, the rpcs3 command, an AppImage or the Flatpak). "
@@ -297,6 +304,9 @@ def resolve(hint=None, exe=None, home=None):
     probs = [p for p in t["problems"] if p["code"] not in IGNORED + ("missing_update",)]
     if not game:
         probs = [_problem("no_game")]
+        disc = loc.game_path(res["root"], EU_DISC_TITLE)
+        if disc.get("ok"):
+            probs.append(_problem("eu_disc_listed", disc["disc_dir"]))
     else:
         out["game"] = game
         missing = [n for n in ("PARAM.SFO", "USRDIR/EBOOT.BIN", "USRDIR/data_ps3.psarc.edat")

@@ -93,10 +93,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MARKER_DIR = ".firstrun"
 PATHS_FILE = "paths.env"
+ROOT_LINE = "# root: "   # work/paths.env's record of the port folder it was written in (read_paths_root)
 KEEP_LOGS = 5
 GIB = 1 << 30
 NINJA_RE = re.compile(r"^\[(\d+)/(\d+)\]")
 REASON_MAX = 900
+STATUS_RESULT_WAIT = 10.0   # seconds Runner.status retries the RESULT line (Windows sharing violations)
 DLSS_CHOICE = "dlss-choice"
 DLSS_SET = "dlss-sdk"
 DLSS_LICENSE_URL = "https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt"
@@ -221,7 +223,9 @@ class Ctx:
             return subprocess.run(["git", "-C", os.path.join(self.root, "third_party", "ps3recomp"), "rev-parse",
                                    "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
-            return "unknown"
+            pass
+        # a release folder ships the patched tree, not the pin: its .patchset names both (issue #193's "unknown")
+        return read_patchset(self.work) or "unknown"
 
     def fingerprint(self, keys):
         return _h16("|".join(self.part(k) for k in keys))
@@ -329,38 +333,91 @@ def build_dir(c):
     return os.environ.get("KZ_BUILD") or c.w("build-win" if os.name == "nt" else "build")
 
 
+def under(path, folder):
+    """path relative to folder when it is inside it, else None: outside it, not absolute, or on another drive. On
+    Windows os.path.relpath raises ValueError for two drives (issue #193: the saved game folder in RPCS3's folder on
+    D:, the port moved from C:, and the first run stopped before its first status line)."""
+    if not (path and folder and os.path.isabs(path) and os.path.isabs(folder)):
+        return None
+    try:
+        rel = os.path.relpath(path, folder)
+    except ValueError:
+        return None
+    if rel in (os.curdir, os.pardir) or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel):
+        return None
+    return rel
+
+
+def same_dir(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
 def moved_from(c):
-    """The port folder the build folder's CMake cache was made in, when that is not this one (the folder was moved or
-    renamed since: CMake refuses such a cache, and Ninja would make the old folders again); else "". After Project
-    Helghast's root_moved (undecuple, MIT); written here."""
+    """The port folder this one was moved or renamed from, else "": the folder the build folder's CMake cache was
+    made in (CMake refuses such a cache, and Ninja would make the old folders again), else the folder work/paths.env
+    was written in (# root, from 0.8.1; it is there when the build folder is not). After Project Helghast's
+    root_moved (undecuple, MIT); written here."""
+    home = ""
     try:
         with open(os.path.join(build_dir(c), "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
             home = next((ln.split("=", 1)[1].strip() for ln in f if ln.startswith("CMAKE_HOME_DIRECTORY:")), "")
     except OSError:
-        return ""
-    here = os.path.join(c.root, "port", "kz1hd")
-    if not home or os.path.normcase(os.path.abspath(home)) == os.path.normcase(os.path.abspath(here)):
-        return ""
-    tail = os.path.normcase(os.path.normpath(home)).replace("\\", "/")
-    return os.path.dirname(os.path.dirname(os.path.normpath(home))) if tail.endswith("/port/kz1hd") else home
+        pass
+    if home:
+        if same_dir(home, os.path.join(c.root, "port", "kz1hd")):
+            return ""
+        tail = os.path.normcase(os.path.normpath(home)).replace("\\", "/")
+        return os.path.dirname(os.path.dirname(os.path.normpath(home))) if tail.endswith("/port/kz1hd") else home
+    saved = read_paths_root(c.work)
+    return saved if saved and not same_dir(saved, c.root) else ""
+
+
+# Where the saved paths point inside the port folder: the defaults (INPUTS, under Game/) and the RPCS3 and disc
+# routes' copies (work/prep, work/disc). A saved path that is gone and ends in one of these is looked for at the same
+# place in this folder, also with no record of the old one (paths.env of 0.8.0 and earlier, build folder deleted).
+OWN_FOLDERS = ("Game", "work")
+
+
+def own_tail(path):
+    """The part of path from its last Game or work folder on (case ignored on Windows), else None."""
+    parts = re.split(r"[\\/]+", path)
+    want = {os.path.normcase(f) for f in OWN_FOLDERS}
+    for i in range(len(parts) - 2, 0, -1):
+        if os.path.normcase(parts[i]) in want:
+            return os.path.join(*parts[i:])
+    return None
 
 
 def heal_moved_paths(c):
-    """After a move, the saved paths that pointed inside the old port folder (the defaults under Game/, the RPCS3
-    route's work/prep) and are gone are pointed at the same place in this one, when it is there. Returns the old
-    folder, or ""."""
-    old = moved_from(c)
-    if not old or old.endswith(os.path.join("port", "kz1hd")):
-        return ""
-    saved, changed = read_paths(c.work), False
-    for name, p in saved.items():
-        rel = os.path.relpath(p, old) if os.path.isabs(p) else ""
-        if rel and not rel.startswith("..") and not os.path.exists(p) and os.path.exists(os.path.join(c.root, rel)):
-            saved[name] = c.paths[name] = os.path.join(c.root, rel)
+    """After a move, the saved paths that are gone and pointed inside the old port folder (or at its Game/ or work/,
+    see OWN_FOLDERS) are pointed at the same place in this one, when that is there. A path given as an option or in
+    the environment is the player's and stays. Never raises: it runs before the first status line. Returns the old
+    folder (or "moved" when only the tails gave it away), else ""."""
+    try:
+        old = moved_from(c)
+        if old and old.endswith(os.path.join("port", "kz1hd")):
+            return ""
+        saved, changed = read_paths(c.work), False
+        for name, p in saved.items():
+            if os.path.exists(p):
+                continue
+            rel = under(p, old) if old else None
+            rel = rel or own_tail(p)
+            if not rel or not os.path.exists(os.path.join(c.root, rel)):
+                continue
+            new = os.path.join(c.root, rel)
+            if same_dir(c.paths.get(name, ""), p):   # the run was going to use the stale saved path
+                c.paths[name] = new
+            saved[name] = new
             changed = True
-    if changed:
-        write_paths(c.work, saved)
-    return old
+        if changed:
+            write_paths(c.work, saved, c.root)
+            return old or "moved"
+        return old
+    except Exception as e:   # noqa: BLE001  (a surprise here must not stop the build before its status)
+        print(f"firstrun: the saved paths were not checked for a moved folder ({type(e).__name__}: {e})",
+              file=sys.stderr)
+        return ""
 
 
 def before_compile(c):
@@ -593,11 +650,27 @@ def read_paths(work):
     return out
 
 
-def write_paths(work, paths):
-    """work/paths.env for tools/env.sh: `: "${KZ_GAME:=...}"` keeps a value already set in the environment."""
+def read_paths_root(work):
+    """The port folder work/paths.env was written in (its # root line, from 0.8.1), else ""."""
+    try:
+        with open(os.path.join(work, PATHS_FILE), encoding="utf-8") as f:
+            for line in f:
+                if line.startswith(ROOT_LINE):
+                    return line[len(ROOT_LINE):].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def write_paths(work, paths, root=None):
+    """work/paths.env for tools/env.sh: `: "${KZ_GAME:=...}"` keeps a value already set in the environment. root (the
+    port folder) is kept as a comment: after a move, heal_moved_paths finds the saved paths that pointed inside it."""
     esc = lambda p: re.sub(r'([\\"$`])', r"\\\1", p)  # noqa: E731
+    root = root or read_paths_root(work)
     lines = ["# Written by tools/release/firstrun.py: where your files are. tools/env.sh reads it; a variable set",
              "# in the environment wins. Run tools/install.sh again to change them, or edit this file."]
+    if root:
+        lines.append(ROOT_LINE + os.path.abspath(root))
     lines += [f': "${{{var}:={esc(paths[n])}}}"' for n, var, *_ in INPUTS if paths.get(n)]
     os.makedirs(work, exist_ok=True)
     tmp = os.path.join(work, PATHS_FILE + ".tmp")
@@ -673,13 +746,22 @@ class Runner:
         if line.startswith("LOG "):
             self.status_head = line
         tmp = self.status_file + ".tmp"
-        try:
-            tail = "".join(f"REASON {r}\n" for r in self.reasons) if line.startswith("RESULT ok=0") else ""
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write(self.status_head + "\n" + (line if line != self.status_head else "") + "\n" + tail)
-            os.replace(tmp, self.status_file)
-        except OSError:
-            pass
+        tail = "".join(f"REASON {r}\n" for r in self.reasons) if line.startswith("RESULT ok=0") else ""
+        # On Windows the replace fails while the setup has the status file open (it reads it every 250 ms). A lost
+        # PROGRESS line is harmless, a lost RESULT line left the setup's build page waiting for ever (issue #193:
+        # data, stamp and RESULT came within a millisecond, all during one read). So retry: briefly for PROGRESS,
+        # up to STATUS_RESULT_WAIT seconds for the RESULT line.
+        deadline = time.monotonic() + (STATUS_RESULT_WAIT if line.startswith("RESULT ") else 0.5)
+        while True:
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    f.write(self.status_head + "\n" + (line if line != self.status_head else "") + "\n" + tail)
+                os.replace(tmp, self.status_file)
+                return True
+            except OSError:
+                if time.monotonic() >= deadline:
+                    return False
+                time.sleep(0.05)
 
     def progress(self, i, done, total):
         part = (done / total) if total else 0.0
@@ -756,7 +838,7 @@ class Runner:
                 if step.after:
                     step.after(c)
                 if step.name == "check":
-                    write_paths(c.work, c.paths)
+                    write_paths(c.work, c.paths, getattr(c, "root", None))
                 self.progress(i, 1, 1)
                 self.log.write(f"## step {step.name} done in {time.monotonic() - t:.1f} s")
                 mark_done(c, i, step, time.monotonic() - t)
@@ -884,7 +966,7 @@ def use_rpcs3(c, hint=None, say=print, step=None):
         c.paths["psarc"] = r["psarc"]   # a PSN copy: its .edat is bound to the licence, RPCS3 opened it
     elif c.paths.get("psarc") and not os.path.isfile(c.paths["psarc"]):
         c.paths.pop("psarc")   # a wrong saved path (a folder): the port reads the game's own .edat instead
-    write_paths(c.work, c.paths)
+    write_paths(c.work, c.paths, getattr(c, "root", None))
     made = "EBOOT.elf and data_ps3.psarc" if r.get("psarc") else "EBOOT.elf"
     say(f"From RPCS3: the game in {r['game']}; {made} made by "
         f"your RPCS3 in {os.path.dirname(r['eboot'])}")
@@ -908,7 +990,7 @@ def use_disc(c, disc, say=print, step=None):
         c.paths["psarc"] = r["psarc"]   # the European disc's data_ps3.psarc, read where it is
     else:
         c.paths.pop("psarc", None)   # the disc package's .edat is read by the port itself
-    write_paths(c.work, c.paths)
+    write_paths(c.work, c.paths, getattr(c, "root", None))
     say(f"From the disc: the game {'in' if r.get('psarc') else 'installed in'} {r['game']}; EBOOT.elf made in "
         f"{os.path.dirname(r['eboot'])}")
     return []
@@ -1157,17 +1239,12 @@ def main(argv=None):
     c.dlss = a.dlss or read_dlss(work)
     if c.dlss == "accept" and dlss_unavailable():
         print(DLSS_LINUX_FOLDER)
-    if not a.dry_run:
-        old = heal_moved_paths(c)
-        if old:
-            print(f"The port folder was moved (it was {old}): saved paths inside it now point here, and the build "
-                  "is made again")
     if a.save_paths:
         given = {n: os.path.abspath(os.path.expanduser(getattr(a, n))) for n, *_ in INPUTS if getattr(a, n)}
         if not given:
             print("firstrun: --save-paths needs at least one path option", file=sys.stderr)
             return 2
-        write_paths(work, dict(read_paths(work), **given))
+        write_paths(work, dict(read_paths(work), **given), root)
         print(f"paths: {os.path.join(work, PATHS_FILE)}")
         return 0
     if a.remove_desktop:
@@ -1177,6 +1254,7 @@ def main(argv=None):
     if a.dry_run:
         return dry_run(c, STEPS)
     if a.interactive:
+        say_moved(heal_moved_paths(c), print)
         try:
             return interactive(c, a)
         except (KeyboardInterrupt, EOFError):
@@ -1185,6 +1263,8 @@ def main(argv=None):
     log = new_log(c, redactor())
     r = Runner(c, STEPS, log, status_file=a.status_file, bar=a.bar)
     r.emit(f"LOG {log.path}")
+    # after the LOG line: whatever happens next, the setup's build page and the launchers have the log (issue #193)
+    say_moved(heal_moved_paths(c), r.emit)
     if a.disc:
         r.emit(f"PROGRESS step=0/{len(STEPS)} name=disc done=0 total=0 elapsed=0 pct=0.0")
         t0 = time.monotonic()
@@ -1230,5 +1310,66 @@ def main(argv=None):
     return rc
 
 
+def say_moved(old, say):
+    if old:
+        where = "" if old == "moved" else f" (it was {old})"
+        say(f"The port folder was moved{where}: the saved paths inside it now point here, and the build is made again")
+
+
+def status_of(argv):
+    """--status-file's value in argv, else None (for guarded_main, which runs when the parsing may have failed)."""
+    for i, v in enumerate(argv):
+        if v == "--status-file" and i + 1 < len(argv):
+            return argv[i + 1]
+        if v.startswith("--status-file="):
+            return v.split("=", 1)[1]
+    return None
+
+
+def guarded_main(argv=None):
+    """main(), and when it stops on an unexpected error: the traceback in work/logs/firstrun-crash.log and a RESULT
+    line with the reason in the status file, so that the setup's build page and the launchers say what happened at
+    once instead of waiting two minutes for a first line (issue #193)."""
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        return main(argv)
+    except (SystemExit, KeyboardInterrupt):
+        raise
+    except Exception as e:   # noqa: BLE001
+        import traceback
+        text = traceback.format_exc()
+        sys.stderr.write(text)
+        root = ROOT
+        for i, v in enumerate(argv):
+            if v == "--root" and i + 1 < len(argv):
+                root = argv[i + 1]
+        crash = os.path.join(os.environ.get("KZ_WORK") or os.path.join(os.path.abspath(root), "work"), "logs",
+                             "firstrun-crash.log")
+        try:
+            os.makedirs(os.path.dirname(crash), exist_ok=True)
+            with open(crash, "w", encoding="utf-8") as f:
+                f.write(redactor()(text))
+        except OSError:
+            crash = ""
+        status = status_of(argv)
+        if status:
+            head = ""
+            try:
+                with open(status, encoding="utf-8") as f:
+                    head = f.readline().strip()
+            except OSError:
+                pass
+            if not head.startswith("LOG ") and crash:
+                head = f"LOG {crash}"
+            reason = " ".join(f"the first run stopped on an error: {type(e).__name__}: {e}".split())[:REASON_MAX]
+            try:
+                with open(status + ".tmp", "w", encoding="utf-8") as f:
+                    f.write(f"{head}\nRESULT ok=0 step=start elapsed=0\nREASON {reason}\n")
+                os.replace(status + ".tmp", status)
+            except OSError:
+                pass
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded_main())

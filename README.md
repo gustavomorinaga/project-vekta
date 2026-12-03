@@ -54,7 +54,7 @@ first Killzone is fought.
 
 ## Status
 
-Latest release: <!-- release -->[v0.8.0](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.0), a pre-release<!-- /release -->. The whole campaign, levels 1 to 11, has been played from start to end on Linux and on
+Latest release: <!-- release -->[v0.8.1](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.1), a pre-release<!-- /release -->. The whole campaign, levels 1 to 11, has been played from start to end on Linux and on
 Windows. The levels are not yet each compared with reference footage of the PS3 game.
 
 | | | | |
@@ -87,12 +87,12 @@ The full dated table is [docs/STATUS.md](docs/STATUS.md).
 
 **Install:**
 
-1. Download from <!-- release -->[v0.8.0](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.0), a pre-release<!-- /release --> on the [releases page](https://github.com/gustavomorinaga/project-vekta/releases): the **setup program**
+1. Download from <!-- release -->[v0.8.1](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.1), a pre-release<!-- /release --> on the [releases page](https://github.com/gustavomorinaga/project-vekta/releases): the **setup program**
    (`project-vekta-X.Y.Z-setup.exe`) or the **zip** on Windows, the **folder** (`project-vekta-X.Y.Z-linux.tar.xz`)
    on Linux. Check it against `SHA256SUMS`.
 2. Start it: the setup, `Project Vekta.exe` in the zip or `./project-vekta` in the Linux folder. When the game is in
    your RPCS3 it is found and used. With no RPCS3, the copied Killzone Trilogy disc works too (the setup's "From my
-   Killzone Trilogy disc", or `--disc FOLDER`: the official RPCS3 is downloaded to install it). Otherwise it asks
+   disc", or `--disc FOLDER`: the official RPCS3 is downloaded to install it). Otherwise it asks
    where your files are. You should see your files checked, with anything wrong named.
 3. Let it build, once, in 5 to 30 minutes (longer on a hard disk or an older CPU). Nothing of the game is shipped or downloaded, and nothing is written
    into your game files.
@@ -198,6 +198,12 @@ privately through the Security tab ([SECURITY.md](.github/SECURITY.md)).
 Project Vekta is a fan project, not official and not affiliated with or endorsed by Sony Interactive Entertainment or
 Guerrilla Games. Killzone and Killzone HD are (c) Sony Interactive Entertainment; nothing of the game is licensed or
 included here.
+
+**About your game's licence.** The PlayStation software licence of your copy may not allow copying, changing or
+reverse engineering the game, and what the law allows differs from country to country. Building this port from your
+copy may go against that licence. Use the port only with a copy you own, and decide for yourself. Why the project is
+built the way it is: [docs/LEGAL.md](docs/LEGAL.md); how notices from rights holders are handled:
+[docs/RIGHTS-HOLDERS.md](docs/RIGHTS-HOLDERS.md).
 
 <p align="center"><img src="assets/divider-rule.png" width="900" alt=""></p>
 

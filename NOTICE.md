@@ -61,7 +61,7 @@ which is (c) Sony Interactive Entertainment and is not part of this repository.
 ## Libraries the build links or loads (not part of this repository)
 
 SDL2 (zlib licence), zlib (zlib licence), glslang (BSD-3-Clause and others), the Vulkan loader (Apache-2.0) and
-FFmpeg (LGPL-2.1 or later, loaded at run time; the port only includes its headers).
+FFmpeg (loaded at run time; the port only includes its headers; the build the release folders carry is described below).
 NVIDIA DLSS: the NVIDIA DLSS SDK 310.9.16 (<https://github.com/NVIDIA/DLSS>, (c) NVIDIA Corporation, under NVIDIA's
 DLSS SDK licence) is not in this repository nor in any release. The build downloads it from NVIDIA's repository on
 the player's machine, only after the player accepts that licence (`tools/release/firstrun.py --dlss accept`, or the
@@ -72,15 +72,30 @@ Only when given to CMake: another FidelityFX FSR 3 build (`PS3RECOMP_FFX_DIR`; M
 BSD-3-Clause).
 They come from your system or toolchain; see [docs/BUILDING.md](docs/BUILDING.md). The release folders carry the
 pinned toolchain unmodified, each part with its own licence files: on Windows llvm-mingw (Apache-2.0 with LLVM
-exceptions, and the MinGW-w64 licences), CMake (BSD-3-Clause), Ninja (Apache-2.0), Python (PSF) and FFmpeg's LGPL
+exceptions, and the MinGW-w64 licences), CMake (BSD-3-Clause), Ninja (Apache-2.0, [licenses/Ninja-LICENSE.txt](licenses/Ninja-LICENSE.txt)), Python (PSF) and FFmpeg's LGPL
 build from BtbN/FFmpeg-Builds (served unchanged from this repository's `deps-ffmpeg-*` release, with FFmpeg's
 source for that build; [docs/dev/deps-mirror.md](docs/dev/deps-mirror.md)); on Linux [Zig](https://ziglang.org) (MIT, with the licences of the libc headers and
 libc++ it bundles), CMake, Ninja, SDL2's source and FFmpeg's LGPL shared libraries from BtbN/FFmpeg-Builds.
+
+FFmpeg's build in the release folders is BtbN's `lgpl-shared` build of autobuild-2026-11-16-15-29, configured with
+`--enable-version3`, so its libraries are under the **LGPL-3.0** (text in the build's `LICENSE.txt`). It has other
+libraries built into its DLLs and shared objects, each under its own licence: among them LAME, TwoLAME, libbluray,
+libssh, FriBidi, librsvg and Game_Music_Emu (LGPL), libzmq (MPL-2.0), and dav1d, libvpx, libaom, rav1e, SVT-AV1,
+OpenSSL, OpenH264, libass, HarfBuzz, FreeType and libxml2 (BSD-style, MIT, Apache-2.0 or FreeType licences). Their
+versions and sources are the ones BtbN's build scripts pin for that autobuild
+(<https://github.com/BtbN/FFmpeg-Builds>); FFmpeg's own source is in this repository's `deps-ffmpeg-*` release. A
+smaller FFmpeg build with only the decoders the game's movies need, and no external libraries, is planned to replace
+it.
 
 RPCS3: the official RPCS3 build 0.0.43-20640 (<https://github.com/RPCS3/rpcs3>, GPL-2.0) is not in this repository
 nor in any release, and no RPCS3 code is used here. Only when the player chooses the game straight from the disc
 (`--disc`, `tools/release/rpcs3_disc.py`), it is downloaded from RPCS3's own GitHub releases on the player's PC,
 checked by SHA-256, and run as a separate program to install the player's package and decrypt its EBOOT.
+
+7-Zip: 7-Zip's `7zr.exe` 26.00 (<https://www.7-zip.org>, Igor Pavlov, GNU LGPL) is not in this repository nor in any
+release. Only on Windows, when the RPCS3 download above can be unpacked neither by Windows nor by a 7-Zip the player
+installed, it is downloaded from 7-Zip's own GitHub releases (<https://github.com/ip7z/7zip>) on the player's PC,
+checked by SHA-256, and run as a separate program to unpack that download.
 
 The website's browser tests (`tools/site-tests/`) use [Playwright](https://playwright.dev) 1.63.0 (Apache-2.0) and
 its Chromium, and [axe-core](https://github.com/dequelabs/axe-core) 4.10.2 (MPL-2.0), pinned in that folder's
@@ -90,20 +105,25 @@ published site or in any release.
 ## The game
 
 Killzone and Killzone HD are (c) Sony Interactive Entertainment. Killzone was created by Guerrilla Games. This
-project is not affiliated with or endorsed by Sony Interactive Entertainment or Guerrilla Games. It contains no game code, data, assets, keys or firmware: every player
+project is not affiliated with or endorsed by Sony Interactive Entertainment or Guerrilla Games. It contains no game code, data, assets or firmware: every player
 builds the port from their own copy of the game. Addresses, structure layouts and formulas recovered from the game
-(in code comments, `re/` and the docs) are facts needed for interoperability, not copied code.
+(in code comments, `re/` and the docs) are facts needed for interoperability, not copied code. Some game functions
+are written again here from their observed behaviour (`port/kz1hd/native/`, the MLAA on the GPU); no code of the game
+is copied into them. Why the project is built this way: [docs/LEGAL.md](docs/LEGAL.md).
 
 ## Rights holders
 
-- **No circumvention tools.** This repository ships no decryption or copy-protection circumvention tools, no keys and
-  no instructions for decrypting game or firmware files. The port only reads files that players make themselves from
-  their own copy of the game and their own console's firmware.
+- **Decryption.** This repository holds no keys, no decryptor for the game's executable (SELF) files and no
+  instructions for decrypting game or firmware files. The downloads include ps3recomp (MIT), whose EDAT reader carries
+  the EDAT format's fixed keys: it opens the disc package's data archive with the key the game itself passes to the
+  system at start, as a PS3 does. Anything else that needs decrypting is decrypted by the player's own RPCS3, from
+  the player's own copy. The port only reads the player's files; it never writes to them.
 - **Contact.** If you hold rights in material you believe is in this repository, report it privately through this
   repository's *Security* tab (*Report a vulnerability*). Every report is reviewed promptly, and anything identified
   as infringing is removed while it is checked.
 - **Formal notices** under the DMCA go to GitHub as described in
   [GitHub's DMCA Takedown Policy](https://docs.github.com/en/site-policy/content-removal-policies/dmca-takedown-policy).
+  How the project handles every notice: [docs/RIGHTS-HOLDERS.md](docs/RIGHTS-HOLDERS.md).
 
 ## References and thanks
 

@@ -379,5 +379,126 @@ finally:
     else:
         os.environ["KZ_LINUX_TOOLCHAIN"] = _old
 
+# issue #193: a port folder moved to another drive. heal_moved_paths never raises (os.path.relpath raises ValueError
+# on Windows for two drives: the saved game folder was in RPCS3's folder on D:, the port moved from C:), finds the old
+# folder from the CMake cache, else paths.env's # root line, else the saved path's own Game/ or work/ tail, and leaves
+# a path given as an option alone; any error before the steps still ends with a RESULT line and the log's place.
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    old_root, new_root = tmp / "C" / "Games" / "ProjectVekta", tmp / "E" / "Recomps" / "ProjectVekta"
+    other = tmp / "D" / "RPCS3" / "dev_hdd0" / "game" / "NPUA80856"
+    other.mkdir(parents=True)
+    work = new_root / "work"
+    (work / "prep").mkdir(parents=True)
+    (work / "prep" / "EBOOT.elf").write_text("e")
+    (work / "prep" / "data_ps3.psarc").write_text("p")
+
+    def saved_old(root_line=True, cache=True):
+        firstrun.write_paths(str(work), {"game": str(other), "eboot": str(old_root / "work/prep/EBOOT.elf"),
+                                         "psarc": str(old_root / "work/prep/data_ps3.psarc")},
+                             str(old_root) if root_line else None)
+        if not root_line:   # a paths.env of 0.8.0 and earlier: no # root line
+            p = work / "paths.env"
+            p.write_text("".join(ln for ln in p.read_text().splitlines(True) if not ln.startswith("# root:")))
+        bdir = work / ("build-win" if os.name == "nt" else "build")
+        shutil.rmtree(bdir, ignore_errors=True)
+        if cache:
+            bdir.mkdir(parents=True)
+            (bdir / "CMakeCache.txt").write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={old_root / 'port' / 'kz1hd'}\n")
+
+    def heal(given=None):
+        c = firstrun.Ctx(root=str(new_root), paths=firstrun.resolve_paths(str(new_root), str(work), given or {}),
+                         work=str(work))
+        return firstrun.heal_moved_paths(c), c
+
+    real_relpath = os.path.relpath
+
+    def drives_relpath(path, start=os.curdir):
+        if str(other) in str(path):   # what ntpath.relpath does for D:\... against C:\...
+            raise ValueError("path is on mount 'D:', start on mount 'C:'")
+        return real_relpath(path, start)
+
+    os.path.relpath = drives_relpath
+    try:
+        check(firstrun.under(str(other), str(old_root)) is None, "under(): another drive is outside, not an error")
+        for label, kw in (("the CMake cache", {}), ("paths.env's # root line", {"cache": False}),
+                          ("the work/ tail alone", {"cache": False, "root_line": False})):
+            saved_old(**kw)
+            try:
+                old, c = heal()
+            except ValueError as e:
+                old, c = None, None
+                check(False, f"heal_moved_paths raised with the game on another drive ({label}): {e}")
+            if c:
+                check(old and c.paths["eboot"] == str(work / "prep/EBOOT.elf") and
+                      c.paths["psarc"] == str(work / "prep/data_ps3.psarc") and c.paths["game"] == str(other),
+                      f"a moved folder is found from {label}, the game folder elsewhere kept: {old} {c.paths}")
+                saved = firstrun.read_paths(str(work))
+                check(saved["eboot"] == str(work / "prep/EBOOT.elf") and
+                      firstrun.read_paths_root(str(work)) == str(new_root),
+                      f"paths.env then holds the new place and this folder ({label}): {saved}")
+        saved_old()
+        mine = tmp / "mine.elf"
+        mine.write_text("m")
+        old, c = heal({"eboot": str(mine)})
+        check(c.paths["eboot"] == str(mine), f"an EBOOT given as an option stays the run's: {c.paths['eboot']}")
+    finally:
+        os.path.relpath = real_relpath
+    check(firstrun.own_tail("C:\\Games\\ProjectVekta\\work\\prep\\EBOOT.elf") ==
+          os.path.join("work", "prep", "EBOOT.elf") and firstrun.own_tail("/x/y/EBOOT.elf") is None,
+          "own_tail: a Windows path's work/ tail, nothing for a path outside Game/ or work/")
+
+    # an error before the steps: RESULT ok=0 with the reason, and the crash log as the LOG line
+    status = tmp / "status.txt"
+    real_main = firstrun.main
+    firstrun.main = lambda argv=None: (_ for _ in ()).throw(RuntimeError("boom"))
+    try:
+        rc = firstrun.guarded_main(["--root", str(new_root), "--status-file", str(status)])
+    finally:
+        firstrun.main = real_main
+    text = status.read_text() if status.exists() else ""
+    check(rc == 1 and "RESULT ok=0 step=start" in text and "REASON the first run stopped on an error: RuntimeError: boom"
+          in text and text.startswith("LOG ") and (work / "logs/firstrun-crash.log").is_file(),
+          f"a crash before the steps still writes the status: {text!r}")
+
+    # the release folder: no ps3recomp.pin and no git, the patched tree's .patchset names the patch (not "unknown")
+    (work / "ps3recomp-patched").mkdir()
+    (work / "ps3recomp-patched/.patchset").write_text("95072bcd0674440a-ae92407\n")
+    c = firstrun.Ctx(root=str(new_root), paths={}, work=str(work))
+    check(c.pin() == "95072bcd0674440a-ae92407", f"the release folder's patch hash ends in its patch set: {c.pin()}")
+
+# check-game-files.py names a missing saved file in another copy of the port folder as a moved folder
+import importlib.util  # noqa: E402
+_spec = importlib.util.spec_from_file_location("check_game_files", ROOT / "tools" / "check-game-files.py")
+cgf = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cgf)
+check("moved or renamed" in cgf.moved_note("/old/ProjectVekta/work/prep/EBOOT.elf", "/new/ProjectVekta"),
+      "a missing file in another port folder's work/ is called a moved folder")
+check(cgf.moved_note("/new/ProjectVekta/work/prep/EBOOT.elf", "/new/ProjectVekta") == "" and
+      cgf.moved_note("/d/RPCS3/EBOOT.elf", "/new/ProjectVekta") == "" and cgf.moved_note("/x/work/a", "") == "",
+      "no such note in this folder, outside Game/ and work/, or without --root")
+
+# issue #193 (second report): on Windows os.replace fails while the setup reads the status file; the RESULT line
+# must still arrive (it was lost with the two lines before it, and the setup's page waited for ever)
+with tempfile.TemporaryDirectory() as tmp:
+    st = os.path.join(tmp, "status")
+    r = firstrun.Runner(firstrun.Ctx(root=tmp, paths={}, work=tmp), [], None, out=io.StringIO(), status_file=st)
+    r.emit("LOG x.log", to_log=False)
+    real_replace, fails_left = firstrun.os.replace, [5]
+
+    def busy_replace(a, b):
+        if fails_left[0] > 0:
+            fails_left[0] -= 1
+            raise PermissionError(13, "The process cannot access the file because it is being used")
+        return real_replace(a, b)
+
+    firstrun.os.replace = busy_replace
+    try:
+        r.emit("RESULT ok=1 step=- elapsed=202", to_log=False)
+    finally:
+        firstrun.os.replace = real_replace
+    check(open(st).read().splitlines()[:2] == ["LOG x.log", "RESULT ok=1 step=- elapsed=202"],
+          f"the RESULT line survives a status file held open for a while: {open(st).read()!r}")
+
 print("test_firstrun:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

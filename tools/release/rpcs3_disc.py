@@ -110,8 +110,11 @@ HELP = {
                 "try again, or install the game in your own RPCS3 and choose \"Use my RPCS3 install\".",
     "bad_download": "The RPCS3 download is not the pinned file (its size or SHA-256 differs); it was deleted. Try "
                     "again later.",
-    "unpack": "The RPCS3 download could not be unpacked. Windows 11 unpacks it by itself; on Windows 10, install "
-              "7-Zip (free, https://www.7-zip.org) and try again.",
+    "unpack": "The RPCS3 download could not be unpacked, neither by Windows nor by 7-Zip (the log names each try). "
+              "Install 7-Zip (free, https://www.7-zip.org) and try again.",
+    "download_7zr": "7-Zip's 7zr.exe, needed to unpack RPCS3 on this PC, could not be downloaded from 7-Zip's GitHub "
+                    "releases. Check the connection, or install 7-Zip (https://www.7-zip.org), and try again.",
+    "bad_7zr": "The 7zr.exe download is not the pinned file (its size or SHA-256 differs); it was deleted and not run.",
     "install_failed": "RPCS3 did not install the package (the files below are missing or differ). Copy the package "
                       "from the disc again; a damaged copy is refused.",
     "install_timeout": "RPCS3 did not finish installing the package in time and was stopped.",
@@ -248,34 +251,125 @@ def installed_exe(work):
     return [exe] if os.path.isfile(exe) else None
 
 
-def _unpack_7z(archive, dest):
-    """RPCS3's Windows build is a solid .7z (LZMA2, BCJ2): Windows 11's own tar.exe opens it (2026-11-19), else
-    7-Zip if it is installed. True when rpcs3.exe is there afterwards."""
-    root = os.environ.get("SystemRoot", r"C:\Windows")
+# 7-Zip's own small console program for .7z archives (7zr.exe, LGPL), downloaded from 7-Zip's GitHub releases at the
+# version and SHA-256 pinned here, only when neither Windows' tar nor an installed 7-Zip unpacked RPCS3's build
+# (Windows 10 without 7-Zip; #202). It is kept in work/toolchain-cache/7zr/<version>/ and never shipped.
+SEVENZR = ("26.00", "https://github.com/ip7z/7zip/releases/download/26.00/7zr.exe", 601088,
+           "4bec0bc59836a890a11568b58bd12a3e7b23a683557340562da211b6088058ba")
+
+
+def _registry_7zip_dirs():
+    """The folders 7-Zip's installer records (Path, Path64) in HKLM and HKCU, in both registry views: 7-Zip may be
+    installed on any drive (#202: D:\\Program Files (x86)\\7-Zip). [] off Windows or when there is none."""
+    try:
+        import winreg
+    except ImportError:
+        return []
+    dirs = []
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(hive, r"SOFTWARE\7-Zip", 0, winreg.KEY_READ | view) as k:
+                    for name in ("Path64", "Path"):
+                        try:
+                            v = winreg.QueryValueEx(k, name)[0]
+                        except OSError:
+                            continue
+                        if isinstance(v, str) and v:
+                            dirs.append(v)
+            except OSError:
+                continue
+    return dirs
+
+
+def seven_zip_exes(environ=None, registry=_registry_7zip_dirs, which=shutil.which):
+    """Every installed 7-Zip's 7z.exe, in this order and without repeats: the one on PATH, the folders 7-Zip's
+    installer recorded in the registry, then 7-Zip in %ProgramFiles%, %ProgramW6432% and %ProgramFiles(x86)%. Only
+    files that are there."""
+    environ = os.environ if environ is None else environ
+    found = [which("7z")]
+    found += [os.path.join(d, "7z.exe") for d in registry()]
+    found += [os.path.join(environ[v], "7-Zip", "7z.exe")
+              for v in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)") if environ.get(v)]
+    out, seen = [], set()
+    for p in found:
+        if p and os.path.isfile(p) and os.path.normcase(os.path.abspath(p)) not in seen:
+            seen.add(os.path.normcase(os.path.abspath(p)))
+            out.append(p)
+    return out
+
+
+def unpack_tools(archive, dest, environ=None, registry=_registry_7zip_dirs, which=shutil.which):
+    """The commands tried in turn on RPCS3's .7z: Windows' own tar.exe (Windows 11 opens it, 2026-11-19; Windows
+    10's does not), then each installed 7-Zip."""
+    environ = os.environ if environ is None else environ
+    root = environ.get("SystemRoot", r"C:\Windows")
     tools = [[os.path.join(root, "System32", "tar.exe"), "-xf", archive, "-C", dest]]
-    for exe in (shutil.which("7z"), *(os.path.join(os.environ[v], "7-Zip", "7z.exe")
-                                     for v in ("ProgramFiles", "ProgramFiles(x86)") if os.environ.get(v))):
-        if exe:
-            tools.append([exe, "x", "-y", "-o" + dest, archive])
-    for argv in tools:
+    tools += [[exe, "x", "-y", "-o" + dest, archive] for exe in seven_zip_exes(environ, registry, which)]
+    return tools
+
+
+def _last_line(data):
+    lines = [x.strip() for x in data.decode("utf-8", "replace").splitlines() if x.strip()]
+    return lines[-1][:200] if lines else ""
+
+
+def _unpack_7z(archive, dest, tools=None, log=None):
+    """RPCS3's Windows build is a solid .7z (LZMA2, BCJ2): each command of tools (unpack_tools()) is tried until
+    rpcs3.exe is there. Each try is logged (the program, its exit code and its last error line, paths redacted).
+    True when rpcs3.exe is there afterwards."""
+    log = log or (lambda line: None)
+    for argv in (unpack_tools(archive, dest) if tools is None else tools):
+        name = os.path.basename(argv[0])
         if not os.path.isfile(argv[0]):
+            log(f"rpcs3: unpack: {name} is not there")
             continue
         shutil.rmtree(dest, ignore_errors=True)
         os.makedirs(dest)
         try:
-            subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=900, creationflags=0x08000000 if WINDOWS else 0)
-        except (OSError, subprocess.SubprocessError):
+            r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                               timeout=900, creationflags=0x08000000 if WINDOWS else 0)
+        except (OSError, subprocess.SubprocessError) as e:
+            log(f"rpcs3: unpack with {imp.loc.redact(argv[0])} did not run: {type(e).__name__}")
             continue
         if os.path.isfile(os.path.join(dest, "rpcs3.exe")):
+            log(f"rpcs3: unpacked with {imp.loc.redact(argv[0])}")
             return True
+        err = imp.loc.redact(_last_line(r.stderr or b""))
+        log(f"rpcs3: unpack with {imp.loc.redact(argv[0])} failed (exit {r.returncode}){': ' + err if err else ''}")
     return False
 
 
-def fetch(work, log=None, download=None, digest=sha256):
-    """The pinned official RPCS3 in work/toolchain-cache/rpcs3/<version>/, downloaded when it is not there yet.
-    -> (argv list or None, problem code or None)."""
+def fetch_7zr(work, log=None, download=None, digest=sha256):
+    """The pinned 7zr.exe in work/toolchain-cache/7zr/<version>/, downloaded when it is not there yet and checked by
+    size and SHA-256 (a wrong one is deleted). -> (path or None, problem code or None)."""
     log = log or (lambda line: None)
+    ver, url, size, want = SEVENZR
+    d = os.path.join(work, "toolchain-cache", "7zr", ver)
+    exe = os.path.join(d, "7zr.exe")
+    if os.path.isfile(exe) and os.path.getsize(exe) == size and digest(exe) == want:
+        return exe, None
+    os.makedirs(d, exist_ok=True)
+    if download is None:
+        import fetch_toolchain
+        download = fetch_toolchain.download
+    log(f"rpcs3: downloading 7-Zip's 7zr.exe {ver} ({size / 1e6:.1f} MB) from {url}")
+    try:
+        download(url, exe)
+    except Exception as e:   # noqa: BLE001  (as for RPCS3's download)
+        log(f"rpcs3: 7zr.exe download failed: {type(e).__name__}: {e}")
+        return None, "download_7zr"
+    if os.path.getsize(exe) != size or digest(exe) != want:
+        os.remove(exe)
+        return None, "bad_7zr"
+    return exe, None
+
+
+def fetch(work, log=None, download=None, digest=sha256, unpack=None):
+    """The pinned official RPCS3 in work/toolchain-cache/rpcs3/<version>/, downloaded when it is not there yet.
+    -> (argv list or None, problem code or None). unpack: _unpack_7z's stand-in (host test)."""
+    log = log or (lambda line: None)
+    unpack = unpack or _unpack_7z
     have = installed_exe(work)
     if have:
         return have, None
@@ -296,7 +390,13 @@ def fetch(work, log=None, download=None, digest=sha256):
         os.remove(dl)
         return None, "bad_download"
     if WINDOWS:
-        ok = _unpack_7z(dl, d)
+        ok = unpack(dl, d, log=log)
+        if not ok:
+            # Neither Windows' tar nor an installed 7-Zip: 7-Zip's own pinned 7zr.exe (#202)
+            seven, code = fetch_7zr(work, log=log, download=download, digest=digest)
+            ok = bool(seven) and unpack(dl, d, tools=[[seven, "x", "-y", "-o" + d, dl]], log=log)
+            if not ok and code:
+                log(f"rpcs3: {HELP[code]}")
         os.remove(dl)
         if not ok:
             shutil.rmtree(d, ignore_errors=True)

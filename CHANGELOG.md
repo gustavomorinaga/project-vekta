@@ -7,6 +7,66 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-02 (pre-release)
+
+### Fixed
+- Linux folder: the first run no longer stops while building its libraries when the folder's path has a space in it
+  (for example a game launcher's "Recomp Library" folder): SDL2's install could not make its `libSDL2.so` link
+  there (#195).
+- A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line
+  when a saved path was on another drive than the old folder (RPCS3's game folder on D:, the port moved from C:): the
+  setup waited two minutes, said "the build did not start" with an empty log, and its Yes opened
+  C:\Windows\System32. The saved paths that pointed into the old folder now point to the new one, also when the
+  build folder was deleted (work/paths.env now remembers its folder). Windows and Linux.
+- An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to
+  where the folder is now, and the game files it remembers inside the old folder are taken from the new one. An
+  update whose folder is there shows the page too, filled in with that folder and a note that the update goes
+  there (#202; before, the page was hidden on an update).
+- The setup's build page no longer stays on "Preparing the game's data" after a build that finished (#193): its
+  last status lines could be lost while the setup was reading the file, and Stop then did nothing. The result is
+  written again until it lands, the page also reads it from the build's log, and Stop stops waiting after 30 s.
+- Any error before the build's steps now ends with its reason in the setup and the launchers, with the traceback in
+  work/logs/firstrun-crash.log; with no log yet, the setup's Yes opens work\logs. A missing file saved inside another
+  copy of the port folder is named as a moved folder, with how to give the files again.
+- The build stamp's patch hash in a release folder ends in its patch set instead of "unknown".
+- The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in
+  Skirmish on Park Terminal, on Windows): the "frame done" signals in the skipped part are still given to the game, so
+  it loses a frame instead of waiting forever (#199).
+- At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause
+  menu or another menu closes, a checkpoint loads or a level starts: the game clock's rate is now set in all five
+  places the game reads it, not in one.
+- Setup, the game from a disc (#202): the official RPCS3 download is unpacked on Windows 10 with a 7-Zip installed on
+  any drive (found where its installer recorded it), and without any 7-Zip with 7-Zip's own `7zr.exe`, downloaded at
+  a pinned version and checked by SHA-256; the build log names each try. The option is now "From my disc (the setup
+  gets the official RPCS3)", and its page explains a disc image (`.iso`): open it as a drive, or extract it with
+  7-Zip.
+- Setup, "Your game" (#202): the reasons why "Use my RPCS3 install" is greyed out sit in a box that scrolls, instead
+  of being cut off; a European disc in RPCS3's game list is named, with where it is and the way to take it; a disc
+  copy, a European disc's `PS3_GAME` or a folder with an `.iso`, given as the installed game folder, gets the way to
+  take it instead of "No PARAM.SFO".
+
+### Added
+- [docs/LEGAL.md](docs/LEGAL.md): why the port is built the way it is (interoperability in the US, the EU and
+  Brazil, what is in the repository and why, decryption, names and marks), and
+  [docs/RIGHTS-HOLDERS.md](docs/RIGHTS-HOLDERS.md): how notices from rights holders are handled. The README,
+  docs/INSTALL.md and the setup's licence page now say that your game's own licence may not allow building the port
+  from it.
+- The release scrub refuses a 16-byte constant named like a key outside ps3recomp's EDAT reader, so a new key cannot
+  reach a release without the notices being updated.
+- The setup program writes its own log (`Setup Log <date> #<n>.txt` in `%TEMP%`) on every run, for bug reports.
+
+### Changed
+- The notices now say plainly what the downloads hold about keys: the repository holds none, but the downloads
+  include ps3recomp, whose EDAT reader carries the EDAT format's fixed keys to open the disc's data archive. Earlier
+  texts said the downloads held no key (NOTICE.md, docs/GETTING-FILES.md, docs/INSTALL.md, the setup, the site).
+- NOTICE.md: the FFmpeg build in the release folders is LGPL-3.0 (it said LGPL-2.1 or later) and names the libraries
+  built into it; Ninja's licence is in `licenses/`; the functions the port writes again from the game's behaviour are
+  named, with no game code copied into them.
+
+### Removed
+- ps3recomp's `tools/extract_jobmods.py`, which holds keys of its own and which the port never runs, is no longer in
+  the release folders or the source archive.
+
 ## [0.8.0] - 2026-11-28 (pre-release)
 
 ### Added

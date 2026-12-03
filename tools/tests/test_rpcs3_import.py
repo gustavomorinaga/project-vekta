@@ -367,6 +367,30 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         ri.nested_portables = real_nested
 
+# The European disc (BCES01743) in RPCS3's game list, as a folder or an .iso: not taken, but named, and the player is
+# sent to the disc route (#202)
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    rp4 = tmp / "RPCS3"
+    (rp4 / "config").mkdir(parents=True)
+    (rp4 / "config" / "vfs.yml").write_text("/dev_hdd0/: $(EmulatorDir)dev_hdd0/\n")
+    (rp4 / "rpcs3.exe").write_bytes(b"MZ")
+    iso = tmp / "Killzone (Europe) (En,Fr,De,Es,It,Nl).iso"
+    iso.write_bytes(b"iso")
+    for listed in (iso, tmp / "disc"):
+        if listed.suffix != ".iso":
+            (listed / "PS3_GAME").mkdir(parents=True)
+            (listed / "PS3_GAME" / "PARAM.SFO").write_bytes(fake_game_files.sfo({"TITLE_ID": "BCES01743"}))
+        (rp4 / "config" / "games.yml").write_text(f"BCES01743: {listed}\n")
+        r = ri.resolve(str(rp4))
+        codes = [p["code"] for p in r["problems"]]
+        check(r["status"] != "ok" and codes[:2] == ["no_game", "eu_disc_listed"]
+              and str(listed) in r["problems"][1]["text"] and "From my disc" in r["problems"][1]["text"],
+              f"the EU disc in games.yml ({listed.name}): named, with the way to take it: {r}")
+    (rp4 / "config" / "games.yml").write_text("")
+    check([p["code"] for p in ri.resolve(str(rp4))["problems"]][:1] == ["no_game"]
+          and "eu_disc_listed" not in str(ri.resolve(str(rp4))), "no disc listed: only no_game")
+
 # The EU edition (NPEA00418): found when it is the RPCS3's only Killzone HD, its own licence copied, its files checked
 # against its own hashes (edition_map.EDITIONS), the US one taken first when RPCS3 has both
 with tempfile.TemporaryDirectory() as tmp:

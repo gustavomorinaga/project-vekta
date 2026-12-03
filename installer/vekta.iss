@@ -74,12 +74,18 @@ AppSupportURL={#IssuesURL}
 AppUpdatesURL=https://github.com/gustavomorinaga/project-vekta/releases
 VersionInfoVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\ProjectVekta
+; The folder page on an update too, so that ShouldSkipPage decides: hidden while the earlier install's folder is there,
+; shown when it is gone (the player moved it to another folder or drive: issue #193, where the update could only go to
+; the old folder)
+DisableDirPage=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
+; "Setup Log <date> #<n>.txt" in %TEMP%, every run (not only with /LOG): a tester can attach it to a report (#202)
+SetupLogging=yes
 LicenseFile={#Payload}\LICENSE
 ; The look: installer\art\ (tools/release/installer_art.py, from the project's own art in the site's palette).
 SetupIconFile=art\vekta-setup.ico
@@ -172,6 +178,11 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#LauncherExe}"; WorkingDir: 
 Filename: "{app}\{#LauncherExe}"; WorkingDir: "{app}"; Description: "&Play {#AppName} now"; Flags: postinstall nowait skipifsilent; Check: BuildSucceeded
 Filename: "{app}\scripts\run.cmd"; WorkingDir: "{app}"; Description: "&Build now in a console (it asks again where your files are)"; Flags: postinstall shellexec skipifsilent unchecked; Check: BuildNotDone
 
+[Messages]
+; The licence page shows the port's own licence (LICENSE, MIT). Its label also says that the game's licence is the
+; player's to weigh (docs/LEGAL.md, installed beside it).
+LicenseLabel3=Project Vekta's own licence is below. Your game's licence may not allow building this port from it: use only a copy you own (docs\LEGAL.md in the install folder).
+
 [UninstallDelete]
 Type: files; Name: "{app}\vekta-install.ini"
 ; NVIDIA DLSS, when the player chose it: the SDK's files the build fetched, and the choice
@@ -223,8 +234,9 @@ Type: filesandordirs; Name: "{app}\work\toolchain-cache\python\__pycache__"
 [Code]
 var
   SourcePage: TInputOptionWizardPage;
-  RpcsNote: TNewStaticText;
+  RpcsNote: TNewMemo;
   RpcsBrowse: TNewButton;
+  DirNoteShown: Boolean;   { the update note is set once: ShowDirNote moves the controls under it each time }
   RpcsLooked, RpcsOK: Boolean;
   RpcsHint, RpcsRoot, RpcsGame, RpcsProblems: String;
   GamePage: TInputDirWizardPage;
@@ -234,6 +246,7 @@ var
   DlssCheck: TNewCheckBox;
   StopBtn: TNewButton;
   StopFile: String;
+  StopAsked: Boolean;
   BuildRan, BuildOK, BuildStopped: Boolean;
   BuildReason, BuildLog: String;
 
@@ -358,11 +371,37 @@ begin
     Result := AddBackslash(Result) + '{#EuTitleId}';
 end;
 
+function HasIso(Dir: String): Boolean;
+var
+  F: TFindRec;
+begin
+  Result := FindFirst(AddBackslash(Dir) + '*.iso', F);
+  if Result then FindClose(F);
+end;
+
+{ What to do with a disc image (.iso) found where a folder was expected (#202) }
+function IsoAdvice: String;
+begin
+  Result := 'Right-click the .iso, Open with, Windows Explorer: it opens as a drive; pick that drive. Or extract ' +
+    'it with 7-Zip and pick the folder with PS3_GAME in it.';
+end;
+
 function GameProblem(Dir: String): String;
 var
   Id: String;
 begin
   Result := '';
+  if not FileExists(AddBackslash(Dir) + 'PARAM.SFO') and
+     (FileExists(AddBackslash(Dir) + 'PS3_GAME\PARAM.SFO') or DirExists(AddBackslash(Dir) + 'PS3_EXTRA')) then begin
+    Result := 'This is a copy of a game disc (it holds PS3_GAME), not an installed game folder. Go Back and choose ' +
+      '"From my disc", then pick this folder.';
+    Exit;
+  end;
+  if not FileExists(AddBackslash(Dir) + 'PARAM.SFO') and HasIso(Dir) then begin
+    Result := 'This folder holds a disc image (.iso), not an installed game folder. Go Back, choose "From my disc" ' +
+      'and give it the disc: ' + IsoAdvice;
+    Exit;
+  end;
   if not FileExists(AddBackslash(Dir) + 'PARAM.SFO') then begin
     Result := 'No PARAM.SFO in this folder. Pick the installed game folder: {#TitleId}, installed from the ' +
       'Killzone Trilogy disc''s Killzone HD package (it holds PARAM.SFO, TROPDIR and USRDIR; in RPCS3 it is ' +
@@ -370,7 +409,10 @@ begin
     Exit;
   end;
   Id := SfoField(AddBackslash(Dir) + 'PARAM.SFO', 'TITLE_ID');
-  if (Id <> '{#TitleId}') and (Id <> '{#EuTitleId}') then
+  if Id = 'BCES01743' then
+    Result := 'This is the PS3_GAME folder of the European Killzone HD disc (BCES-01743), not an installed game ' +
+      'folder. Go Back and choose "From my disc", then pick the disc''s folder (the one this PS3_GAME is in).'
+  else if (Id <> '{#TitleId}') and (Id <> '{#EuTitleId}') then
     Result := 'This is not Killzone HD: its PARAM.SFO says title ' + Id + ', the port needs {#TitleId} ' +
       '(the Killzone HD package of the Killzone Trilogy disc) or {#EuTitleId} (the European edition).';
 end;
@@ -442,8 +484,25 @@ begin
   if FileExists(D) then FilesPage.Values[I] := D;
 end;
 
+{ A remembered path inside the earlier install folder, which is gone (moved, issue #193): the same place in the
+  folder picked now, when it is there }
+function MovedPath(P: String): String;
+var
+  Old, Tail: String;
+begin
+  Result := P;
+  Old := AddBackslash(WizardForm.PrevAppDir);
+  if (P = '') or (WizardForm.PrevAppDir = '') or DirExists(WizardForm.PrevAppDir) or
+     (CompareText(Copy(P, 1, Length(Old)), Old) <> 0) then Exit;
+  Tail := Copy(P, Length(Old) + 1, MaxInt);
+  if FileExists(AddBackslash(WizardDirValue) + Tail) or DirExists(AddBackslash(WizardDirValue) + Tail) then
+    Result := AddBackslash(WizardDirValue) + Tail;
+end;
+
 procedure FillFiles;
 begin
+  FilesPage.Values[0] := MovedPath(FilesPage.Values[0]);
+  FilesPage.Values[1] := MovedPath(FilesPage.Values[1]);
   FillFile(0, 'EBOOT.elf');
   FillFile(1, 'data_ps3.psarc');
 end;
@@ -561,14 +620,14 @@ begin
   WizardForm.PageNameLabel.Width := WizardForm.PageNameLabel.Width - ScaleX(8);
   WizardForm.PageDescriptionLabel.Width := WizardForm.PageDescriptionLabel.Width - ScaleX(8);
   SourcePage := CreateInputOptionPage(wpSelectTasks, 'Your game',
-    'From your RPCS3, your Killzone Trilogy disc, or files you pick.',
-    'Setup looks for RPCS3 with Killzone HD ({#TitleId}, or NPEA00418 in Europe) installed. With it, your RPCS3 ' +
-    'decrypts a copy of the game''s EBOOT into the install folder during the build, and nothing needs preparing by ' +
-    'hand. Your game, disc and RPCS3 folders are only read.', True, False);
+    'From your RPCS3, your game disc, or files you pick.',
+    'Setup looks for RPCS3 with Killzone HD ({#TitleId}, or NPEA00418 in Europe) in dev_hdd0\game: your RPCS3 ' +
+    'then decrypts a copy of the game''s EBOOT during the build. A disc copy or disc image (.iso), even one in ' +
+    'RPCS3''s list, goes through "From my disc". Your folders are only read.', True, False);
   SourcePage.Add('Use my RPCS3 install');
   SourcePage.Add('I will pick the game folder and the decrypted files myself');
   { One line at 125% too: OptionListHeight counts one line per item (two lines put the list in a scroll box) }
-  SourcePage.Add('From my Killzone Trilogy disc (no RPCS3 needed)');
+  SourcePage.Add('From my disc (the setup gets the official RPCS3)');
   SourcePage.Add('Show me how');
   SourcePage.SelectedValueIndex := 1;
   if (Pick('DISC', 'Disc') <> '') and ((ExpandConstant('{param:DISC|}') <> '') or
@@ -585,35 +644,39 @@ begin
   RpcsBrowse.Height := ScaleY(23);
   RpcsBrowse.Caption := '&Find RPCS3...';
   RpcsBrowse.OnClick := @RpcsBrowseClick;
-  { What the RPCS3 check found, or why the RPCS3 option is greyed out, under the button }
-  RpcsNote := TNewStaticText.Create(SourcePage);
+  { What the RPCS3 check found, or why the RPCS3 option is greyed out, under the button: a read-only box that
+    scrolls, as the reasons can be longer than the room left on the page (#202: they were cut off) }
+  RpcsNote := TNewMemo.Create(SourcePage);
   RpcsNote.Parent := SourcePage.Surface;
-  RpcsNote.Left := 0;
-  RpcsNote.Top := RpcsBrowse.Top + RpcsBrowse.Height + ScaleY(8);
-  RpcsNote.Width := SourcePage.SurfaceWidth;
-  RpcsNote.AutoSize := False;
-  RpcsNote.WordWrap := True;
+  { beside the button, not under it: the box gets the button's row too, room for several lines at 1280x800 }
+  RpcsNote.Left := RpcsBrowse.Left + RpcsBrowse.Width + ScaleX(8);
+  RpcsNote.Top := RpcsBrowse.Top;
+  RpcsNote.Width := SourcePage.SurfaceWidth - RpcsNote.Left;
   RpcsNote.Height := SourcePage.SurfaceHeight - RpcsNote.Top;
-  RpcsNote.Caption := '';
+  RpcsNote.ReadOnly := True;
+  RpcsNote.WordWrap := True;
+  RpcsNote.ScrollBars := ssVertical;
+  RpcsNote.TabStop := False;
+  RpcsNote.Text := '';
   DiscPage := CreateInputDirPage(SourcePage.ID, 'Your game',
-    'Your Killzone Trilogy disc, copied to this PC.',
-    'Pick the copied disc''s folder: it holds PS3_GAME and PS3_EXTRA, or only PS3_GAME for the European Killzone ' +
-    'disc (BCES-01743). A disc image (.iso) must be opened first: ' +
-    'double-click it and pick the drive it opens as. Setup only reads it. The build downloads the official RPCS3 ' +
-    '(about 37 MB, from RPCS3''s own GitHub releases), which installs the Killzone HD package into the install ' +
-    'folder with no window and decrypts a copy of its EBOOT there: about 4 GB more disk. On Windows 10, install ' +
-    '7-Zip first (https://www.7-zip.org) to unpack it.', False, '');
-  DiscPage.Add('Killzone Trilogy disc folder:');
+    'Your Killzone Trilogy disc, or European Killzone HD disc, copied to this PC.',
+    'Pick the disc''s folder: it holds PS3_GAME (and PS3_EXTRA on Killzone Trilogy). A disc image (.iso): ' +
+    'right-click it, Open with, Windows Explorer, and pick the drive it opens as; or extract it with 7-Zip and pick ' +
+    'the folder with PS3_GAME. Setup only reads it. The build downloads the official RPCS3 (37 MB, from its GitHub ' +
+    'releases), which installs or decrypts the game''s files into the install folder: about 4 GB more disk. Your ' +
+    '7-Zip unpacks it on Windows 10, or 7-Zip''s own 7zr.exe (0.6 MB), downloaded too.', False, '');
+  DiscPage.Add('Disc folder (with PS3_GAME in it):');
   GamePage := CreateInputDirPage(DiscPage.ID, 'Your game',
-    'The installed Killzone HD ({#TitleId}, or NPEA00418 in Europe), from your own Killzone Trilogy disc or PlayStation Store copy.',
+    'Killzone HD as RPCS3 installed it ({#TitleId}, or NPEA00418 in Europe), with the decrypted files you made.',
     'Pick the installed game folder: it holds PARAM.SFO, TROPDIR and USRDIR (in RPCS3: dev_hdd0\game\{#TitleId}; ' +
-    'picking the folder it is in also works). Setup only reads it.', False, '');
+    'picking the folder it is in also works). Setup only reads it. A disc copy or a disc image (.iso) is not ' +
+    'taken here: go Back and choose "From my disc".', False, '');
   GamePage.Add('Installed game folder ({#TitleId}):');
   FilesPage := CreateInputFilePage(GamePage.ID, 'Your decrypted files',
     'Files made from your own game.',
     'Decrypted, as docs/GETTING-FILES.md says: not EBOOT.BIN. The data archive may stay empty: the ' +
-    'port then reads the game folder''s own data_ps3.psarc.edat. This installer ' +
-    'includes no decryption tools and downloads nothing for them; the files are only read.');
+    'port then reads the game folder''s own data_ps3.psarc.edat, with the key the game passes when it starts. ' +
+    'Setup only reads these files.');
   FilesPage.Add('EBOOT.elf (the game''s executable, decrypted):', 'ELF files (*.elf)|*.elf|All files|*.*', '.elf');
   FilesPage.Add('data_ps3.psarc (optional: the data archive, decrypted; empty = the game''s own .edat):', 'PSARC files (*.psarc)|*.psarc|All files|*.*', '.psarc');
   CreateDlssPage(FilesPage.ID);
@@ -711,13 +774,13 @@ begin
         SourcePage.SelectedValueIndex := 1;
     end;
     RpcsNote.Font.Color := clWindowText;
-    RpcsNote.Caption := 'Found: Killzone HD in ' + RpcsGame + '.';
+    RpcsNote.Text := 'Found: Killzone HD in ' + RpcsGame + '.';
   end else begin
     SourcePage.CheckListBox.ItemCaption[0] := 'Use my RPCS3 install (not available: the reason is below)';
     SourcePage.CheckListBox.ItemEnabled[0] := False;
     if SourcePage.SelectedValueIndex <> 2 then SourcePage.SelectedValueIndex := 1;
     RpcsNote.Font.Color := clRed;
-    RpcsNote.Caption := 'Your RPCS3 cannot be used:' + #13#10 + RpcsProblems + #13#10 +
+    RpcsNote.Text := 'Your RPCS3 cannot be used:' + #13#10 + RpcsProblems + #13#10 +
       'Press "Find RPCS3..." for another folder, or choose another way above.';   { one line: room for the reason at 125% }
   end;
 end;
@@ -748,14 +811,53 @@ begin
   else if not DirExists(AddBackslash(Dir) + 'PS3_EXTRA') and
           (CompareText(ExtractFileName(RemoveBackslashUnlessRoot(Dir)), 'PS3_EXTRA') <> 0) and
           not FileExists(AddBackslash(Dir) + 'PS3_GAME\PARAM.SFO') and
+          not FileExists(AddBackslash(Dir) + 'PARAM.SFO') and HasIso(Dir) then
+    Result := 'This folder holds a disc image (.iso), which setup cannot read as it is. ' + IsoAdvice
+  else if not DirExists(AddBackslash(Dir) + 'PS3_EXTRA') and
+          (CompareText(ExtractFileName(RemoveBackslashUnlessRoot(Dir)), 'PS3_EXTRA') <> 0) and
+          not FileExists(AddBackslash(Dir) + 'PS3_GAME\PARAM.SFO') and
           not FileExists(AddBackslash(Dir) + 'PARAM.SFO') then
     Result := 'No PS3_EXTRA or PS3_GAME folder in ' + Dir + '. Pick the folder of your copied Killzone Trilogy ' +
       'disc (it holds PS3_GAME and PS3_EXTRA, where the Killzone HD package is) or European Killzone disc (it ' +
       'holds PS3_GAME).';
 end;
 
+{ An update whose earlier install folder is gone: the player moved or renamed it (issue #193) }
+function PrevDirGone: Boolean;
+begin
+  Result := (WizardForm.PrevAppDir <> '') and not DirExists(WizardForm.PrevAppDir);
+end;
+
+{ The folder page's label is one line high: the moved-folder note wraps, and what is under it moves down }
+procedure ShowDirNote;
+var
+  H: Integer;
+begin
+  H := WizardForm.SelectDirLabel.Height;
+  WizardForm.SelectDirLabel.WordWrap := True;
+  WizardForm.SelectDirLabel.AdjustHeight;
+  H := WizardForm.SelectDirLabel.Height - H;
+  WizardForm.SelectDirBrowseLabel.Top := WizardForm.SelectDirBrowseLabel.Top + H;
+  WizardForm.DirEdit.Top := WizardForm.DirEdit.Top + H;
+  WizardForm.DirBrowseButton.Top := WizardForm.DirBrowseButton.Top + H;
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if (CurPageID = wpSelectDir) and PrevDirGone then begin
+    WizardForm.SelectDirLabel.Caption := '{#AppName} was installed in ' + WizardForm.PrevAppDir + ', which is not ' +
+      'there any more. If you moved it, pick the folder it is in now: the update goes there, and the build finds ' +
+      'your game files at their new place.';
+    ShowDirNote;
+  end else if (CurPageID = wpSelectDir) and (WizardForm.PrevAppDir <> '') and not DirNoteShown then begin
+    { An update shows its folder too, filled in, so the player sees where it goes (#202) }
+    WizardForm.SelectDirLabel.Caption := '{#AppName} is already installed in the folder below: Next updates it ' +
+      'there, keeping your saves, settings and build. To move it, close this setup, move the folder, then run ' +
+      'the setup again.';
+    ShowDirNote;
+    DirNoteShown := True;
+  end;
+  if CurPageID = GamePage.ID then GamePage.Values[0] := MovedPath(GamePage.Values[0]);
   if (CurPageID = SourcePage.ID) and not RpcsLooked then CheckRpcs3(Pick('RPCS3', 'Rpcs3Dir'));
   if CurPageID = FilesPage.ID then FillFiles;
 end;
@@ -851,8 +953,9 @@ begin
       'copy with its licence.' + #13#10 +
       '2. Run this setup again and choose "Use my RPCS3 install": your RPCS3 makes the copies the port needs, in ' +
       'the install folder. Nothing is written into the game''s or RPCS3''s folders.' + #13#10#13#10 +
-      'Or, with no RPCS3: copy your Killzone Trilogy disc (or European Killzone disc) to this PC and choose "From ' +
-      'my Killzone Trilogy disc": the official RPCS3 is downloaded and makes the copies in the install folder.' + #13#10#13#10 +
+      'Or, with a disc (no RPCS3 of yours needed): copy your Killzone Trilogy disc (or European Killzone HD disc) to ' +
+      'this PC, or open its .iso as a drive (right-click, Open with, Windows Explorer) or extract it with 7-Zip, and ' +
+      'choose "From my disc": the official RPCS3 is downloaded and makes the copies in the install folder.' + #13#10#13#10 +
       'Or, with the decrypted files you already have: choose "I will pick the game folder and the decrypted files ' +
       'myself" and give the installed game folder and EBOOT.elf.' + #13#10#13#10 +
       'Every step: {#InstallDoc}' + #13#10 + 'What each file must be: {#FilesDoc}', mbInformation, MB_OK);
@@ -964,6 +1067,7 @@ begin
   if MsgBox('Stop the build now?' + #13#10 + #13#10 + 'The steps already done are kept: the next start of ' +
             '{#AppName} resumes where it stopped.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
   SaveStringToFile(StopFile, 'stop', False);
+  StopAsked := True;
   Log('build: stop requested');
   StopBtn.Enabled := False;
   StopBtn.Caption := 'Stopping...';
@@ -972,11 +1076,33 @@ end;
 procedure ShowBuildError;
 var
   RC: Integer;
+  Where: String;
 begin
+  { No LOG line came (firstrun.py never got going): the logs folder, not an empty path, which opened the setup's own
+    folder (C:\Windows\System32, issue #193) }
+  Where := BuildLog;
+  if Where = '' then Where := ExpandConstant('{app}\work\logs');
   if MsgBox('The build did not finish:' + #13#10 + #13#10 + BuildReason + #13#10 + #13#10 +
-            'Its log: ' + BuildLog + #13#10 + #13#10 + 'Open the log now? (Start {#AppName} after a fix: the build ' +
+            'Its log: ' + Where + #13#10 + #13#10 + 'Open the log now? (Start {#AppName} after a fix: the build ' +
             'resumes where it stopped.)', mbError, MB_YESNO) = IDYES then
-    ShellExec('open', BuildLog, '', '', SW_SHOW, ewNoWait, RC);
+    if (BuildLog <> '') or DirExists(Where) then
+      ShellExec('open', Where, '', '', SW_SHOW, ewNoWait, RC);
+end;
+
+{ The RESULT line of firstrun.py's log (Log, '' when it has none yet) }
+function LogResult(Path: String; var Line: String): Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if not LoadStringsFromFile(Path, Lines) then Exit;
+  for I := GetArrayLength(Lines) - 1 downto 0 do
+    if Pos('RESULT ', Lines[I]) = 1 then begin
+      Line := Lines[I];
+      Result := True;
+      Exit;
+    end;
 end;
 
 procedure RunBuild;
@@ -984,7 +1110,7 @@ var
   Page: TOutputProgressWizardPage;
   Py, Status, Params, L, Name, Pct: String;
   Lines: TArrayOfString;
-  RC, P, I, Silent: Integer;
+  RC, P, I, Silent, Polls, StopPolls: Integer;
   Finished: Boolean;
 begin
   Py := ExpandConstant('{app}\work\toolchain-cache\python\python.exe');
@@ -1014,6 +1140,9 @@ begin
     end;
     Finished := False;
     Silent := 0;
+    Polls := 0;
+    StopPolls := 0;
+    StopAsked := False;
     { SetProgress lets the window answer clicks (the Stop button) and repaint; Sleep alone would not }
     while not Finished do begin
       Sleep(250);
@@ -1026,7 +1155,8 @@ begin
           Finished := True;
           BuildOK := False;
           BuildReason := 'The build did not start (no word from it in two minutes). Start Project Vekta from the ' +
-            'Start menu to build on the first start; its console says what is wrong.';
+            'Start menu to build on the first start; its console says what is wrong. The build''s logs are in ' +
+            ExpandConstant('{app}\work\logs') + '.';
           Log('build: ' + BuildReason);
         end;
       end;
@@ -1055,6 +1185,27 @@ begin
           else
             Page.SetText(StepLabel(Name), 'Step ' + Field(L, 'step') + ', ' + Clock(StrToIntDef(Field(L, 'elapsed'), 0)));
           Page.SetProgress(StrToIntDef(Pct, 0) * 10, 1000);
+        end;
+      end;
+      { The status file can miss its last lines (issue #193: the page stayed on step 8/9 after RESULT ok=1, and Stop
+        did nothing, firstrun.py had ended). Every 4 s the log, which firstrun.py only appends to, is read too: its
+        RESULT line ends the wait. }
+      Polls := Polls + 1;
+      if not Finished and (BuildLog <> '') and (Polls mod 16 = 0) and LogResult(BuildLog, L) then begin
+        Finished := True;
+        BuildOK := Field(L, 'ok') = '1';
+        BuildStopped := Field(L, 'step') = 'cancelled';
+        if not BuildOK and (BuildReason = '') then
+          BuildReason := 'The build stopped at the step "' + Field(L, 'step') + '"; its log says why.';
+        Log('build: the result came from the log: ' + L);
+      end;
+      { Stop pressed and no result 30 s later: firstrun.py is gone; stop waiting (the first start resumes) }
+      if not Finished and StopAsked then begin
+        StopPolls := StopPolls + 1;
+        if StopPolls >= 120 then begin
+          Finished := True;
+          BuildStopped := True;
+          Log('build: no answer to the stop in 30 s; stopped waiting');
         end;
       end;
     end;
