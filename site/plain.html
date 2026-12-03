@@ -256,8 +256,8 @@
 <h2 id="h-news">News</h2>
 <p class="lede">The newest release notes, newest first.</p>
 <article class="rel">
-<h3>Unreleased</h3>
-<p class="meta">not released yet</p>
+<h3>0.8.1</h3>
+<p class="meta">2 Dec 2026 · pre-release</p>
 <ul class="rlist">
 <li><span class="kind">Fixed</span>Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for example a game launcher&#x27;s &quot;Recomp Library&quot; folder): SDL2&#x27;s install could not make its <code>libSDL2.so</code> link there (#195).</li>
 <li><span class="kind">Fixed</span>A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a saved path was on another drive than the old folder (RPCS3&#x27;s game folder on D:, the port moved from C:): the setup waited two minutes, said &quot;the build did not start&quot; with an empty log, and its Yes opened C:\Windows\System32. The saved paths that pointed into the old folder now point to the new one, also when the build folder was deleted (work/paths.env now remembers its folder). Windows and Linux.</li>
@@ -308,14 +308,14 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
-<li><time>next</time><span><b>Unreleased</b> Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for...</span></li>
-<li><time>next</time><span><b>Unreleased</b> A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a...</span></li>
-<li><time>next</time><span><b>Unreleased</b> An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where...</span></li>
-<li><time>next</time><span><b>Unreleased</b> The setup&#x27;s build page no longer stays on &quot;Preparing the game&#x27;s data&quot; after a build that finished (#193): its last...</span></li>
-<li><time>next</time><span><b>Unreleased</b> Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in...</span></li>
-<li><time>next</time><span><b>Unreleased</b> The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</span></li>
-<li><time>next</time><span><b>Unreleased</b> The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in Skirmish...</span></li>
-<li><time>next</time><span><b>Unreleased</b> At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause menu...</span></li>
+<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for...</span></li>
+<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a...</span></li>
+<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where...</span></li>
+<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The setup&#x27;s build page no longer stays on &quot;Preparing the game&#x27;s data&quot; after a build that finished (#193): its last...</span></li>
+<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in...</span></li>
+<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</span></li>
+<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in Skirmish...</span></li>
+<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause menu...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -330,10 +330,10 @@
 <h2 id="h-install">Install</h2>
 <p class="lede">The setup program or the release folders: they check your own copy and build the port on your PC.</p>
 <div class="dl">
-<p class="ver"><a href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.0">v0.8.0</a> <span>pre-release</span></p>
-<p class="small">28 Nov 2026 · playable · Windows x64 and Linux x64</p>
-<p class="btns"><a class="btn" href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.0">Download v0.8.0</a><a class="btn alt" href="https://github.com/gustavomorinaga/project-vekta/releases">All releases</a></p>
-<p>The release page has the Windows setup program (project-vekta-0.8.0-setup.exe, the easiest way on Windows), the Windows folder as a zip, the Linux folder and the source archive, and SHA256SUMS: check your download against it.</p>
+<p class="ver"><a href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.1">v0.8.1</a> <span>pre-release</span></p>
+<p class="small">2 Dec 2026 · playable · Windows x64 and Linux x64</p>
+<p class="btns"><a class="btn" href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.1">Download v0.8.1</a><a class="btn alt" href="https://github.com/gustavomorinaga/project-vekta/releases">All releases</a></p>
+<p>The release page has the Windows setup program (project-vekta-0.8.1-setup.exe, the easiest way on Windows), the Windows folder as a zip, the Linux folder and the source archive, and SHA256SUMS: check your download against it.</p>
 </div>
 <p>The Windows setup program, <code>Project Vekta.exe</code> in the Windows zip and <code>./project-vekta</code> in the Linux folder check your own Killzone HD files (a disc or PlayStation Store copy, or the one your RPCS3 already installed), translate the game's code and build it on your machine. Nothing of the game is shipped or downloaded, and nothing is written into your game files. What each input must contain: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/GETTING-FILES.md">Getting your files</a>.</p>
 <h3>Through a launcher</h3>
