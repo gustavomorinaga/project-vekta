@@ -37,6 +37,17 @@ def sfo(fields):
     return struct.pack("<4sIIII", b"\0PSF", 0x101, kt, kt + len(keys), len(fields)) + index + keys + data
 
 
+def eboot_elf(sdk, tail=b"stand-in code and data"):
+    """A stand-in ELF64 big-endian file with nothing of a program in it but its process parameters (one segment of
+    type 0x60000001: size, magic, version and the SDK version word sdk), then tail. For the host tests of the copies
+    signed again for an older system software (tools/edition_map.py resigned_eboot)."""
+    param = struct.pack(">IIII", 0x24, 0x13BCC5F6, 0x00330000, sdk) + b"\0" * 0x14
+    head = b"\x7fELF\x02\x02\x01\x66" + b"\0" * 8 + struct.pack(">HHIQQQIHHHHHH", 2, 21, 1, 0, 0x40, 0, 0, 0x40, 0x38,
+                                                               1, 0x40, 0, 0)
+    ph = struct.pack(">IIQQQQQQ", 0x60000001, 0, 0x78, 0, 0, len(param), len(param), 8)
+    return head + ph + param + tail
+
+
 def stand_in(path, magic, size):
     with open(path, "wb") as f:
         f.write(magic)

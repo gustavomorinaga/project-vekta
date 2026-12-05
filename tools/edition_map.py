@@ -14,6 +14,7 @@ a changed row has none (the code differs there, so a site in it needs a site row
 range row moves with it; below 0x10000 and above the data segment (not the EBOOT) it stays. Numbers only: the table and
 this tool hold no bytes of the game.
 """
+import hashlib
 import os
 import re
 import struct
@@ -156,6 +157,83 @@ def edition_of(title):
             return name
     raise ValueError(f"title {title}: not an edition of Killzone HD the port knows "
                      f"({', '.join(t for ed in EDITIONS.values() for t in ed['titles'])})")
+
+
+# --------------------------------------------------------------------------------------------------- re-signed copies
+# A copy of the game whose EBOOT.BIN was signed again for an older system software (its PARAM.SFO then names that one
+# in PS3_SYSTEM_VER) decrypts to the tested EBOOT.elf with one word changed: the SDK version in the program's process
+# parameters (sys_process_param_t.sdk_version, in the ELF's segment of type 0x60000001). Measured 2026-12-05 on a copy
+# of the European disc kept as an installed folder (BCES01743 with CATEGORY HG and PS3_SYSTEM_VER 03.4000, its
+# EBOOT.BIN 19,681,856 bytes): the word at file offset 0x5AC28C is 0x00330001 there and 0x00410001 in the tested
+# file, and no other byte differs (with the word put back the SHA-256 is the EU edition's, EDITIONS above).
+PROC_PARAM_TYPE = 0x60000001
+PROC_PARAM_MAGIC = 0x13BCC5F6
+# The EU EBOOT's SDK version (measured as above). ASSUMPTION: the US EBOOT's is the same (not measured: no US copy
+# was at hand). Nothing rests on it: a file is only taken when its SHA-256, with this word in place, is the tested one.
+SDK_VERSION = 0x00410001
+
+
+def sdk_text(word):
+    """An SDK version word as the SDK writes it: 0x00410001 is 4.10."""
+    return f"{word >> 20 & 0xFF:X}.{word >> 12 & 0xFF:02X}"
+
+
+def sdk_version_at(path):
+    """(file offset, value) of sys_process_param_t.sdk_version in an ELF64 big-endian file, or None when the file is
+    not one or has no process parameters."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(0x40)
+            if len(head) < 0x40 or head[:6] != b"\x7fELF\x02\x02":
+                return None
+            phoff, = struct.unpack_from(">Q", head, 0x20)
+            phentsize, phnum = struct.unpack_from(">HH", head, 0x36)
+            if phentsize < 0x38 or phnum > 64:
+                return None
+            f.seek(phoff)
+            table = f.read(phentsize * phnum)
+            for i in range(len(table) // phentsize):
+                typ, _, off, _, _, filesz = struct.unpack_from(">IIQQQQ", table, i * phentsize)
+                if typ != PROC_PARAM_TYPE or filesz < 0x10:
+                    continue
+                f.seek(off)
+                param = f.read(0x10)   # size, magic, version, sdk_version
+                if len(param) == 0x10 and struct.unpack_from(">I", param, 4)[0] == PROC_PARAM_MAGIC:
+                    return off + 0x0C, struct.unpack_from(">I", param, 0x0C)[0]
+    except (OSError, struct.error):
+        pass
+    return None
+
+
+def resigned_eboot(path, size, digest, dst=None):
+    """The SDK version word of an EBOOT.elf that is the tested file (size, SHA-256 digest) in every byte but that
+    word, else None (the tested file itself, or any other file). With dst, the tested file is written there: path
+    with SDK_VERSION put back, its SHA-256 checked before it is kept. path is only read (dst may be path)."""
+    at = sdk_version_at(path)
+    try:
+        if at is None or at[1] == SDK_VERSION or os.path.getsize(path) != size:
+            return None
+        with open(path, "rb") as f:
+            img = bytearray(f.read())
+    except OSError:
+        return None
+    off, word = at
+    img[off:off + 4] = struct.pack(">I", SDK_VERSION)
+    if hashlib.sha256(img).hexdigest() != digest:
+        return None
+    if dst:
+        os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
+        with open(dst + ".tmp", "wb") as f:
+            f.write(img)
+        os.replace(dst + ".tmp", dst)
+    return word
+
+
+def resigned_note(word):
+    """What to say about an EBOOT.elf that resigned_eboot took."""
+    return (f"the tested file but for one word, the SDK version in its process parameters ({sdk_text(word)} here, "
+            f"{sdk_text(SDK_VERSION)} in the tested file): the EBOOT.BIN it comes from was signed again for an older "
+            "system software")
 
 
 def func_names(eu_starts, rows):

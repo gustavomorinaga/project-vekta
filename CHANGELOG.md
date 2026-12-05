@@ -7,6 +7,17 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- A copy of the European disc (BCES-01743) whose `EBOOT.BIN` was signed again for an older system software is taken.
+  The setup's "From my disc" refused it with "RPCS3 made the file named below, but it is not the tested one". Its
+  `EBOOT.elf` is the tested one but for one word, the SDK version in the program's process parameters: "Use my RPCS3
+  install", the disc route and the first run now put that word back in the copy they keep in `work/prep`, and keep
+  it only when its SHA-256 is then the tested file's, so the build is made from the same file as from any other
+  copy. A file that differs in any other byte is refused as before. Checked on Windows 11 on 2026-12-05 with such
+  a copy: it built, and a run reached Level 1 ([docs/dev/editions.md](docs/dev/editions.md)).
+- "Use my RPCS3 install" finds the European disc's game when it is kept as an installed folder
+  (`dev_hdd0/game/BCES01743`), and reads its own `data_ps3.psarc`; it said that RPCS3 had no Killzone HD.
+
 ## [0.8.1] - 2026-12-02 (pre-release)
 
 ### Fixed

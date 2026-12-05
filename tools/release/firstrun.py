@@ -29,7 +29,8 @@ exports (a variable set in the environment still wins).
 are taken from the player's RPCS3 (DIR, else the usual places), and that RPCS3 decrypts a copy of EBOOT.BIN into
 work/prep (checked by SHA-256), and of the .edat too for a PlayStation Store copy (bound to the buyer's licence, which
 the port cannot open); those paths are then saved like any others. --interactive offers it
-when an RPCS3 with the game is found and no paths were saved before.
+when an RPCS3 with the game is found and no paths were saved before. A copy of the European disc kept as an installed
+folder (dev_hdd0/game/BCES01743) is taken too, with its own data_ps3.psarc read where it is.
 
 --disc PATH (tools/release/rpcs3_disc.py): the Killzone Trilogy disc's folder or its PS3_EXTRA package, with no RPCS3
 installed: the official RPCS3, downloaded at a pinned version and SHA-256 into work/toolchain-cache/rpcs3, installs
@@ -39,7 +40,10 @@ data_ps3.psarc is used where it is.
 
 The steps, each skipped when its marker in work/.firstrun says its inputs have not changed:
   check     tools/check-game-files.py (every run; a missing or different required file stops here, and so does a CPU
-            below the x86-64 level the build is made for, which ends --interactive without asking again)
+            below the x86-64 level the build is made for, which ends --interactive without asking again). Before
+            it, an EBOOT.elf that is the tested one but for the SDK version word of a copy signed again for an older
+            system software is made into the tested file in work/prep/EBOOT.elf, which is used instead
+            (before_check; tools/edition_map.py resigned_eboot)
   venv      work/venv with CMake, Ninja and ps3recomp's Python packages (pip: the one step that downloads; Linux
             with the system's compilers only: not on Windows nor with KZ_LINUX_TOOLCHAIN=pinned)
   patch     work/ps3recomp-patched: ps3recomp at its pinned commit with port/patches (a release folder ships it)
@@ -420,6 +424,37 @@ def heal_moved_paths(c):
         return ""
 
 
+def edition_map():
+    """tools/edition_map.py (one folder up: each edition's sizes and hashes, and the re-signed copies)."""
+    tools = os.path.dirname(HERE)
+    if tools not in sys.path:
+        sys.path.insert(1, tools)
+    import edition_map as m   # noqa: E402
+    return m
+
+
+def before_check(c):
+    """An EBOOT.elf the player gave that is the tested one but for the SDK version word of a copy signed again for an
+    older system software (edition_map.resigned_eboot): the tested file is made from it in work/prep/EBOOT.elf and
+    used instead, so the check, the lift and the game all get the file the port was made from. The player's file is
+    only read. The RPCS3 and disc routes do the same when RPCS3 has made the file (rpcs3_import.decrypt). Never
+    raises: any other file is left for the check to name."""
+    try:
+        m = edition_map()
+        src = c.paths.get("eboot", "")
+        title = m.sfo_title(os.path.join(c.paths.get("game", ""), "PARAM.SFO"))
+        size, digest = m.EDITIONS[m.edition_of(title) if title else "US"]["eboot"]
+        dst = c.w("prep", "EBOOT.elf")
+        word = m.resigned_eboot(src, size, digest, dst=dst) if os.path.isfile(src) else None
+    except (OSError, ValueError, KeyError):
+        return None
+    if word is None:
+        return None
+    c.paths["eboot"] = dst
+    c.cache.pop("files", None)   # the steps' markers follow the file that is used
+    return f"EBOOT.elf: {src} is {m.resigned_note(word)}. The tested file was made from it in {dst} and is used instead"
+
+
 def before_compile(c):
     """A CMake folder left by another version or patch set (an install over an earlier release, the stamp of the
     build it holds says which) is emptied, so nothing that version compiled, configured or cached carries over. A
@@ -467,7 +502,8 @@ def after_stamp(c):
 # lift 37 s, vfs 30 s, compile 109 s; the venv's pip about 15 s.
 STEPS = [
     Step("check", "Checking your game files", 2,
-         lambda c: [[c.python, c.t("check-game-files.py"), "--root", c.root, "--work", c.work]], always=True),
+         lambda c: [[c.python, c.t("check-game-files.py"), "--root", c.root, "--work", c.work]], always=True,
+         before=before_check),
     Step("venv", "Installing the build tools", 6, cmd_venv, keys=("venv",)),
     Step("patch", "Patching ps3recomp", 5, cmd_patch, keys=("patch",)),
     Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("files", "patch", "lift")),
@@ -963,11 +999,14 @@ def use_rpcs3(c, hint=None, say=print, step=None):
         return [p["text"] for p in r["problems"]]
     c.paths.update(game=r["game"], eboot=r["eboot"])
     if r.get("psarc"):
-        c.paths["psarc"] = r["psarc"]   # a PSN copy: its .edat is bound to the licence, RPCS3 opened it
+        # a PSN copy: its .edat is bound to the licence, RPCS3 opened it into work/prep; the European disc's game
+        # kept as an installed folder: its own data_ps3.psarc, read where it is
+        c.paths["psarc"] = r["psarc"]
     elif c.paths.get("psarc") and not os.path.isfile(c.paths["psarc"]):
         c.paths.pop("psarc")   # a wrong saved path (a folder): the port reads the game's own .edat instead
     write_paths(c.work, c.paths, getattr(c, "root", None))
-    made = "EBOOT.elf and data_ps3.psarc" if r.get("psarc") else "EBOOT.elf"
+    in_prep = r.get("psarc") and same_dir(os.path.dirname(r["psarc"]), os.path.dirname(r["eboot"]))
+    made = "EBOOT.elf and data_ps3.psarc" if in_prep else "EBOOT.elf"
     say(f"From RPCS3: the game in {r['game']}; {made} made by "
         f"your RPCS3 in {os.path.dirname(r['eboot'])}")
     return []
