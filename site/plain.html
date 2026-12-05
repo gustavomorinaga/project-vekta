@@ -261,6 +261,8 @@
 <ul class="rlist">
 <li><span class="kind">Fixed</span>A copy of the European disc (BCES-01743) whose <code>EBOOT.BIN</code> was signed again for an older system software is taken. The setup&#x27;s &quot;From my disc&quot; refused it with &quot;RPCS3 made the file named below, but it is not the tested one&quot;. Its <code>EBOOT.elf</code> is the tested one but for one word, the SDK version in the program&#x27;s process parameters: &quot;Use my RPCS3 install&quot;, the disc route and the first run now put that word back in the copy they keep in <code>work/prep</code>, and keep it only when its SHA-256 is then the tested file&#x27;s, so the build is made from the same file as from any other copy. A file that differs in any other byte is refused as before. Checked on Windows 11 on 2026-12-05 with such a copy: it built, and a run reached Level 1 (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/editions.md">docs/dev/editions.md</a>).</li>
 <li><span class="kind">Fixed</span>&quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder (<code>dev_hdd0/game/BCES01743</code>), and reads its own <code>data_ps3.psarc</code>; it said that RPCS3 had no Killzone HD.</li>
+<li><span class="kind">Fixed</span>Steam Deck (SteamOS, Linux): the game no longer closes a moment after it starts (#209). Its screen offers more than 64 picture formats, which the window took for an error: it gave up the window, and closing it from the wrong thread then crashed the game. The window now reads the whole list, and a window that has to be given up is closed by its own thread.</li>
+<li><span class="kind">Fixed</span>Windows with an Intel GPU: the game no longer crashes inside Intel&#x27;s Vulkan driver a short while into a level (#208). The shader cache was saved to disk while new shaders were being added to it, which that driver does not survive; the save now waits until no shader is being added.</li>
 </ul>
 </article>
 <article class="rel">
@@ -303,12 +305,12 @@
 <ul class="clog">
 <li><time>next</time><span><b>Unreleased</b> A copy of the European disc (BCES-01743) whose EBOOT.BIN was signed again for an older system software is taken. The...</span></li>
 <li><time>next</time><span><b>Unreleased</b> &quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder...</span></li>
+<li><time>next</time><span><b>Unreleased</b> Steam Deck (SteamOS, Linux): the game no longer closes a moment after it starts (#209). Its screen offers more than 64...</span></li>
+<li><time>next</time><span><b>Unreleased</b> Windows with an Intel GPU: the game no longer crashes inside Intel&#x27;s Vulkan driver a short while into a level (#208)....</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The setup&#x27;s build page no longer stays on &quot;Preparing the game&#x27;s data&quot; after a build that finished (#193): its last...</span></li>
-<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in...</span></li>
-<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -416,8 +418,8 @@ tools/install.sh</pre>
 <section id="about" class="sec" aria-labelledby="h-about">
 <h2 id="h-about">About</h2>
 <p class="lede">Built on ps3recomp v0.19.0: PPU and SPU code lifted to C++, the RSX command stream replayed on Vulkan.</p>
-<p class="meta">how it works · ps3recomp v0.19.0 · 188 patches</p>
-<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.19.0 with 188 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
+<p class="meta">how it works · ps3recomp v0.19.0 · 190 patches</p>
+<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.19.0 with 190 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
 <p>It follows <a href="https://github.com/undecuple/project-helghast">Project Helghast</a> and <a href="https://github.com/undecuple/project-pyrrhus">Project Pyrrhus</a>, the same method applied to Killzone 3 and Killzone 2, and reuses their general runtime work. About <strong>65 %</strong> of Killzone HD is done, and 43 % of the whole trilogy plan; what comes next: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/ROADMAP.md">the roadmap</a>.</p>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/HOW-IT-WORKS.md">The technical overview<span aria-hidden="true"> &gt;</span></a></p>
 </section>

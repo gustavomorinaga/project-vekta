@@ -1,0 +1,155 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Sat, 5 Dec 2026 13:58:24 +0000
+Subject: [PATCH] Vulkan: the pipelines.bin saver never reads the cache while a
+ pipeline is built into it
+
+Symptom (#208): on Windows with an Intel GPU (Core Ultra 7 155U, igvk64.dll
+101.9175) the game ended with an access violation 105 s in, as the first level
+gave the player control. The crash report: a read of address 0x190 inside
+igvk64.dll, called from vk_pipeline_cache_saver.
+
+Cause: the saver thread reads the pipeline cache with vkGetPipelineCacheData
+every 3 s after new pipelines, while the frame loop (graphics pipelines) and the
+MLAA build thread (compute) may be compiling into the same cache. Vulkan allows
+that (a cache is synchronised by the driver unless made externally
+synchronised), but this driver crashed doing it.
+
+Fix: rsx_vk_pcache_lock.h, a reader-writer lock (SRWLOCK on Windows, pthread
+rwlock elsewhere). Both builds into the cache take it shared, so builds never
+wait for one another; the saver only tries it exclusive and, when a build holds
+it, leaves the cache marked changed and tries again on its next round, so a build
+never queues behind a waiting saver. The file is written after the lock is
+released.
+---
+ libs/video/rsx_vk_pcache_lock.h | 49 +++++++++++++++++++++++++++++++++
+ libs/video/rsx_vulkan_backend.c | 24 ++++++++++++----
+ 2 files changed, 67 insertions(+), 6 deletions(-)
+ create mode 100644 libs/video/rsx_vk_pcache_lock.h
+
+diff --git a/libs/video/rsx_vk_pcache_lock.h b/libs/video/rsx_vk_pcache_lock.h
+new file mode 100644
+index 0000000..6054b32
+--- /dev/null
++++ b/libs/video/rsx_vk_pcache_lock.h
+@@ -0,0 +1,49 @@
++/* The pipeline cache's lock (ps3recomp-vekta patch 2107). Plain C with no Vulkan types, so a host test can include
++ * it alone.
++ *
++ * pipelines.bin is saved every few seconds by a thread of its own (vk_pipeline_cache_saver), which reads the cache
++ * with vkGetPipelineCacheData while the frame loop and the MLAA build thread may be compiling pipelines into the same
++ * cache. Vulkan allows that (a VkPipelineCache is synchronised by the driver unless made with
++ * VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT), but Intel's Windows driver (igvk64.dll 101.9175, Core Ultra
++ * 7 155U) read address 0x190 inside vkGetPipelineCacheData on the saver's thread, 105 s in, as the first level gave
++ * the player control and new pipelines were compiled (issue #208).
++ *
++ * Pipeline builds take the lock shared, so they never wait for one another; the saver only tries it exclusive and,
++ * when a build holds it, tries again on its next round, so it never makes a build wait behind it waiting for another
++ * build (a writer queued on a reader-writer lock can hold back new readers). A build waits at most while the saver
++ * copies the cache out. */
++#ifndef RSX_VK_PCACHE_LOCK_H
++#define RSX_VK_PCACHE_LOCK_H
++
++#ifdef _WIN32
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++typedef SRWLOCK rsx_vk_pcache_lock_t;
++#define RSX_VK_PCACHE_LOCK_INIT SRWLOCK_INIT
++static inline void rsx_vk_pcache_build_begin(rsx_vk_pcache_lock_t* l) { AcquireSRWLockShared(l); }
++static inline void rsx_vk_pcache_build_end(rsx_vk_pcache_lock_t* l) { ReleaseSRWLockShared(l); }
++static inline int  rsx_vk_pcache_try_read(rsx_vk_pcache_lock_t* l) { return TryAcquireSRWLockExclusive(l) != 0; }
++static inline void rsx_vk_pcache_read_end(rsx_vk_pcache_lock_t* l) { ReleaseSRWLockExclusive(l); }
++#else
++#include <pthread.h>
++typedef pthread_rwlock_t rsx_vk_pcache_lock_t;
++#define RSX_VK_PCACHE_LOCK_INIT PTHREAD_RWLOCK_INITIALIZER
++static inline void rsx_vk_pcache_build_begin(rsx_vk_pcache_lock_t* l) { pthread_rwlock_rdlock(l); }
++static inline void rsx_vk_pcache_build_end(rsx_vk_pcache_lock_t* l) { pthread_rwlock_unlock(l); }
++static inline int  rsx_vk_pcache_try_read(rsx_vk_pcache_lock_t* l) { return pthread_rwlock_trywrlock(l) == 0; }
++static inline void rsx_vk_pcache_read_end(rsx_vk_pcache_lock_t* l) { pthread_rwlock_unlock(l); }
++#endif
++
++/* The saver's start: 1 when the cache changed since the last save and no build is running; the lock is then held
++ * exclusive (end with rsx_vk_pcache_read_end) and *dirty is cleared. 0 leaves *dirty as it was, for the next round. */
++static inline int rsx_vk_pcache_save_begin(rsx_vk_pcache_lock_t* l, int* dirty)
++{
++    if (!__atomic_load_n(dirty, __ATOMIC_ACQUIRE)) return 0;
++    if (!rsx_vk_pcache_try_read(l)) return 0;
++    if (!__atomic_exchange_n(dirty, 0, __ATOMIC_ACQ_REL)) { rsx_vk_pcache_read_end(l); return 0; }
++    return 1;
++}
++
++#endif
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index 6e815cf..422c61b 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -72,6 +72,7 @@ static float vk_forced_aspect(void);   /* PS3RECOMP_VK_ASPECT, at vk_fit_scale *
+ #include "vulkan/rsx_vk_overlay_comp.spv.h"
+ #include "rsx_swapchain_retry.h"   /* a swapchain not recreated: skip, try again */
+ #include "rsx_vk_wsi.h"   /* whole surface lists; who closes the window (2106) */
++#include "rsx_vk_pcache_lock.h"   /* builds vs the pipelines.bin saver (2107) */
+ #include "rsx_vk_driver.h"   /* the GPU and driver lines at start (2082) */
+ #include "rsx_vk_breadcrumbs.h"   /* the last things given to the GPU (2084) */
+ #include "rsx_vk_gpu_wait.h"   /* fence waits in steps that say when they take long (2085) */
+@@ -4582,6 +4583,9 @@ static u32 vk_eng_depth_packed(void* user, u32 depth, u32 remap, u32 rsx_fmt)
+ 
+ static VkPipelineCache s_vk_pcache;          /* defined with the pipeline cache below */
+ static VkPipelineCache vk_pipeline_cache(void);
++/* (2107) Builds into s_vk_pcache take this shared, the pipelines.bin saver exclusive: Intel's Windows driver crashed
++ * reading the cache while a build wrote it (#208). rsx_vk_pcache_lock.h. */
++static rsx_vk_pcache_lock_t s_vk_pcache_lock = RSX_VK_PCACHE_LOCK_INIT;
+ static u64 vk_now_ns(void);
+ /* A post pass's compute pipeline through the cache, named in the log before and after: when a driver ends the
+  * process while compiling one, the log's last line says which (#129). */
+@@ -4589,7 +4593,9 @@ static VkResult vk_create_post_pipeline(const VkComputePipelineCreateInfo* pci,
+ {
+     VK_LOG("building the %s pass\n", what);
+     const u64 t0 = vk_now_ns();
++    rsx_vk_pcache_build_begin(&s_vk_pcache_lock);
+     const VkResult r = pvkCreateComputePipelines(s_vk.device, s_vk_pcache, 1, pci, NULL, out);
++    rsx_vk_pcache_build_end(&s_vk_pcache_lock);
+     VK_LOG("the %s pass: %s in %.0f ms\n", what, r == VK_SUCCESS ? "built" : "failed", (double)(vk_now_ns() - t0) / 1e6);
+     return r;
+ }
+@@ -6374,15 +6380,17 @@ static VkPipelineCache vk_pipeline_cache(void)
+  * writing a blob of megabytes on the present path was a hitch each time. */
+ static void vk_pipeline_cache_save(void)
+ {
+-    if (!s_vk_pcache || !__atomic_exchange_n(&s_vk_pcache_dirty, 0, __ATOMIC_ACQ_REL)) return;
++    /* Never while a pipeline is built into the cache (2107, #208): when one is, the next round tries again. */
++    if (!s_vk_pcache || !rsx_vk_pcache_save_begin(&s_vk_pcache_lock, &s_vk_pcache_dirty)) return;
+     size_t size = 0;
+-    if (pvkGetPipelineCacheData(s_vk.device, s_vk_pcache, &size, NULL) != VK_SUCCESS || !size) return;
+-    void* data = malloc(size);
+-    if (data && pvkGetPipelineCacheData(s_vk.device, s_vk_pcache, &size, data) == VK_SUCCESS) {
++    void* data = NULL;
++    if (pvkGetPipelineCacheData(s_vk.device, s_vk_pcache, &size, NULL) == VK_SUCCESS && size &&
++        (data = malloc(size)) && pvkGetPipelineCacheData(s_vk.device, s_vk_pcache, &size, data) == VK_SUCCESS) {
++        rsx_vk_pcache_read_end(&s_vk_pcache_lock);   /* the file is written without it */
+         char path[600];
+         snprintf(path, sizeof path, "%s/pipelines.bin", vk_cache_dir());
+         vk_cache_write(path, data, size);
+-    }
++    } else rsx_vk_pcache_read_end(&s_vk_pcache_lock);
+     free(data);
+ }
+ 
+@@ -6866,7 +6874,11 @@ static VkResult vk_eng_build(const vk_plist_rec* R, VkShaderModule vs, VkShaderM
+         .pViewportState = &vps, .pRasterizationState = &ras, .pMultisampleState = &ms,
+         .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy,
+         .layout = layout, .renderPass = rp, .subpass = 0 };
+-    return pvkCreateGraphicsPipelines(s_vk.device, vk_pipeline_cache(), 1, &gci, NULL, out);
++    const VkPipelineCache pc = vk_pipeline_cache();
++    rsx_vk_pcache_build_begin(&s_vk_pcache_lock);   /* 2107 */
++    const VkResult r = pvkCreateGraphicsPipelines(s_vk.device, pc, 1, &gci, NULL, out);
++    rsx_vk_pcache_build_end(&s_vk_pcache_lock);
++    return r;
+ }
+ 
+ /* ---- pipeline list ---------------------------------------------------------
+-- 
+2.43.0
+
