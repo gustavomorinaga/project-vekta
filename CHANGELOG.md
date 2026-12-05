@@ -7,6 +7,13 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped).
+  The Linux folder's compiler added debug information nobody uses, which tripled the memory each of the game's
+  largest files needs (about 3 GB instead of 1 GB); it is now off. The build also runs one job per physical core
+  instead of every thread, keeps 4 GB free for the system and plans 1.5 GB per job, and always runs at a lower
+  priority, so the PC stays usable while it compiles. `KZ_JOBS` and `--jobs` still choose another number.
+
 ## [0.8.1] - 2026-12-02 (pre-release)
 
 ### Fixed

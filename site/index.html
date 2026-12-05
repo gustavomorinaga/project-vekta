@@ -265,6 +265,13 @@
 <h2 id="h-news">News</h2>
 <p class="lede">The newest release notes, newest first.</p>
 <article class="rel">
+<h3>Unreleased</h3>
+<p class="meta">not released yet</p>
+<ul class="rlist">
+<li><span class="kind">Fixed</span>The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped). The Linux folder&#x27;s compiler added debug information nobody uses, which tripled the memory each of the game&#x27;s largest files needs (about 3 GB instead of 1 GB); it is now off. The build also runs one job per physical core instead of every thread, keeps 4 GB free for the system and plans 1.5 GB per job, and always runs at a lower priority, so the PC stays usable while it compiles. <code>KZ_JOBS</code> and <code>--jobs</code> still choose another number.</li>
+</ul>
+</article>
+<article class="rel">
 <h3>0.8.1</h3>
 <p class="meta">2 Dec 2026 · pre-release</p>
 <ul class="rlist">
@@ -294,21 +301,6 @@
 </ul>
 <p class="small">And 33 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
-<article class="rel">
-<h3>0.7.0</h3>
-<p class="meta">23 Nov 2026 · pre-release</p>
-<ul class="rlist">
-<li><span class="kind">Added</span>Reporting a crash (#129): when the game closes unexpectedly (a crash, a hang, a lost GPU, killed, an error code; not when you quit), the launcher says what the exit code means and shows the crash signature, and offers to make the support package; after it, to open the bug report form on GitHub with the version, system and signature filled in (only on a yes; the zip is never uploaded). A session that never ended (power loss) is named at the next start. <code>work/play.log</code> now ends with <code>[launcher] session ended: exit &lt;code&gt; (&lt;meaning&gt;) after &lt;N&gt; s, &lt;kind&gt;</code>, and <code>work/logs/sessions.jsonl</code> keeps one line per session.</li>
-<li><span class="kind">Added</span>The support package also holds the earlier game logs, <code>sessions.jsonl</code>, the game&#x27;s crash and hang reports with the names of its functions (from your own build&#x27;s symbol table), Windows&#x27; error reports for the game and its display driver events of the last 24 hours (on Linux the kernel log&#x27;s GPU lines), what the game&#x27;s log says about the PC, and a line of your own when you make it in a terminal. <code>scripts/support.cmd</code> and <code>scripts/support.sh</code> make it in the Windows zip and the Linux folder, as the setup&#x27;s Start menu entry does; RecompLauncher gets a &quot;Crash reports&quot; folder button.</li>
-<li><span class="kind">Added</span>When the game crashes, its log now says where: a <code>[kz-crash]</code> block with the exception, the faulting module and offset, the thread, the uptime, the registers, up to 32 frames and a signature (<code>KZ-XXXX-XXXX</code>) that is the same each time the same crash happens, and a copy in <code>work/crash/crash-*.txt</code>. Before, a crash like the ones a few seconds into Level 1 on AMD GPUs (#129) left nothing in the log (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/crash-reports.md">docs/dev/crash-reports.md</a>).</li>
-<li><span class="kind">Added</span>When the game stops showing new frames for 5 s (and again at 30 s) while its window is not minimized, the log gets a <code>[kz-hang]</code> block with every thread&#x27;s stack, and a copy in <code>work/crash/hang-*.txt</code>; the game is left running. <code>KZ_HANG_WATCH=0</code> turns this off.</li>
-<li><span class="kind">Added</span>The log starts with the system it runs on: <code>[kz-sys]</code> lines for the system, CPU, cores, memory, monitors, the settings in <code>kz1hd_pc.ini</code>, the <code>KZ_*</code> and <code>PS3*</code> variables set (your home folder written as <code>~</code>), what started the game and whether the build has DLSS.</li>
-<li><span class="kind">Added</span><code>KZ_CRASH_TEST=&lt;kind&gt;</code> makes the game crash or hang on purpose, to check the reports on a build.</li>
-<li><span class="kind">Added</span>The game straight from the Killzone Trilogy disc, with no RPCS3 installed: <code>--disc FOLDER</code> (the copied disc, or its <code>PS3_EXTRA</code> package) on <code>Project Vekta.exe</code>, <code>./project-vekta</code> and the prepare scripts downloads the official RPCS3 at a pinned version (checked by SHA-256), which installs the package into the port&#x27;s <code>work</code> folder with no window and decrypts a copy of the EBOOT there; the disc is only read and an RPCS3 of yours is not touched (docs/INSTALL.md). The setup&#x27;s &quot;Your game&quot; page offers it as &quot;From my Killzone Trilogy disc&quot;, and recomplauncher.json as a disc field beside the game folder. On Windows 10, 7-Zip unpacks the RPCS3 download. The PlayStation Store package still goes through &quot;Use my RPCS3 install&quot;.</li>
-<li><span class="kind">Added</span>Each release file comes with a build provenance attestation: a statement, signed through Sigstore and kept by GitHub, that the repository&#x27;s release workflow built that very file from the tagged commit. <code>gh attestation verify &lt;file&gt; --repo gustavomorinaga/project-vekta</code> checks a download against it (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md">docs/INSTALL.md</a>).</li>
-</ul>
-<p class="small">And 24 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
-</article>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">The whole changelog<span aria-hidden="true"> &gt;</span></a></p>
 </section>
 <section id="progress" class="sec" aria-labelledby="h-progress">
@@ -317,6 +309,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped). The...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where...</span></li>
@@ -324,7 +317,6 @@
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in Skirmish...</span></li>
-<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause menu...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>

@@ -323,8 +323,22 @@ with tempfile.TemporaryDirectory() as tmp:
 
 check(firstrun.jobs_for(None, cores=16) == 4, "unknown memory: four jobs")
 check(firstrun.jobs_for(32 * firstrun.GIB, cores=16) == 16, "32 GiB free and 16 cores: 16 jobs")
-check(firstrun.jobs_for(6 * firstrun.GIB, cores=16) == 3, "6 GiB free: 3 jobs")
+check(firstrun.jobs_for(64 * firstrun.GIB, cores=32) == 16, "never more than 16 jobs")
+check(firstrun.jobs_for(32 * firstrun.GIB, cores=8) == 8, "plenty of memory: one job per physical core (VADER: 8)")
+# #209: a Steam Deck (4 physical cores, 8 threads, 9.1 GiB free) got 6 jobs from the old rule and ran out of memory
+check(firstrun.jobs_for(int(9.1 * firstrun.GIB), cores=4) == 3, "Steam Deck with 9.1 GiB free: 3 jobs")
+check(firstrun.jobs_for(14 * firstrun.GIB, cores=4) == 4, "Steam Deck with 14 GiB free: its 4 physical cores")
+check(firstrun.jobs_for(7 * firstrun.GIB, cores=16) == 2, "7 GiB free: (7 - 4) / 1.5 = 2 jobs")
 check(firstrun.jobs_for(2 * firstrun.GIB, cores=16) == 1, "little memory: one job")
+pc = firstrun.physical_cores()
+check(pc is None or (isinstance(pc, int) and 1 <= pc <= (os.cpu_count() or pc)),
+      f"physical_cores is a count no larger than the logical threads, or None: {pc}")
+check(firstrun.Ctx(root=".", paths={}, jobs=1, work=".").low_priority, "the build always runs at a lower priority")
+for tool in ("c++", "cc"):   # #209: zig c++/cc add -gdwarf-4 themselves, tripling the lifted files' compile memory
+    with open(os.path.join(ROOT, "tools", "release", "zig", tool)) as f:
+        wrapper = f.read()
+    check(f'{tool} -target x86_64-linux-gnu.2.31 -Wno-error=date-time -g0 "$@"' in wrapper,
+          f"the Zig {tool} wrapper turns Zig's own debug info off, before the caller's flags")
 check(firstrun.env_jobs({"KZ_JOBS": "4"}) == 4 and firstrun.env_jobs({}) is None and
       firstrun.env_jobs({"KZ_JOBS": "0"}) is None and firstrun.env_jobs({"KZ_JOBS": "x"}) is None,
       "KZ_JOBS caps the jobs when it is a whole number of 1 or more")
@@ -336,8 +350,6 @@ red = firstrun.redactor("/srv/players/jane")
 check(red("/srv/players/jane/Games and /srv/players/janet/x") == "~/Games and /srv/players/janet/x", "the log writes the home as ~")
 
 # Little free memory: lower priority for the steps; --cleanup removes only what no later build reads
-check(firstrun.low_memory(6 * firstrun.GIB) and not firstrun.low_memory(16 * firstrun.GIB)
-      and not firstrun.low_memory(None), "under 8 GiB free is low memory; unknown is not")
 check(firstrun.priority_kw(False) == {} and firstrun.priority_kw(True), "a lower priority only when asked")
 if os.name != "nt":
     import subprocess as _sp

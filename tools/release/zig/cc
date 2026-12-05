@@ -14,4 +14,7 @@ while [ "$n" -gt 0 ]; do
   case $a in -march=*) a="-march=$(printf '%s' "${a#-march=}" | tr - _)" ;; esac
   set -- "$@" "$a"
 done
-exec "${KZ_ZIG:-$work/toolchain-cache/zig/zig}" cc -target x86_64-linux-gnu.2.31 -Wno-error=date-time "$@"
+# -g0: `zig cc` adds -gdwarf-4 of its own, which neither the system compilers nor llvm-mingw do. The debug info
+# tripled each lifted file's compile memory (ppu_recomp_*.cpp: 2.4-3.1 GiB, 0.9-1.1 GiB with -g0, measured 2026-12-05),
+# and a Steam Deck building six at once ran out of memory (#209). An explicit -g given after it still wins.
+exec "${KZ_ZIG:-$work/toolchain-cache/zig/zig}" cc -target x86_64-linux-gnu.2.31 -Wno-error=date-time -g0 "$@"

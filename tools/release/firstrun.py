@@ -152,7 +152,7 @@ class Ctx:
     root: str
     paths: dict                                  # option name -> path (INPUTS)
     jobs: int = 1
-    low_priority: bool = False                   # little free memory: the steps run at a lower priority
+    low_priority: bool = True                    # the steps run at a lower priority (always since #209)
     work: str = ""
     python: str = sys.executable
     dlss: str = ""                               # "accept", "decline" or "" (never answered: no DLSS)
@@ -517,14 +517,66 @@ def available_ram():
     return None
 
 
+JOB_MEMORY = 3 * GIB // 2     # one compile job's budget (below)
+JOB_RESERVE = 4 * GIB         # left to the system and the desktop while the build runs
+
+
+def physical_cores():
+    """The CPU's physical cores (SMT siblings counted once), or None when the system does not say: Linux
+    /sys/devices/system/cpu/cpu*/topology, Windows GetLogicalProcessorInformationEx (RelationProcessorCore)."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            n = ctypes.c_ulong(0)
+            k.GetLogicalProcessorInformationEx(0, None, ctypes.byref(n))   # RelationProcessorCore: asks the size
+            if not n.value:
+                return None
+            buf = ctypes.create_string_buffer(n.value)
+            if not k.GetLogicalProcessorInformationEx(0, buf, ctypes.byref(n)):
+                return None
+            count, off = 0, 0
+            while off < n.value:   # SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX: Relationship (4 bytes), Size (4 bytes)
+                size = int.from_bytes(buf.raw[off + 4:off + 8], "little")
+                if size <= 0:
+                    break
+                count += 1
+                off += size
+            return count or None
+        except (OSError, AttributeError, ValueError):
+            return None
+    cores = set()
+    base = "/sys/devices/system/cpu"
+    try:
+        for d in os.listdir(base):
+            if not re.fullmatch(r"cpu\d+", d):
+                continue
+            t = os.path.join(base, d, "topology")
+            try:
+                with open(os.path.join(t, "core_id")) as f:
+                    core = f.read().strip()
+                with open(os.path.join(t, "physical_package_id")) as f:
+                    pkg = f.read().strip()
+            except OSError:
+                continue
+            cores.add((pkg, core))
+    except OSError:
+        return None
+    return len(cores) or None
+
+
 def jobs_for(avail, cores=None):
-    """Compile and lift jobs from free memory: Pyrrhus's clang rule, (available - 3 GiB) / 1 GiB, 1..min(cores, 16).
-    The maintainer's build peaks well under 1 GiB per clang job; the 3 GiB cover the lift's largest process and the
-    link."""
-    cores = cores or os.cpu_count() or 1
+    """Compile and lift jobs: (available - JOB_RESERVE) / JOB_MEMORY, 1..min(physical cores, 16).
+    The budget is measured, not guessed (VADER, 2026-12-05, one file at a time): the lifted ppu_recomp_*.cpp peak at
+    0.9-1.1 GiB each with every compiler the port ships (llvm-mingw, the pinned Zig with -g0) or the system clang;
+    1.5 GiB leaves headroom. The old rule, (available - 3 GiB) / 1 GiB up to every logical thread, gave a Steam Deck
+    six jobs, and at 3 GiB each (Zig's debug info, before -g0) it ran out of memory and nearly froze (#209). Physical
+    cores only: SMT threads add little to a compile and the PC stays usable (Gustavo, 2026-12-05). cores: the physical
+    core count (default physical_cores(), else the logical count)."""
+    cores = cores or physical_cores() or os.cpu_count() or 1
     if not avail:
         return max(1, min(cores, 4))
-    return max(1, min(cores, 16, int((avail - 3 * GIB) / GIB)))
+    return max(1, min(cores, 16, int((avail - JOB_RESERVE) // JOB_MEMORY)))
 
 
 def env_jobs(environ=None):
@@ -532,16 +584,6 @@ def env_jobs(environ=None):
     compiling (heat, power supply) caps the jobs for any way the build is started, a launcher's included."""
     v = (os.environ if environ is None else environ).get("KZ_JOBS", "").strip()
     return int(v) if v.isdigit() and int(v) >= 1 else None
-
-
-LOW_MEMORY = 8 * GIB
-
-
-def low_memory(avail):
-    """Little free memory (under 8 GiB when the build starts): the build's processes then run at a lower priority,
-    so the rest of the PC stays usable while every core compiles. After Project Helghast's low_memory_for and
-    lower_priority (undecuple, MIT); written here."""
-    return bool(avail) and avail < LOW_MEMORY
 
 
 def priority_kw(low):
@@ -1233,7 +1275,7 @@ def main(argv=None):
     work = os.environ.get("KZ_WORK") or os.path.join(root, "work")
     avail = available_ram()
     c = Ctx(root=root, paths=resolve_paths(root, work, {n: getattr(a, n) for n, *_ in INPUTS}),
-            jobs=a.jobs or env_jobs() or jobs_for(avail), work=work, low_priority=low_memory(avail))
+            jobs=a.jobs or env_jobs() or jobs_for(avail), work=work, low_priority=True)
     if a.dlss and not a.dry_run:
         write_dlss(work, a.dlss)
     c.dlss = a.dlss or read_dlss(work)
