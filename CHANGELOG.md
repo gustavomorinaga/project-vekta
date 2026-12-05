@@ -7,6 +7,15 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- Steam Deck (SteamOS, Linux): the game no longer closes a moment after it starts (#209). Its screen offers more than
+  64 picture formats, which the window took for an error: it gave up the window, and closing it from the wrong thread
+  then crashed the game. The window now reads the whole list, and a window that has to be given up is closed by its
+  own thread.
+- Windows with an Intel GPU: the game no longer crashes inside Intel's Vulkan driver a short while into a level
+  (#208). The shader cache was saved to disk while new shaders were being added to it, which that driver does not
+  survive; the save now waits until no shader is being added.
+
 ## [0.8.1] - 2026-12-02 (pre-release)
 
 ### Fixed

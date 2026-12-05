@@ -1,0 +1,236 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Sat, 5 Dec 2026 13:57:35 +0000
+Subject: [PATCH] Vulkan window: read the whole surface format list, and let
+ the window's thread close the window
+
+Symptom (#209): on a Steam Deck (SteamOS, RADV VANGOGH, Mesa 26.2, Wayland) the
+game ended 0.3 s after start. The log shows "vkGetPhysicalDeviceSurfaceFormatsKHR
+failed (VkResult 5)", then "window disabled, continuing headless: the swapchain
+could not be created", then a SIGSEGV in the "rsx window" thread: a jump to
+address 0 from libSDL3 under sdl2-compat.
+
+Cause 1: vk_create_swapchain read the surface's formats into a fixed array of 64
+and VK_CHECK took VK_INCOMPLETE (5, a success code: the array was too small) for
+a failure. That surface lists more than 64 format and colour space pairs.
+
+Cause 2: the window lives on its own thread since 2090, waiting in
+SDL_WaitEventTimeout. vk_window_drop, called from the frame loop's thread,
+destroyed the window and stopped SDL's video under it; the window thread then
+called a function SDL had cleared.
+
+Fix: rsx_vk_wsi.h (plain C, no Vulkan types) reads a whole "count, then fill"
+list of any length and asks again if it grew; the swapchain uses it and logs the
+count once. When the window has its own thread, vk_window_drop asks that thread
+to destroy the window and stop SDL's video, and waits for it (3 s at most).
+---
+ libs/video/rsx_vk_wsi.h         | 58 +++++++++++++++++++++++++++++++++
+ libs/video/rsx_vulkan_backend.c | 54 +++++++++++++++++++++++++-----
+ 2 files changed, 103 insertions(+), 9 deletions(-)
+ create mode 100644 libs/video/rsx_vk_wsi.h
+
+diff --git a/libs/video/rsx_vk_wsi.h b/libs/video/rsx_vk_wsi.h
+new file mode 100644
+index 0000000..9f9db91
+--- /dev/null
++++ b/libs/video/rsx_vk_wsi.h
+@@ -0,0 +1,58 @@
++/* The Vulkan window's surface lists and its teardown (ps3recomp-vekta patch 2106). Plain C with no Vulkan types, so
++ * a host test can include it alone.
++ *
++ * rsx_vk_enum_all reads a whole Vulkan "count, then fill" list of any length. The swapchain read the surface's
++ * formats into a fixed array of 64 and treated VK_INCOMPLETE, the answer for an array too small, as a failure: on a
++ * Steam Deck (SteamOS, RADV, Wayland, Mesa 26.2) the surface lists more than 64 format and colour space pairs, the
++ * swapchain was never made, and the window was dropped (issue #209).
++ *
++ * rsx_vk_drop_hands_off says who closes the window when the backend drops it. With the window on its own thread
++ * (patch 2090), that thread sits in SDL_WaitEventTimeout; destroying the window and stopping SDL's video from
++ * another thread under it made the window thread call a function SDL had already cleared (a jump to address 0 in
++ * "rsx window", the second half of #209). The window's own thread now closes it, and the dropping thread waits. */
++#ifndef RSX_VK_WSI_H
++#define RSX_VK_WSI_H
++
++#include <stddef.h>
++#include <stdint.h>
++#include <stdlib.h>
++
++#define RSX_VK_ENUM_SUCCESS    0   /* VK_SUCCESS */
++#define RSX_VK_ENUM_INCOMPLETE 5   /* VK_INCOMPLETE: a success code, the array was too small */
++
++/* One Vulkan list query: out NULL asks for the count in *n; otherwise fills up to *n entries and returns VK_SUCCESS
++ * or VK_INCOMPLETE, as vkGetPhysicalDeviceSurfaceFormatsKHR does. */
++typedef int (*rsx_vk_enum_fn)(void* ctx, uint32_t* n, void* out);
++
++/* The whole list in a malloc'ed array the caller frees, its length in *n_out. NULL with *res 0 when the list is
++ * empty, NULL with *res the VkResult (or -1 for no memory) on a failure. A list that grew between the two calls
++ * (VK_INCOMPLETE) is asked again, a few times. */
++static inline void* rsx_vk_enum_all(rsx_vk_enum_fn get, void* ctx, size_t elem, uint32_t* n_out, int* res)
++{
++    *n_out = 0;
++    *res = RSX_VK_ENUM_INCOMPLETE;
++    for (int tries = 0; tries < 8; tries++) {
++        uint32_t n = 0;
++        int r = get(ctx, &n, NULL);
++        if (r != RSX_VK_ENUM_SUCCESS) { *res = r; return NULL; }
++        if (!n) { *res = 0; return NULL; }
++        void* buf = malloc((size_t)n * elem);
++        if (!buf) { *res = -1; return NULL; }
++        uint32_t got = n;
++        r = get(ctx, &got, buf);
++        if (r == RSX_VK_ENUM_SUCCESS && got) { *n_out = got; *res = 0; return buf; }
++        free(buf);
++        if (r == RSX_VK_ENUM_SUCCESS) { *res = 0; return NULL; }
++        if (r != RSX_VK_ENUM_INCOMPLETE) { *res = r; return NULL; }
++    }
++    return NULL;
++}
++
++/* 1 when the window lives on its own thread and the caller is another thread: that thread must close the window
++ * and stop SDL's video, not the caller. */
++static inline int rsx_vk_drop_hands_off(int window_thread_on, int caller_is_window_thread)
++{
++    return window_thread_on && !caller_is_window_thread;
++}
++
++#endif
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index 61adb8c..6e815cf 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -71,6 +71,7 @@ static float vk_forced_aspect(void);   /* PS3RECOMP_VK_ASPECT, at vk_fit_scale *
+ #include "vulkan/rsx_vk_fsr1_rcas_comp.spv.h"
+ #include "vulkan/rsx_vk_overlay_comp.spv.h"
+ #include "rsx_swapchain_retry.h"   /* a swapchain not recreated: skip, try again */
++#include "rsx_vk_wsi.h"   /* whole surface lists; who closes the window (2106) */
+ #include "rsx_vk_driver.h"   /* the GPU and driver lines at start (2082) */
+ #include "rsx_vk_breadcrumbs.h"   /* the last things given to the GPU (2084) */
+ #include "rsx_vk_gpu_wait.h"   /* fence waits in steps that say when they take long (2085) */
+@@ -2454,6 +2455,7 @@ static int vk_env_on(const char* name)
+     return v && v[0] && v[0] != '0';
+ }
+ 
++static int vk_window_drop_handoff(void);
+ static void vk_window_drop(const char* why)
+ {
+     if (why) VK_LOG("window disabled, continuing headless: %s\n", why);
+@@ -2470,7 +2472,7 @@ static void vk_window_drop(const char* why)
+     }
+     if (s_vk.surface && s_vk.instance && pvkDestroySurfaceKHR)
+         pvkDestroySurfaceKHR(s_vk.instance, s_vk.surface, NULL);
+-    if (s_vk.window) {
++    if (s_vk.window && !vk_window_drop_handoff()) {   /* else the window's thread closed it (2106) */
+         SDL_DestroyWindow(s_vk.window);
+         SDL_QuitSubSystem(SDL_INIT_VIDEO);
+     }
+@@ -2588,6 +2590,9 @@ static void vk_window_create(const char* title)
+ static struct {
+     int           on;        /* the window lives on its own thread */
+     volatile int  quit;      /* a close request was seen */
++    volatile int  drop;      /* vk_window_drop asks the thread to close the window (2106) */
++    SDL_threadID  tid;       /* the window's thread */
++    SDL_sem*      gone;      /* posted once the thread closed the window */
+     uint64_t      quit_ms;   /* when (SDL_GetTicks64) */
+     int           hooked;    /* the quit hook was called */
+     SDL_sem*      ready;
+@@ -2602,13 +2607,14 @@ static int vk_handle_event(const SDL_Event* e);
+ static int vk_window_thread(void* arg)
+ {
+     (void)arg;
++    s_win.tid = SDL_ThreadID();
+     vk_window_create(s_win.title);
+     const int ok = s_vk.windowed;
+     SDL_SemPost(s_win.ready);
+     if (!ok) return 0;
+     const char* w = getenv("PS3RECOMP_VK_QUIT_WAIT_MS");
+     const unsigned wait_ms = w && *w ? (unsigned)strtoul(w, NULL, 0) : 2000u;
+-    while (s_vk.windowed) {
++    while (s_vk.windowed && !__atomic_load_n(&s_win.drop, __ATOMIC_ACQUIRE)) {
+         SDL_Event e;
+         if (SDL_WaitEventTimeout(&e, 10)) {
+             do {
+@@ -2625,9 +2631,28 @@ static int vk_window_thread(void* arg)
+             s_quit_hook("window closed, frame loop stalled");
+         }
+     }
++    if (__atomic_load_n(&s_win.drop, __ATOMIC_ACQUIRE)) {   /* vk_window_drop waits for this (2106) */
++        if (s_vk.window) SDL_DestroyWindow(s_vk.window);
++        SDL_QuitSubSystem(SDL_INIT_VIDEO);
++        SDL_SemPost(s_win.gone);
++    }
+     return 0;
+ }
+ 
++/* (2106) vk_window_drop, from a thread other than the window's: the window's thread sits in SDL_WaitEventTimeout,
++ * and destroying the window and stopping SDL's video under it made that thread call a function SDL had cleared
++ * (#209: a jump to address 0 in "rsx window" on a Steam Deck, right after the swapchain failed). The window's
++ * thread closes the window itself; this waits for it. 1 when the window's thread did it (or was asked to). */
++static int vk_window_drop_handoff(void)
++{
++    if (!rsx_vk_drop_hands_off(s_win.on, SDL_ThreadID() == s_win.tid)) return 0;
++    s_win.on = 0;
++    __atomic_store_n(&s_win.drop, 1, __ATOMIC_RELEASE);
++    if (!s_win.gone || SDL_SemWaitTimeout(s_win.gone, 3000) != 0)
++        VK_LOG("window: its thread did not close the window within 3 s; going on without it\n");
++    return 1;
++}
++
+ static void vk_window_open(const char* title)
+ {
+     if (!vk_env_on("PS3RECOMP_VK_WINDOW")) return;
+@@ -2635,6 +2660,7 @@ static void vk_window_open(const char* title)
+     if (t && rsx_vk_env_flag(t) == 0) { vk_window_create(title); return; }
+     s_win.title = title;
+     s_win.ready = SDL_CreateSemaphore(0);
++    s_win.gone = SDL_CreateSemaphore(0);
+     SDL_Thread* th = s_win.ready ? SDL_CreateThread(vk_window_thread, "rsx window", NULL) : NULL;
+     if (!th) {
+         VK_LOG("window: no thread of its own (%s); on this thread\n", SDL_GetError());
+@@ -2739,6 +2765,12 @@ static void vk_apply_display(void)
+     VK_LOG("display: %s %dx%d\n", m, s_disp_req.w, s_disp_req.h);
+ }
+ 
++static int vk_get_surface_formats(void* ctx, uint32_t* n, void* out)
++{
++    (void)ctx;
++    return (int)pvkGetPhysicalDeviceSurfaceFormatsKHR(s_vk.phys, s_vk.surface, n, (VkSurfaceFormatKHR*)out);
++}
++
+ static int vk_create_swapchain(void)
+ {
+     VkSurfaceCapabilitiesKHR caps;
+@@ -2748,14 +2780,17 @@ static int vk_create_swapchain(void)
+         VK_LOG("swapchain images cannot be blit destinations\n"); return -1;
+     }
+ 
++    /* The whole list (2106): a Steam Deck's Wayland surface lists more than 64 format and colour space pairs, and
++     * a fixed array of 64 got VK_INCOMPLETE, taken for a failure (#209). */
+     u32 nf = 0;
+-    VK_CHECK(pvkGetPhysicalDeviceSurfaceFormatsKHR(s_vk.phys, s_vk.surface, &nf, NULL),
+-             "vkGetPhysicalDeviceSurfaceFormatsKHR");
+-    if (nf == 0) { VK_LOG("surface reports no formats\n"); return -1; }
+-    if (nf > 64) nf = 64;
+-    VkSurfaceFormatKHR fmts[64];
+-    VK_CHECK(pvkGetPhysicalDeviceSurfaceFormatsKHR(s_vk.phys, s_vk.surface, &nf, fmts),
+-             "vkGetPhysicalDeviceSurfaceFormatsKHR");
++    int fr = 0;
++    VkSurfaceFormatKHR* fmts = (VkSurfaceFormatKHR*)rsx_vk_enum_all(vk_get_surface_formats, NULL, sizeof *fmts, &nf, &fr);
++    if (!fmts) {
++        if (fr) VK_LOG("vkGetPhysicalDeviceSurfaceFormatsKHR failed (VkResult %d)\n", fr);
++        else VK_LOG("surface reports no formats\n");
++        return -1;
++    }
++    { static int said; if (!said) { said = 1; VK_LOG("window: the surface offers %u formats\n", nf); } }
+     /* UNORM, not SRGB: the offscreen target holds the guest's values as-is. */
+     VkSurfaceFormatKHR fmt = fmts[0];
+     if (nf == 1 && fmts[0].format == VK_FORMAT_UNDEFINED) {
+@@ -2767,6 +2802,7 @@ static int vk_create_swapchain(void)
+             for (u32 i = 0; i < nf; i++)
+                 if (fmts[i].format == pref[k]) { fmt = fmts[i]; found = 1; break; }
+     }
++    free(fmts);
+     VkFormatProperties fp;
+     pvkGetPhysicalDeviceFormatProperties(s_vk.phys, fmt.format, &fp);
+     if (!(fp.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT)) {
+-- 
+2.43.0
+
