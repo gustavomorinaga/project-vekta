@@ -410,8 +410,9 @@ begin
   end;
   Id := SfoField(AddBackslash(Dir) + 'PARAM.SFO', 'TITLE_ID');
   if Id = 'BCES01743' then
-    Result := 'This is the PS3_GAME folder of the European Killzone HD disc (BCES-01743), not an installed game ' +
-      'folder. Go Back and choose "From my disc", then pick the disc''s folder (the one this PS3_GAME is in).'
+    Result := 'This is the game of the European Killzone HD disc (BCES-01743): its PS3_GAME folder, or a copy of it ' +
+      'kept as an installed folder. Go Back and choose "From my disc", then pick this folder (or the disc''s ' +
+      'folder, the one this PS3_GAME is in).'
   else if (Id <> '{#TitleId}') and (Id <> '{#EuTitleId}') then
     Result := 'This is not Killzone HD: its PARAM.SFO says title ' + Id + ', the port needs {#TitleId} ' +
       '(the Killzone HD package of the Killzone Trilogy disc) or {#EuTitleId} (the European edition).';

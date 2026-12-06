@@ -61,6 +61,20 @@ decrypts to the `EBOOT.elf` of the second table and its `PS3_GAME/USRDIR/data_ps
 disc, whose files are still encrypted as they are on the disc, is named and refused. Its `PARAM.SFO` is checked by
 its fields (title `BCES01743`, version and app version 01.00), as a copy of the disc may change other bytes of it.
 
+**A copy signed again for an older system software.** Some copies of the game carry an `EBOOT.BIN` that was signed
+again for an older system software (the copy's `PARAM.SFO` names it in `PS3_SYSTEM_VER`), and some keep the disc's
+game as an installed folder (`PARAM.SFO`, `TROPDIR` and `USRDIR` with no `PS3_GAME` above them, `CATEGORY` `HG`; in
+RPCS3 `dev_hdd0/game/BCES01743`). Measured on 2026-12-05 on such a copy of the European disc: its `data_ps3.psarc` and
+trophy set are the disc's, byte for byte, and its `EBOOT.BIN` decrypts to the European `EBOOT.elf` with one word
+changed, the SDK version in the program's process parameters (3.30 where the tested file says 4.10; the last table
+below). The port takes such a copy. "Use my RPCS3 install", the disc route and the first run put that word back in
+the copy of `EBOOT.elf` they keep in `work/prep`, and keep it only when its SHA-256 is then the tested file's: the
+build is made from the same `EBOOT.elf` as from any other copy, and a file that differs in any other byte is refused
+as before. Your own files are only read. Give the folder to "From my disc" (`--disc FOLDER`: the game folder itself,
+when there is no `PS3_GAME`), or leave it to "Use my RPCS3 install", which finds `dev_hdd0/game/BCES01743` when your
+RPCS3 has neither `NPUA80856` nor `NPEA00418` and reads the folder's own `data_ps3.psarc`. An `EBOOT.elf` of such a
+copy that you give by hand is made into the tested file the same way, in `work/prep/EBOOT.elf`.
+
 You can keep the files anywhere: set the variables in the third column to point at them, or link them into `Game/`.
 `Game/` and `work/` are ignored by git, so nothing you put there can be committed by accident.
 
@@ -111,6 +125,18 @@ What you give from a copy of the European disc (BCES-01743, version 01.00), meas
 | `PS3_GAME/USRDIR/EBOOT.BIN` | 19,708,512 | `63cf04eddf64b8fba0b41ca7c63e329d135f08b99e97fa93308abd99b9e938ed` (decrypts to the `EBOOT.elf` above) |
 | `PS3_GAME/USRDIR/data_ps3.psarc` | 3,416,897,765 | `a6ca5f9ad6d2d27d90d9c1d539f3f3d95e4b6ed70639d44bbcde4247ea65b79d` (the `data_ps3.psarc` above) |
 | `PS3_GAME/TROPDIR/NPWR03819_00/TROPHY.TRP` | 4,599,680 | `6a770bcec111b64c66a5f674f2107b8957334845d4876f4e8dbcfc93bbc10858` (the same set) |
+
+A copy of the European disc whose `EBOOT.BIN` was signed again (its `PARAM.SFO` names system software 3.40) and
+which is kept as an installed folder (`dev_hdd0/game/BCES01743`), measured on 2026-12-05. Other such copies may differ in their `EBOOT.BIN`; what counts
+is the `EBOOT.elf` it decrypts to:
+
+| File | Size (bytes) | SHA-256 |
+|---|---|---|
+| `PARAM.SFO` | 1,040 | checked by its fields (title `BCES01743`, version 01.00); `CATEGORY` `HG`, `PS3_SYSTEM_VER` `03.4000` |
+| `USRDIR/EBOOT.BIN` | 19,681,856 | `21f3555fd01c735dd383624d1e289180ad94a8020716a08cafb6a7ba96c73629` |
+| the `EBOOT.elf` it decrypts to | 19,706,080 | `d644d8fdd6e0d7e477c1eb5759b900cf75f1d9c9911668ce6dfa9e83ef06c499`: the European `EBOOT.elf` above but for the SDK version word at file offset 0x5AC28C (0x00330001; 0x00410001 in the tested file) |
+| `USRDIR/data_ps3.psarc` | 3,416,897,765 | `a6ca5f9ad6d2d27d90d9c1d539f3f3d95e4b6ed70639d44bbcde4247ea65b79d` (the `data_ps3.psarc` above) |
+| `TROPDIR/NPWR03819_00/TROPHY.TRP` | 4,599,680 | `6a770bcec111b64c66a5f674f2107b8957334845d4876f4e8dbcfc93bbc10858` (the same set) |
 
 The lift has addresses of these EBOOTs built in (`tools/lift.sh`, `re/function_seeds.txt`, `re/eu/address_map.tsv`,
 the native functions in `port/kz1hd/`), so a different EBOOT will not work.

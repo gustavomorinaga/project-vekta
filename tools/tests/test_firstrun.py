@@ -478,6 +478,55 @@ check(cgf.moved_note("/new/ProjectVekta/work/prep/EBOOT.elf", "/new/ProjectVekta
       cgf.moved_note("/d/RPCS3/EBOOT.elf", "/new/ProjectVekta") == "" and cgf.moved_note("/x/work/a", "") == "",
       "no such note in this folder, outside Game/ and work/, or without --root")
 
+# An EBOOT.elf given by hand that is the tested one but for the SDK version word of a copy signed again for an older
+# system software (measured 2026-12-05): the first run makes the tested file from it in work/prep and builds from that
+# one; check-game-files.py, which only reads, names it. Stand-in ELFs; the US edition's size and hash swapped for theirs.
+import hashlib  # noqa: E402
+import fake_game_files  # noqa: E402
+em = firstrun.edition_map()
+tested = fake_game_files.eboot_elf(em.SDK_VERSION)
+resigned = fake_game_files.eboot_elf(0x00330001)
+real_us = dict(em.EDITIONS["US"])
+em.EDITIONS["US"]["eboot"] = (len(tested), hashlib.sha256(tested).hexdigest())
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = pathlib.Path(tmp)
+        root, game = fake_tree(tmp)
+        (game / "EBOOT.elf").write_bytes(resigned)
+        rc, out, calls, r, raw = run(root, game)
+        made = root / "work" / "prep" / "EBOOT.elf"
+        check(rc == 0 and made.is_file() and made.read_bytes() == tested and (game / "EBOOT.elf").read_bytes() == resigned,
+              f"a re-signed copy's EBOOT.elf: the tested file is made in work/prep, the player's is only read: {out[-300:]}")
+        check(f"eboot={made}" in " ".join(raw) and firstrun.read_paths(str(root / "work")).get("eboot") == str(made),
+              f"the steps and paths.env get the file that was made: {raw}")
+        check("signed again" in out and "3.30" in out, f"and the first run says so: {out[:400]}")
+        c = ctx(root, game)
+        c.paths["eboot"] = str(made)
+        check(firstrun.before_check(c) is None and c.paths["eboot"] == str(made), "the tested file is left as it is")
+        (game / "EBOOT.elf").write_bytes(resigned[:-1] + b"X")
+        c = ctx(root, game)
+        made.unlink()
+        check(firstrun.before_check(c) is None and c.paths["eboot"] == str(game / "EBOOT.elf") and not made.exists(),
+              "a file that differs in any other byte is left for the check to refuse")
+        (game / "EBOOT.elf").write_bytes(resigned)
+        real_files, real_argv, so = cgf.FILES, sys.argv, sys.stdout
+        try:
+            sys.argv = ["check-game-files.py"]
+            for name, data, want_rc in (("resigned", resigned, 1), ("tested", tested, 0)):
+                (tmp / name).write_bytes(data)
+                cgf.FILES = [("EBOOT.elf", str(tmp / name), *em.EDITIONS["US"]["eboot"], b"\x7fELF", True, "the EBOOT")]
+                sys.stdout = io.StringIO()
+                rc = cgf.main()
+                text = sys.stdout.getvalue()
+                sys.stdout = so
+                check(rc == want_rc and ("DIFFERENT EBOOT.elf" in text and "signed again" in text
+                                         and "work/prep/EBOOT.elf" in text if want_rc else "ok       EBOOT.elf" in text),
+                      f"check-game-files on the {name} file: {rc} {text}")
+        finally:
+            cgf.FILES, sys.argv, sys.stdout = real_files, real_argv, so
+finally:
+    em.EDITIONS["US"] = real_us
+
 # issue #193 (second report): on Windows os.replace fails while the setup reads the status file; the RESULT line
 # must still arrive (it was lost with the two lines before it, and the setup's page waited for ever)
 with tempfile.TemporaryDirectory() as tmp:

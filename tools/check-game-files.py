@@ -255,6 +255,15 @@ def main():
         if got != digest and label == "PARAM.SFO" and edition_map.sfo_tested(path):
             print(f"ok       {label}: {_TITLE}, version 01.00 (its fields; a copy of the disc changes other bytes)")
             continue
+        word = edition_map.resigned_eboot(path, size, digest) if got != digest and label == "EBOOT.elf" else None
+        if word is not None:
+            # reads, never writes: the first run makes the tested file from this one (firstrun.py before_check)
+            print(f"DIFFERENT {label}: SHA-256 {got[:16]}..., {edition_map.resigned_note(word)}\n"
+                  "         the first run (tools/install.sh, tools/release/firstrun.py, scripts/run.cmd, "
+                  "scripts/run.sh) makes the tested file from it in work/prep/EBOOT.elf and uses that one: run it "
+                  f"with this file, or point KZ_EBOOT at the file it made; expected: {what}")
+            bad = True
+            continue
         if got != digest:
             then = ("the check stops here: the port is made from the tested file, and no other has been tried"
                     if required else "nobody has tried this version; it is optional, so the check goes on")

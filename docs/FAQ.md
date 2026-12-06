@@ -25,7 +25,9 @@ built on your PC from your own copy of Killzone HD. What each file must be: [GET
 Killzone HD, the US edition (NPUA80856), installed from your own **Killzone Trilogy** disc or bought on the
 PlayStation Store, and, since 0.8.0, the European edition: NPEA00418 from the European PlayStation Store, through
 your RPCS3, or a copy of the European disc (BCES-01743). Each must be version 01.00
-([GETTING-FILES.md](GETTING-FILES.md)).
+([GETTING-FILES.md](GETTING-FILES.md)). A copy whose `EBOOT.BIN` was signed again for an older system software, or the
+European disc's game kept as an installed folder (`dev_hdd0/game/BCES01743` in RPCS3), is taken too when its files
+are otherwise the tested ones.
 
 ## Do I need PS3 firmware?
 

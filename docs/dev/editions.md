@@ -118,6 +118,52 @@ nothing is installed, the official RPCS3 decrypts a copy of `EBOOT.BIN` into `wo
 where it is. A copy whose files are still encrypted as on the disc is named and refused (`eu_disc_raw`), and one
 with other files too (`eu_disc_files`). Its FIOS cache folder is named by its title id, BCES01743.
 
+A copy signed again for an older system software (measured 2026-12-05 on a copy of BCES-01743 kept as an installed
+folder, `dev_hdd0/game/BCES01743`: `CATEGORY` `HG`, `PS3_SYSTEM_VER` `03.4000`, `EBOOT.BIN` 19,681,856 bytes with key
+revision 4 in its header): the official RPCS3 0.0.43-20640 decrypts it to an `EBOOT.elf` of the tested size whose
+SHA-256 is `d644d8fd...`, and the 0.8.1 setup refused it (`wrong_file`). The file differs from the
+European `EBOOT.elf` in one word: `sys_process_param_t.sdk_version`, in the segment of type 0x60000001 (file offset
+0x5AC280: size 0x24, magic 0x13BCC5F6, version 0x00330000, then the SDK version, 0x00330001 where the tested file
+has 0x00410001). With that word put back the SHA-256 is `e4fc4f13...` and the CRC-32 801f0cc3, the tested file's;
+the copy's `data_ps3.psarc` has the tested SHA-256 too. `tools/edition_map.py` (`resigned_eboot`) takes a file only
+on that proof: the tested size, the word found through the program headers, and the tested SHA-256 once the word is
+`SDK_VERSION`. It then writes the tested file, so the lift, the build stamp, `eboot_check.h` and RecompLauncher's
+CRC all see the file the port was made from; nothing downstream knows of such copies. It is used where an
+`EBOOT.elf` arrives: `rpcs3_import.decrypt` (both the RPCS3 and the disc route), `firstrun.py`'s `before_check` (a
+file given by hand, copied into `work/prep/EBOOT.elf`), and `tools/check-game-files.py`, which only reads and so
+names the file and what makes the tested one from it. The US EBOOT's SDK version was not measured (ASSUMPTION: the
+same 4.10); a US copy of this kind is taken only if the SHA-256 then matches, so a wrong guess refuses it and
+changes nothing else. The port's runtime does not read the word: `sys_process_get_sdk_version` answers from
+ps3recomp's `g_ps3_sdk_version`, which the port leaves at its default.
+
+"Use my RPCS3 install" finds such an installed folder when RPCS3 has neither `NPUA80856` nor `NPEA00418`
+(`rpcs3_import.eu_disc_installed`): title `BCES01743` in the folder's `PARAM.SFO`, `USRDIR/EBOOT.BIN` and a plain
+`USRDIR/data_ps3.psarc`, which is saved as the archive and read where it is (its results add `psarc=` already in
+`--resolve`). With `CATEGORY` `HG` the runtime reports an HDD game and maps `/dev_hdd0/game/BCES01743` to the game
+folder, as it does for the two store titles (ps3recomp's `cellGame_init_from_paramsfo`).
+
+Checked 2026-12-05 on Windows 11 (Ryzen 7 9800X3D), with that copy:
+
+- This branch's `rpcs3_disc.py --prepare --disc FOLDER` (the folder `dev_hdd0/game/BCES01743` itself, the official
+  RPCS3 0.0.43-20640) made `work/prep/EBOOT.elf` with the tested SHA-256 and named the copy's `data_ps3.psarc`;
+  `rpcs3_import.py --resolve` found the folder in the player's RPCS3, with and without a hint, and its `--prepare`
+  made the same `EBOOT.elf` with that RPCS3 (0 licence files, none needed); `firstrun.py`'s `before_check` made it
+  from the re-signed `EBOOT.elf` given as a file, which stayed as it was. `tools/check-game-files.py` passed on the
+  result (`PARAM.SFO` by its fields, `TROPHY.TRP`, `EBOOT.elf`, `data_ps3.psarc` by SHA-256) and named the
+  re-signed `EBOOT.elf` when that one was given instead.
+- The 0.8.1 setup's folder, which had refused the copy, then built from it with its own `scripts\prepare.cmd --disc
+  FOLDER` (it keeps a `work/prep/EBOOT.elf` whose SHA-256 is right): `edition: EU`, lift 37 s, compile 106 s,
+  `RESULT ok=1` after 159 s.
+- One run of that build, 170 s with no window (`PS3RECOMP_VK_WINDOW=0`), a fresh profile in a folder of its own,
+  the `PAD_SCRIPT` of [testing.md](testing.md), a frame dumped every 50: `[kz] EBOOT ok`, title id `BCES01743`,
+  `CATEGORY 'HG' -> game type 2`, `FIOS media path: /dev_hdd0/game/BCES01743/USRDIR/`, the main archive found,
+  `Movies/Intro/Intro.avi`, the front end (Campaign, Battlefields; Options, Game, Extras),
+  `Movies/Level 1/Intro.avi`, then Level 1 in play with its HUD, crosshair, 270 rounds and the tutorial banner; the
+  save folder `savedata/BCES01743` was made; no `[kz-crash]` or `[kz-hang]` line.
+- Not checked: the other levels, a save loaded back, a setup program built from this branch (its one change is a
+  message's text), a whole build started by `firstrun.py --rpcs3` or from a hand-given `EBOOT.elf` (each makes the
+  file the build above was made from), Linux.
+
 The release notes (`tools/release/release_notes.py`) and `installer/recomplauncher.json` (the RecompLauncher
 manifest) name both editions since 0.8.0: the game box takes either edition's installed folder or a disc copy, and
 `dumps` lists each edition's decrypted `EBOOT.elf`.

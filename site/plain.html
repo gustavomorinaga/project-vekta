@@ -256,6 +256,14 @@
 <h2 id="h-news">News</h2>
 <p class="lede">The newest release notes, newest first.</p>
 <article class="rel">
+<h3>Unreleased</h3>
+<p class="meta">not released yet</p>
+<ul class="rlist">
+<li><span class="kind">Fixed</span>A copy of the European disc (BCES-01743) whose <code>EBOOT.BIN</code> was signed again for an older system software is taken. The setup&#x27;s &quot;From my disc&quot; refused it with &quot;RPCS3 made the file named below, but it is not the tested one&quot;. Its <code>EBOOT.elf</code> is the tested one but for one word, the SDK version in the program&#x27;s process parameters: &quot;Use my RPCS3 install&quot;, the disc route and the first run now put that word back in the copy they keep in <code>work/prep</code>, and keep it only when its SHA-256 is then the tested file&#x27;s, so the build is made from the same file as from any other copy. A file that differs in any other byte is refused as before. Checked on Windows 11 on 2026-12-05 with such a copy: it built, and a run reached Level 1 (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/editions.md">docs/dev/editions.md</a>).</li>
+<li><span class="kind">Fixed</span>&quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder (<code>dev_hdd0/game/BCES01743</code>), and reads its own <code>data_ps3.psarc</code>; it said that RPCS3 had no Killzone HD.</li>
+</ul>
+</article>
+<article class="rel">
 <h3>0.8.1</h3>
 <p class="meta">2 Dec 2026 · pre-release</p>
 <ul class="rlist">
@@ -285,21 +293,6 @@
 </ul>
 <p class="small">And 33 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
-<article class="rel">
-<h3>0.7.0</h3>
-<p class="meta">23 Nov 2026 · pre-release</p>
-<ul class="rlist">
-<li><span class="kind">Added</span>Reporting a crash (#129): when the game closes unexpectedly (a crash, a hang, a lost GPU, killed, an error code; not when you quit), the launcher says what the exit code means and shows the crash signature, and offers to make the support package; after it, to open the bug report form on GitHub with the version, system and signature filled in (only on a yes; the zip is never uploaded). A session that never ended (power loss) is named at the next start. <code>work/play.log</code> now ends with <code>[launcher] session ended: exit &lt;code&gt; (&lt;meaning&gt;) after &lt;N&gt; s, &lt;kind&gt;</code>, and <code>work/logs/sessions.jsonl</code> keeps one line per session.</li>
-<li><span class="kind">Added</span>The support package also holds the earlier game logs, <code>sessions.jsonl</code>, the game&#x27;s crash and hang reports with the names of its functions (from your own build&#x27;s symbol table), Windows&#x27; error reports for the game and its display driver events of the last 24 hours (on Linux the kernel log&#x27;s GPU lines), what the game&#x27;s log says about the PC, and a line of your own when you make it in a terminal. <code>scripts/support.cmd</code> and <code>scripts/support.sh</code> make it in the Windows zip and the Linux folder, as the setup&#x27;s Start menu entry does; RecompLauncher gets a &quot;Crash reports&quot; folder button.</li>
-<li><span class="kind">Added</span>When the game crashes, its log now says where: a <code>[kz-crash]</code> block with the exception, the faulting module and offset, the thread, the uptime, the registers, up to 32 frames and a signature (<code>KZ-XXXX-XXXX</code>) that is the same each time the same crash happens, and a copy in <code>work/crash/crash-*.txt</code>. Before, a crash like the ones a few seconds into Level 1 on AMD GPUs (#129) left nothing in the log (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/crash-reports.md">docs/dev/crash-reports.md</a>).</li>
-<li><span class="kind">Added</span>When the game stops showing new frames for 5 s (and again at 30 s) while its window is not minimized, the log gets a <code>[kz-hang]</code> block with every thread&#x27;s stack, and a copy in <code>work/crash/hang-*.txt</code>; the game is left running. <code>KZ_HANG_WATCH=0</code> turns this off.</li>
-<li><span class="kind">Added</span>The log starts with the system it runs on: <code>[kz-sys]</code> lines for the system, CPU, cores, memory, monitors, the settings in <code>kz1hd_pc.ini</code>, the <code>KZ_*</code> and <code>PS3*</code> variables set (your home folder written as <code>~</code>), what started the game and whether the build has DLSS.</li>
-<li><span class="kind">Added</span><code>KZ_CRASH_TEST=&lt;kind&gt;</code> makes the game crash or hang on purpose, to check the reports on a build.</li>
-<li><span class="kind">Added</span>The game straight from the Killzone Trilogy disc, with no RPCS3 installed: <code>--disc FOLDER</code> (the copied disc, or its <code>PS3_EXTRA</code> package) on <code>Project Vekta.exe</code>, <code>./project-vekta</code> and the prepare scripts downloads the official RPCS3 at a pinned version (checked by SHA-256), which installs the package into the port&#x27;s <code>work</code> folder with no window and decrypts a copy of the EBOOT there; the disc is only read and an RPCS3 of yours is not touched (docs/INSTALL.md). The setup&#x27;s &quot;Your game&quot; page offers it as &quot;From my Killzone Trilogy disc&quot;, and recomplauncher.json as a disc field beside the game folder. On Windows 10, 7-Zip unpacks the RPCS3 download. The PlayStation Store package still goes through &quot;Use my RPCS3 install&quot;.</li>
-<li><span class="kind">Added</span>Each release file comes with a build provenance attestation: a statement, signed through Sigstore and kept by GitHub, that the repository&#x27;s release workflow built that very file from the tagged commit. <code>gh attestation verify &lt;file&gt; --repo gustavomorinaga/project-vekta</code> checks a download against it (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md">docs/INSTALL.md</a>).</li>
-</ul>
-<p class="small">And 24 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
-</article>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">The whole changelog<span aria-hidden="true"> &gt;</span></a></p>
 </section>
 <section id="progress" class="sec" aria-labelledby="h-progress">
@@ -308,14 +301,14 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> A copy of the European disc (BCES-01743) whose EBOOT.BIN was signed again for an older system software is taken. The...</span></li>
+<li><time>next</time><span><b>Unreleased</b> &quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The setup&#x27;s build page no longer stays on &quot;Preparing the game&#x27;s data&quot; after a build that finished (#193): its last...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</span></li>
-<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in Skirmish...</span></li>
-<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause menu...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -380,7 +373,7 @@ tools/install.sh</pre>
 <p>Yes. This repository and its downloads hold no game code, data, assets, keys or firmware, and never will. The port is built on your PC from your own copy of Killzone HD. What each file must be: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/GETTING-FILES.md">GETTING-FILES.md</a>.</p>
 </div>
 <div class="faq" id="faq-4"><h3>Which copies work?</h3>
-<p>Killzone HD, the US edition (NPUA80856), installed from your own <strong>Killzone Trilogy</strong> disc or bought on the PlayStation Store, and, since 0.8.0, the European edition: NPEA00418 from the European PlayStation Store, through your RPCS3, or a copy of the European disc (BCES-01743). Each must be version 01.00 (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/GETTING-FILES.md">GETTING-FILES.md</a>).</p>
+<p>Killzone HD, the US edition (NPUA80856), installed from your own <strong>Killzone Trilogy</strong> disc or bought on the PlayStation Store, and, since 0.8.0, the European edition: NPEA00418 from the European PlayStation Store, through your RPCS3, or a copy of the European disc (BCES-01743). Each must be version 01.00 (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/GETTING-FILES.md">GETTING-FILES.md</a>). A copy whose <code>EBOOT.BIN</code> was signed again for an older system software, or the European disc&#x27;s game kept as an installed folder (<code>dev_hdd0/game/BCES01743</code> in RPCS3), is taken too when its files are otherwise the tested ones.</p>
 </div>
 <div class="faq" id="faq-5"><h3>Do I need PS3 firmware?</h3>
 <p>No, since 0.6.0. The music is decoded by the port itself, and the SPURS queue that used the firmware&#x27;s <code>libsre</code> is in the port&#x27;s runtime (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>).</p>

@@ -22,7 +22,8 @@ You need these files from your own game. No PS3 system software (firmware) is ne
   `dev_hdd0\game\NPUA80856`. The Store copy's data archive is bound to your licence: use "Use my RPCS3 install",
   which has your RPCS3 open it (with the `.rap` it already uses for the game) into `data_ps3.psarc`. The European
   edition (NPEA00418, `dev_hdd0\game\NPEA00418`, from the European PlayStation Store) works the same way, through
-  "Use my RPCS3 install". A copy of the European disc (BCES-01743) goes the disc's way, below.
+  "Use my RPCS3 install". A copy of the European disc (BCES-01743) goes the disc's way, below; kept as an installed
+  folder in RPCS3 (`dev_hdd0\game\BCES01743`), "Use my RPCS3 install" takes it too.
 - `EBOOT.elf`: the game's executable, decrypted. Not `EBOOT.BIN`.
 - Optional: `data_ps3.psarc`, the data archive, decrypted, about 3 GB. Without it the port reads the game folder's
   own `USRDIR\data_ps3.psarc.edat`, once, after the build: about a minute more, and 3.1 GB more disk in `work`.
@@ -47,7 +48,9 @@ the port's `work\toolchain-cache\rpcs3`. It installs the package into `work\prep
 your settings, and decrypts a copy of `EBOOT.BIN` into `work\prep`. About 4 GB more disk is used; a minute or less
 on an SSD. A copy of the European Killzone HD disc (BCES-01743: its folder, with `PS3_GAME` in it) is taken the
 same way; nothing is installed from it, the official RPCS3 only decrypts a copy of its `EBOOT.BIN`, and its data
-archive is read where it is. The PlayStation Store package needs your licence, so it goes through "Use my RPCS3
+archive is read where it is. So is that disc's game kept as an installed folder (pick the folder with `PARAM.SFO`
+and `USRDIR` in it), and a copy whose `EBOOT.BIN` was signed again for an older system software
+([GETTING-FILES.md](GETTING-FILES.md)). The PlayStation Store package needs your licence, so it goes through "Use my RPCS3
 install" instead. A
 disc image (`.iso`) must be opened first: on Windows, right-click it, Open with, Windows Explorer, and pick the drive
 it opens as (or extract it with 7-Zip and pick the folder with `PS3_GAME`); on Linux, mount it. A disc listed in
