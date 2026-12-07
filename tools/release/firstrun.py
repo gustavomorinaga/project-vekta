@@ -38,7 +38,8 @@ the package into work/prep/disc and decrypts a copy of its EBOOT.BIN into work/p
 A folder copy of the European Killzone disc (BCES-01743) needs no install: only its EBOOT.BIN is decrypted, and its
 data_ps3.psarc is used where it is.
 
-The steps, each skipped when its marker in work/.firstrun says its inputs have not changed:
+The steps, each skipped when its marker in work/.firstrun says its inputs have not changed and, for the patch and
+the lift, that what it made is still there as it left it (the sources' count and size; since 0.8.2):
   check     tools/check-game-files.py (every run; a missing or different required file stops here, and so does a CPU
             below the x86-64 level the build is made for, which ends --interactive without asking again). Before
             it, an EBOOT.elf that is the tested one but for the SDK version word of a copy signed again for an older
@@ -246,10 +247,49 @@ class Step:
     ninja: bool = False                         # "[x/y]" lines are its progress
     after: object = None                        # Ctx -> None, in-process work after the commands
     before: object = None                       # Ctx -> str or None, in-process work before them (what it did)
+    outputs: object = None                      # Ctx -> [path]: what it makes; gone or changed, the step runs again
 
 
 def kzbuild(*args):
     return lambda c: [[c.python, c.t("kzbuild.py"), *args]]
+
+
+# A step's outputs, as its marker records them: a file by its size, a folder by the number and total size of the
+# sources in it (.c, .cpp, .h: the build reads only those, and a Python cache or a log written later does not count).
+# Before 0.8.2 a marker named only the inputs, so a lift deleted, cut short or emptied by hand (#209: a build stopped
+# for memory, then the folder tidied) was skipped as done and the compile failed with nothing to build.
+OUTPUT_EXTS = (".c", ".cpp", ".h")
+
+
+def output_id(path):
+    """[files, bytes] for a folder (its sources), [1, size] for a file, None when it is missing or holds none."""
+    if os.path.isfile(path):
+        return [1, os.path.getsize(path)]
+    n = size = 0
+    for d, _, files in os.walk(path):
+        for f in files:
+            if f.endswith(OUTPUT_EXTS):
+                try:
+                    size += os.path.getsize(os.path.join(d, f))
+                    n += 1
+                except OSError:
+                    pass
+    return [n, size] if n else None
+
+
+def outputs_of(c, step):
+    """{path relative to work: output_id} for the step's outputs; {} for a step with none."""
+    return {os.path.relpath(p, c.work).replace(os.sep, "/"): output_id(p) for p in (step.outputs(c) if step.outputs
+                                                                                     else [])}
+
+
+def lift_outputs(c):
+    return [c.w("lift", "gen", "eboot_id.h"), c.w("lift", "gen"), c.w("lift", "spu", "spu_workloads.c"),
+            c.w("lift", "spu")]
+
+
+def patch_outputs(c):
+    return [c.w("ps3recomp-patched", ".patchset"), c.w("ps3recomp-patched", "libs")]
 
 
 def prepatched(c):
@@ -505,8 +545,9 @@ STEPS = [
          lambda c: [[c.python, c.t("check-game-files.py"), "--root", c.root, "--work", c.work]], always=True,
          before=before_check),
     Step("venv", "Installing the build tools", 6, cmd_venv, keys=("venv",)),
-    Step("patch", "Patching ps3recomp", 5, cmd_patch, keys=("patch",)),
-    Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("files", "patch", "lift")),
+    Step("patch", "Patching ps3recomp", 5, cmd_patch, keys=("patch",), outputs=patch_outputs),
+    Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("files", "patch", "lift"),
+         outputs=lift_outputs),
     Step("vfs", "Preparing the game folder", 15, kzbuild("vfs"), keys=("files", "vfs")),
     Step("dlss", "Downloading NVIDIA DLSS", 3, cmd_dlss, keys=("dlss",), always=True),
     Step("compile", "Compiling", 51, kzbuild("build"), always=True, ninja=True, before=before_compile),
@@ -696,18 +737,30 @@ def marker_path(c, i, step):
 
 
 def is_done(c, i, step):
+    """The marker names these inputs, and the step's outputs are all there as the marker recorded them (a marker
+    from before 0.8.2 records none: then they need only be there)."""
     try:
         with open(marker_path(c, i, step), encoding="utf-8") as f:
-            return json.load(f).get("inputs") == c.fingerprint(step.keys)
+            m = json.load(f)
     except (OSError, ValueError):
         return False
+    if not isinstance(m, dict) or m.get("inputs") != c.fingerprint(step.keys):
+        return False
+    now = outputs_of(c, step)
+    if any(v is None for v in now.values()):
+        return False
+    was = m.get("outputs")
+    return was is None or was == now
 
 
 def mark_done(c, i, step, secs):
     p = marker_path(c, i, step)
     os.makedirs(os.path.dirname(p), exist_ok=True)
+    done = {"inputs": c.fingerprint(step.keys), "seconds": round(secs, 1)}
+    if step.outputs:
+        done["outputs"] = outputs_of(c, step)
     with open(p, "w", encoding="utf-8") as f:
-        json.dump({"inputs": c.fingerprint(step.keys), "seconds": round(secs, 1)}, f)
+        json.dump(done, f)
 
 
 # -------------------------------------------------------------------------------------------- the saved paths

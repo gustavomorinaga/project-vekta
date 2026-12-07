@@ -37,6 +37,10 @@ program and folder that build it. Until a release that calls itself playable
 - Building from a fresh clone on Windows: patch 3022 failed to apply ("patch does not apply" in `cellSaveData.c`) when
   Git's `core.autocrlf` was on, as Git for Windows sets it, even after the submodule was checked out again. The patch
   step now applies every patch with that setting off.
+- The first build no longer skips the step that translates the game's code when that step's files are gone or
+  were cut short (a build stopped halfway, or the work folder tidied by hand): it used to check only the game files
+  and the port's own files, and the compile then failed with nothing to build. It now checks the translated files
+  too and translates again when they are missing or changed.
 
 ## [0.8.1] - 2026-12-02 (pre-release)
 

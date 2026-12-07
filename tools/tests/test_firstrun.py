@@ -57,6 +57,13 @@ def fake_tree(tmp):
         "    sys.exit(3)\n"
         "if cmd == 'lift':\n"
         "    open(os.path.join(w, 'calls'), 'a').write(f\"jobs={os.environ['KZ_JOBS']} eboot={os.environ['KZ_EBOOT']}\\n\")\n"
+        "    for d, f in (('gen', 'eboot_id.h'), ('gen', 'ppu_recomp_000.cpp'), ('spu', 'spu_workloads.c')):\n"
+        "        os.makedirs(os.path.join(w, 'lift', d), exist_ok=True)\n"
+        "        open(os.path.join(w, 'lift', d, f), 'w').write(f + ' lifted\\n')\n"
+        "if cmd == 'patch':\n"
+        "    os.makedirs(os.path.join(w, 'ps3recomp-patched', 'libs'), exist_ok=True)\n"
+        "    open(os.path.join(w, 'ps3recomp-patched', '.patchset'), 'w').write('set\\n')\n"
+        "    open(os.path.join(w, 'ps3recomp-patched', 'libs', 'a.c'), 'w').write('patched\\n')\n"
         "if cmd == 'build':\n"
         "    print('[1/2] cc a')\n"
         "    print('[2/2] link KZ1HD')\n")
@@ -136,6 +143,36 @@ with tempfile.TemporaryDirectory() as tmp:
 
     rc, out, calls, _, _ = run(root, game)
     check(rc == 0 and calls == ["check", "build", "data"], f"a second run skips the finished steps: {calls}")
+
+    # CO3: a step's outputs count too, not only its inputs (#209: a lift gone or cut short was skipped as done)
+    shutil.rmtree(root / "work/lift/gen")
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "lift", "build", "data"], f"a deleted lift output re-runs the lift: {calls}")
+    (root / "work/lift/gen/ppu_recomp_000.cpp").write_text("")
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "lift", "build", "data"], f"a lift output emptied or cut short re-runs the lift: {calls}")
+    (root / "work/lift/spu/spu_workloads.c").unlink()
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "lift", "build", "data"], f"a missing SPU output re-runs the lift: {calls}")
+    (root / "work/ps3recomp-patched/.patchset").unlink()
+    rc, out, calls, _, _ = run(root, game)
+    check(calls[:2] == ["check", "patch"], f"a patched tree without its .patchset re-runs the patch: {calls}")
+    (root / "work/lift/gen/lift.log").write_text("a log written later\n")
+    (root / "work/ps3recomp-patched/libs/__pycache__").mkdir()
+    (root / "work/ps3recomp-patched/libs/__pycache__/x.pyc").write_text("cache")
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "build", "data"], f"files that are not sources (a log, a Python cache) do not count: {calls}")
+    lift_marker = next((root / "work/.firstrun").glob("*-lift.done"))
+    m = json.loads(lift_marker.read_text())
+    check(set(m.get("outputs", {})) == {"lift/gen/eboot_id.h", "lift/gen", "lift/spu/spu_workloads.c", "lift/spu"},
+          f"the lift's marker records its outputs: {m}")
+    m.pop("outputs")
+    lift_marker.write_text(json.dumps(m))
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "build", "data"], f"a marker from before 0.8.2 (no outputs) is done while they are there: {calls}")
+    shutil.rmtree(root / "work/lift/spu")
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "lift", "build", "data"], f"... and not done once one is gone: {calls}")
 
     (root / "re/function_seeds.txt").write_text("changed\n")
     rc, out, calls, _, _ = run(root, game)
