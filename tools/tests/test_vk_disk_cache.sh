@@ -24,7 +24,7 @@ else:
     if 'rsx_vk_cache_dir_pick(' not in body or 'getenv("LOCALAPPDATA")' not in body:
         fails.append('vk_cache_dir does not pick the folder with LOCALAPPDATA on Windows')
     if 'VK_LOG("shader cache: %s\\n", dir)' not in body: fails.append('vk_cache_dir does not log its folder')
-m = re.search(r'static void vk_cache_write\(.*?\n\{(.*?)\n\}\n', be, re.S)
+m = re.search(r'static (?:void|int) vk_cache_write\(.*?\n\{(.*?)\n\}\n', be, re.S)   # int since 2108
 if not m or 'rsx_vk_replace_file(tmp, path)' not in m.group(1) or 'rename(' in m.group(1):
     fails.append('vk_cache_write still renames (fails on Windows over an existing file)')
 m = re.search(r'static VkPipelineCache vk_pipeline_cache\(void\)\n\{(.*?)\n\}\n', be, re.S)

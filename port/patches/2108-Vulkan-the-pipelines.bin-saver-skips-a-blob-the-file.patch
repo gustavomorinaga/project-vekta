@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Mon, 7 Dec 2026 18:17:58 +0000
+Subject: [PATCH] Vulkan: the pipelines.bin saver skips a blob the file already
+ holds
+
+Symptom: with the pipeline list's prewarm, the saver rewrote pipelines.bin
+(about 8 MB) every ~17 s of a run whose pipelines were all in the cache
+already (VADER, NVIDIA, 12-04).
+
+Cause: every pipeline built marks the cache changed, also when the build was a
+hit in the driver's cache and the blob vkGetPipelineCacheData returns is the
+same bytes as the file.
+
+Fix: rsx_vk_pcache_saved.h keeps the size and a 64-bit FNV-1a hash of what the
+file holds (the blob read at start, then each write that reached the disk), and
+the saver skips a write that would put the same bytes back. The read still
+happens under patch 2107's lock; the hash and the write run after it is
+released. vk_cache_write now says whether the file was replaced (fclose
+checked too), so a failed write is tried again on the next change.
+---
+ libs/video/rsx_vk_pcache_saved.h | 42 ++++++++++++++++++++++++++++++++
+ libs/video/rsx_vulkan_backend.c  | 26 +++++++++++++-------
+ 2 files changed, 59 insertions(+), 9 deletions(-)
+ create mode 100644 libs/video/rsx_vk_pcache_saved.h
+
+diff --git a/libs/video/rsx_vk_pcache_saved.h b/libs/video/rsx_vk_pcache_saved.h
+new file mode 100644
+index 0000000..a2fbda2
+--- /dev/null
++++ b/libs/video/rsx_vk_pcache_saved.h
+@@ -0,0 +1,42 @@
++/* What pipelines.bin last held (ps3recomp-vekta patch 2108). Plain C with no Vulkan types, so a host test can include
++ * it alone.
++ *
++ * The saver (vk_pipeline_cache_saver) runs every 3 s after a pipeline was built into the cache, but most builds of a
++ * run after the first are hits in the driver's cache: the blob vkGetPipelineCacheData returns is then the one already
++ * on disk, and writing it again rewrote about 8 MB every ~17 s for nothing (VADER, NVIDIA, 12-04, the pipeline list's
++ * prewarm). The saver now keeps the size and a hash of what it last wrote (or loaded at start) and skips a write that
++ * would put the same bytes back. */
++#ifndef RSX_VK_PCACHE_SAVED_H
++#define RSX_VK_PCACHE_SAVED_H
++#include <stddef.h>
++#include <stdint.h>
++
++typedef struct {
++    size_t size;      /* 0: nothing known, the next blob is written */
++    uint64_t hash;
++} rsx_vk_pcache_saved_t;
++
++/* FNV-1a, 64 bits: a few milliseconds for 8 MB on the saver's own thread */
++static inline uint64_t rsx_vk_pcache_hash(const void* data, size_t size)
++{
++    const unsigned char* p = (const unsigned char*)data;
++    uint64_t h = 0xcbf29ce484222325ull;
++    for (size_t i = 0; i < size; i++) { h ^= p[i]; h *= 0x100000001b3ull; }
++    return h;
++}
++
++/* 1 when data is what the file already holds (do not write it); *hash gets its hash for rsx_vk_pcache_saved_set */
++static inline int rsx_vk_pcache_same(const rsx_vk_pcache_saved_t* s, const void* data, size_t size, uint64_t* hash)
++{
++    *hash = rsx_vk_pcache_hash(data, size);
++    return s->size && s->size == size && s->hash == *hash;
++}
++
++/* After a write that reached the disk, or the file read at start */
++static inline void rsx_vk_pcache_saved_set(rsx_vk_pcache_saved_t* s, size_t size, uint64_t hash)
++{
++    s->size = size;
++    s->hash = hash;
++}
++
++#endif
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index 422c61b..cabe61f 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -73,6 +73,7 @@ static float vk_forced_aspect(void);   /* PS3RECOMP_VK_ASPECT, at vk_fit_scale *
+ #include "rsx_swapchain_retry.h"   /* a swapchain not recreated: skip, try again */
+ #include "rsx_vk_wsi.h"   /* whole surface lists; who closes the window (2106) */
+ #include "rsx_vk_pcache_lock.h"   /* builds vs the pipelines.bin saver (2107) */
++#include "rsx_vk_pcache_saved.h"  /* the saver skips a blob the file already holds (2108) */
+ #include "rsx_vk_driver.h"   /* the GPU and driver lines at start (2082) */
+ #include "rsx_vk_breadcrumbs.h"   /* the last things given to the GPU (2084) */
+ #include "rsx_vk_gpu_wait.h"   /* fence waits in steps that say when they take long (2085) */
+@@ -6294,19 +6295,21 @@ static const char* vk_cache_dir(void)
+ 
+ /* Written through a temporary name, so a run killed mid-write leaves the old
+  * file, never a torn one. */
+-static void vk_cache_write(const char* path, const void* data, size_t size)
++static int vk_cache_write(const char* path, const void* data, size_t size)
+ {
+     char tmp[620];
+     snprintf(tmp, sizeof tmp, "%s.tmp", path);
+     FILE* f = fopen(tmp, "wb");
+-    if (!f) return;
+-    const int ok = fwrite(data, 1, size, f) == size;
+-    fclose(f);
+-    if (!ok || rsx_vk_replace_file(tmp, path) != 0) remove(tmp);
++    if (!f) return 0;
++    int ok = fwrite(data, 1, size, f) == size;
++    if (fclose(f) != 0) ok = 0;
++    if (!ok || rsx_vk_replace_file(tmp, path) != 0) { remove(tmp); return 0; }
++    return 1;
+ }
+ 
+ static VkPipelineCache s_vk_pcache;
+ static int s_vk_pcache_dirty;
++static rsx_vk_pcache_saved_t s_vk_pcache_saved;   /* what pipelines.bin holds; the saver's thread only, after start */
+ 
+ static void vk_pipeline_cache_save(void);
+ #ifdef _WIN32
+@@ -6362,7 +6365,8 @@ static VkPipelineCache vk_pipeline_cache(void)
+         ci.initialDataSize = 0; ci.pInitialData = NULL;
+         if (pvkCreatePipelineCache(s_vk.device, &ci, NULL, &s_vk_pcache) != VK_SUCCESS)
+             s_vk_pcache = VK_NULL_HANDLE;
+-    }
++    } else if (size)   /* the file as read: a save that would give it back unchanged is skipped (2108) */
++        rsx_vk_pcache_saved_set(&s_vk_pcache_saved, size, rsx_vk_pcache_hash(data, size));
+     free(data);
+     if (s_vk_pcache) {
+ #ifdef _WIN32
+@@ -6387,9 +6391,13 @@ static void vk_pipeline_cache_save(void)
+     if (pvkGetPipelineCacheData(s_vk.device, s_vk_pcache, &size, NULL) == VK_SUCCESS && size &&
+         (data = malloc(size)) && pvkGetPipelineCacheData(s_vk.device, s_vk_pcache, &size, data) == VK_SUCCESS) {
+         rsx_vk_pcache_read_end(&s_vk_pcache_lock);   /* the file is written without it */
+-        char path[600];
+-        snprintf(path, sizeof path, "%s/pipelines.bin", vk_cache_dir());
+-        vk_cache_write(path, data, size);
++        /* Builds that were hits in the driver's cache leave the blob as the file has it: no write then (2108). */
++        uint64_t hash;
++        if (!rsx_vk_pcache_same(&s_vk_pcache_saved, data, size, &hash)) {
++            char path[600];
++            snprintf(path, sizeof path, "%s/pipelines.bin", vk_cache_dir());
++            if (vk_cache_write(path, data, size)) rsx_vk_pcache_saved_set(&s_vk_pcache_saved, size, hash);
++        }
+     } else rsx_vk_pcache_read_end(&s_vk_pcache_lock);
+     free(data);
+ }
+-- 
+2.43.0
+

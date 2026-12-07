@@ -32,6 +32,8 @@ program and folder that build it. Until a release that calls itself playable
 - Trophies: a debug switch set to an empty value (`KZ_DEBUG_MENU=` or `KZ_UNLOCK_LEVELS=`) turned the debug menu or
   every level on and still let the session store trophies. A switch is now on only when it has a value, for the
   feature and for the trophy block alike.
+- The shader cache is no longer written to disk again and again when nothing in it changed: a run whose shaders were
+  all known already rewrote about 8 MB every 17 seconds. The game now writes the file only when its content changes.
 
 ## [0.8.1] - 2026-12-02 (pre-release)
 
