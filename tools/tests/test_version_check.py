@@ -87,6 +87,15 @@ with tempfile.TemporaryDirectory() as tmp:
     check(seen == [(vc.URL, vc.AGENT, None, vc.TIMEOUT)] and urllib.parse.urlsplit(vc.URL).hostname == "api.github.com",
           f"one request to GitHub's API, no cookie, a plain User-Agent: {seen}")
     check(vc.fetch_latest(lambda req, timeout: Resp(b"not json")) is None, "a bad answer is a failed request")
+    q = urllib.parse.urlsplit(vc.URL)
+    check(q.path == "/repos/gustavomorinaga/project-vekta/releases"
+          and int(urllib.parse.parse_qs(q.query)["per_page"][0]) >= 30,
+          f"the release list, never /releases/latest (404 while every release is a pre-release), 30 a page: {vc.URL}")
+    deps = b",".join(b'{"tag_name": "deps-ffmpeg-n%d", "html_url": "https://github.com/f", "prerelease": true}' % i
+                     for i in range(12))
+    check(vc.fetch_latest(lambda req, timeout: Resp(b"[" + deps + b', {"tag_name": "v0.8.2", "html_url": "https://g",'
+                                                    b' "prerelease": true}]')) == ("v0.8.2", "https://g"),
+          "newer deps-* mirror pre-releases ahead of the version in the list leave the version found")
     check("New-version check" in (ROOT / "docs/PRIVACY.md").read_text(), "docs/PRIVACY.md's What goes online names it")
     os.environ.pop("KZ_VERSION_CHECK", None)
 

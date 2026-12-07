@@ -26,8 +26,10 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-# The release list, not .../releases/latest: that one skips pre-releases, and every version so far is one.
-URL = "https://api.github.com/repos/gustavomorinaga/project-vekta/releases?per_page=10"
+# The release list, not .../releases/latest: that one skips pre-releases, every version so far is one, and it answers
+# 404 (checked 2026-12-07). 30 per page, as RecompLauncher asks: the deps-* mirror releases (deps-mirror.yml, also
+# pre-releases, no version tag) share the list, and a run of them must not push the newest version off the page.
+URL = "https://api.github.com/repos/gustavomorinaga/project-vekta/releases?per_page=30"
 AGENT = "project-vekta-version-check"
 INSTALL_INI = "vekta-install.ini"
 STATE = "version-check.json"
