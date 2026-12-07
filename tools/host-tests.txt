@@ -57,6 +57,7 @@ tools/tests/test_frame_wait.sh
 tools/tests/test_lua_states.sh
 tools/tests/test_debug_give.sh
 tools/tests/test_debug_god.sh
+tools/tests/test_debug_switches.sh
 tools/tests/test_intro_skip.sh
 tools/tests/test_movie_uv.sh
 tools/tests/test_pad_inject.sh

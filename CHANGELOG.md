@@ -29,6 +29,9 @@ program and folder that build it. Until a release that calls itself playable
 - Windows with an Intel GPU: the game no longer crashes inside Intel's Vulkan driver a short while into a level
   (#208). The shader cache was saved to disk while new shaders were being added to it, which that driver does not
   survive; the save now waits until no shader is being added.
+- Trophies: a debug switch set to an empty value (`KZ_DEBUG_MENU=` or `KZ_UNLOCK_LEVELS=`) turned the debug menu or
+  every level on and still let the session store trophies. A switch is now on only when it has a value, for the
+  feature and for the trophy block alike.
 
 ## [0.8.1] - 2026-12-02 (pre-release)
 

@@ -273,6 +273,7 @@
 <li><span class="kind">Fixed</span>&quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder (<code>dev_hdd0/game/BCES01743</code>), and reads its own <code>data_ps3.psarc</code>; it said that RPCS3 had no Killzone HD.</li>
 <li><span class="kind">Fixed</span>Steam Deck (SteamOS, Linux): the game no longer closes a moment after it starts (#209). Its screen offers more than 64 picture formats, which the window took for an error: it gave up the window, and closing it from the wrong thread then crashed the game. The window now reads the whole list, and a window that has to be given up is closed by its own thread.</li>
 <li><span class="kind">Fixed</span>Windows with an Intel GPU: the game no longer crashes inside Intel&#x27;s Vulkan driver a short while into a level (#208). The shader cache was saved to disk while new shaders were being added to it, which that driver does not survive; the save now waits until no shader is being added.</li>
+<li><span class="kind">Fixed</span>Trophies: a debug switch set to an empty value (<code>KZ_DEBUG_MENU=</code> or <code>KZ_UNLOCK_LEVELS=</code>) turned the debug menu or every level on and still let the session store trophies. A switch is now on only when it has a value, for the feature and for the trophy block alike.</li>
 </ul>
 </article>
 <article class="rel">
@@ -318,9 +319,9 @@
 <li><time>next</time><span><b>Unreleased</b> &quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Steam Deck (SteamOS, Linux): the game no longer closes a moment after it starts (#209). Its screen offers more than 64...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Windows with an Intel GPU: the game no longer crashes inside Intel&#x27;s Vulkan driver a short while into a level (#208)....</span></li>
+<li><time>next</time><span><b>Unreleased</b> Trophies: a debug switch set to an empty value (KZ_DEBUG_MENU= or KZ_UNLOCK_LEVELS=) turned the debug menu or every...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for...</span></li>
 <li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a...</span></li>
-<li><time datetime="2026-12-02">12-02</time><span><b>0.8.1</b> An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
