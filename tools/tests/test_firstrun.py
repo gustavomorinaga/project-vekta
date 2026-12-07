@@ -516,6 +516,36 @@ with tempfile.TemporaryDirectory() as tmp:
     c = firstrun.Ctx(root=str(new_root), paths={}, work=str(work))
     check(c.pin() == "95072bcd0674440a-ae92407", f"the release folder's patch hash ends in its patch set: {c.pin()}")
 
+# CO10 / #213: the game's folder inside the port folder (a Steam Deck player kept the disc folder there; the build that
+# stopped was the memory one fixed for #209). The steps run and skip as with a game folder elsewhere, nothing walks into
+# it, and a port folder moved with the game inside points the saved paths at the game's new place.
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    root, outside = fake_tree(tmp)
+    game = root / "KILLZONE disc"
+    shutil.move(str(outside), str(game))
+    rc, out, calls, _, _ = run(root, game)
+    pip = ["pip"] if firstrun.cmd_venv(ctx(root, game)) else []
+    check(rc == 0 and calls == ["check"] + pip + ["patch", "lift", "vfs", "build", "data"],
+          f"a game folder inside the port folder builds: {calls} {out[-300:]}")
+    rc, out, calls, _, _ = run(root, game)
+    check(rc == 0 and calls == ["check", "build", "data"], f"... and a second run skips as usual: {calls}")
+    for part in ("files", "patch", "lift", "vfs"):
+        before = ctx(root, game).part(part)
+        (game / "extra.bin").write_text("a file the player added next to the game")
+        check(ctx(root, game).part(part) == before, f"the {part} inputs do not read the game folder's other files")
+        (game / "extra.bin").unlink()
+    moved = tmp / "moved" / "tree"
+    moved.parent.mkdir()
+    shutil.move(str(root), str(moved))
+    shutil.rmtree(moved / "work" / "build", ignore_errors=True)   # the paths.env # root line alone gives the move away
+    c = firstrun.Ctx(root=str(moved), paths=firstrun.resolve_paths(str(moved), str(moved / "work"), {}),
+                     work=str(moved / "work"))
+    old = firstrun.heal_moved_paths(c)
+    check(old == str(root) and c.paths["game"] == str(moved / "KILLZONE disc") and
+          c.paths["eboot"] == str(moved / "KILLZONE disc" / "EBOOT.elf"),
+          f"a moved port folder with the game inside finds the game in its new place: {old} {c.paths}")
+
 # check-game-files.py names a missing saved file in another copy of the port folder as a moved folder
 import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("check_game_files", ROOT / "tools" / "check-game-files.py")
