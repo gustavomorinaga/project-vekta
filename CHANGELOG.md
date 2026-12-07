@@ -34,6 +34,9 @@ program and folder that build it. Until a release that calls itself playable
   feature and for the trophy block alike.
 - The shader cache is no longer written to disk again and again when nothing in it changed: a run whose shaders were
   all known already rewrote about 8 MB every 17 seconds. The game now writes the file only when its content changes.
+- Building from a fresh clone on Windows: patch 3022 failed to apply ("patch does not apply" in `cellSaveData.c`) when
+  Git's `core.autocrlf` was on, as Git for Windows sets it, even after the submodule was checked out again. The patch
+  step now applies every patch with that setting off.
 
 ## [0.8.1] - 2026-12-02 (pre-release)
 

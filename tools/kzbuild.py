@@ -259,11 +259,15 @@ def cmd_patch(e, a):
             raise Fail(f"series names {name}, which is not in port/patches/")
         # Inside the repository, --directory from its root: a bare git apply in the copy would skip paths outside
         # it. Outside it (PS3RECOMP_DIR elsewhere), from the copy itself.
+        # core.autocrlf off for the apply itself: with it on (Git for Windows' default, here or in the global
+        # config), git apply reads the untracked copy's CRLF lines as LF and a patch whose context is CRLF (3022, in
+        # the mixed cellSaveData.c) does not apply, even with the submodule checked out byte for byte.
+        noeol = [g, "-c", "core.autocrlf=false", "-c", "core.eol=lf", "apply", "--verbose", "--whitespace=nowarn"]
         if inside:
             rel = os.path.relpath(new, root).replace(os.sep, "/")
-            argv, cwd = [g, "apply", "--verbose", "--whitespace=nowarn", f"--directory={rel}", p], root
+            argv, cwd = noeol + [f"--directory={rel}", p], root
         else:
-            argv, cwd = [g, "apply", "--verbose", "--whitespace=nowarn", p], new
+            argv, cwd = noeol + [p], new
         r = subprocess.run(argv, env=ge, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                            errors="replace")
         if r.returncode:
