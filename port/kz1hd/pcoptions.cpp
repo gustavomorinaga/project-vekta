@@ -61,6 +61,7 @@
 #include "trophies.h"    /* kz_notice_options, the Trophies page */
 #include "trophy_list.h" /* the Trophies page's words */
 #include "res_list.h"    /* the sizes the Resolution row offers */
+#include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
 #include "sys_info.h"    /* kz_sys_pair: the session header's settings line */
 #include "display_seq.h" /* KZ_TEST_DISPLAY_SEQ */
 
@@ -1593,7 +1594,7 @@ static void menu_mouse(void)
         const uint32_t lb = s_boxes[(s_nboxes - 1 - i) % 64];
         if (lb && menu_box_drivable(rd32(lb), rdf(lb + 0x38), vm_base[lb + 0x41])) { box = lb; break; }
     }
-    static const bool fake_pos = getenv("PAD_MOUSE_POS") != nullptr;   /* tests: hover every tick */
+    static const bool fake_pos = kz_switch_on(getenv("PAD_MOUSE_POS"));   /* tests: hover every tick */
     /* Moved by hand: not the window changing under a pointer standing still (menu_hover.h). */
     const bool moved = menu_hover_moved(&hover, x, y, w, h, t, s_display_changed_ms.load(std::memory_order_relaxed)) != 0;
     if (moved || fake_pos) {
