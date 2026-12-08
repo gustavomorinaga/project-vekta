@@ -256,8 +256,8 @@
 <h2 id="h-news">News</h2>
 <p class="lede">The newest release notes, newest first.</p>
 <article class="rel">
-<h3>Unreleased</h3>
-<p class="meta">not released yet</p>
+<h3>0.8.2</h3>
+<p class="meta">8 Dec 2026 · pre-release</p>
 <ul class="rlist">
 <li><span class="kind">Fixed</span>The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped). The Linux folder&#x27;s compiler added debug information nobody uses, which tripled the memory each of the game&#x27;s largest files needs (about 3 GB instead of 1 GB); it is now off. The build also runs one job per physical core instead of every thread, keeps 4 GB free for the system and plans 1.5 GB per job, and always runs at a lower priority, so the PC stays usable while it compiles. <code>KZ_JOBS</code> and <code>--jobs</code> still choose another number.</li>
 <li><span class="kind">Fixed</span>A copy of the European disc (BCES-01743) whose <code>EBOOT.BIN</code> was signed again for an older system software is taken. The setup&#x27;s &quot;From my disc&quot; refused it with &quot;RPCS3 made the file named below, but it is not the tested one&quot;. Its <code>EBOOT.elf</code> is the tested one but for one word, the SDK version in the program&#x27;s process parameters: &quot;Use my RPCS3 install&quot;, the disc route and the first run now put that word back in the copy they keep in <code>work/prep</code>, and keep it only when its SHA-256 is then the tested file&#x27;s, so the build is made from the same file as from any other copy. A file that differs in any other byte is refused as before. Checked on Windows 11 on 2026-12-05 with such a copy: it built, and a run reached Level 1 (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/editions.md">docs/dev/editions.md</a>).</li>
@@ -308,14 +308,14 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
-<li><time>next</time><span><b>Unreleased</b> The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped). The...</span></li>
-<li><time>next</time><span><b>Unreleased</b> A copy of the European disc (BCES-01743) whose EBOOT.BIN was signed again for an older system software is taken. The...</span></li>
-<li><time>next</time><span><b>Unreleased</b> &quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder...</span></li>
-<li><time>next</time><span><b>Unreleased</b> Steam Deck (SteamOS, Linux): the game no longer closes a moment after it starts (#209). Its screen offers more than 64...</span></li>
-<li><time>next</time><span><b>Unreleased</b> Windows with an Intel GPU: the game no longer crashes inside Intel&#x27;s Vulkan driver a short while into a level (#208)....</span></li>
-<li><time>next</time><span><b>Unreleased</b> Trophies: a debug switch set to an empty value (KZ_DEBUG_MENU= or KZ_UNLOCK_LEVELS=) turned the debug menu or every...</span></li>
-<li><time>next</time><span><b>Unreleased</b> The shader cache is no longer written to disk again and again when nothing in it changed: a run whose shaders were all...</span></li>
-<li><time>next</time><span><b>Unreleased</b> Building from a fresh clone on Windows: patch 3022 failed to apply (&quot;patch does not apply&quot; in cellSaveData.c) when...</span></li>
+<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped). The...</span></li>
+<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> A copy of the European disc (BCES-01743) whose EBOOT.BIN was signed again for an older system software is taken. The...</span></li>
+<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> &quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder...</span></li>
+<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> Steam Deck (SteamOS, Linux): the game no longer closes a moment after it starts (#209). Its screen offers more than 64...</span></li>
+<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> Windows with an Intel GPU: the game no longer crashes inside Intel&#x27;s Vulkan driver a short while into a level (#208)....</span></li>
+<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> Trophies: a debug switch set to an empty value (KZ_DEBUG_MENU= or KZ_UNLOCK_LEVELS=) turned the debug menu or every...</span></li>
+<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> The shader cache is no longer written to disk again and again when nothing in it changed: a run whose shaders were all...</span></li>
+<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> Building from a fresh clone on Windows: patch 3022 failed to apply (&quot;patch does not apply&quot; in cellSaveData.c) when...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -330,10 +330,10 @@
 <h2 id="h-install">Install</h2>
 <p class="lede">The setup program or the release folders: they check your own copy and build the port on your PC.</p>
 <div class="dl">
-<p class="ver"><a href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.1">v0.8.1</a> <span>pre-release</span></p>
-<p class="small">2 Dec 2026 · playable · Windows x64 and Linux x64</p>
-<p class="btns"><a class="btn" href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.1">Download v0.8.1</a><a class="btn alt" href="https://github.com/gustavomorinaga/project-vekta/releases">All releases</a></p>
-<p>The release page has the Windows setup program (project-vekta-0.8.1-setup.exe, the easiest way on Windows), the Windows folder as a zip, the Linux folder and the source archive, and SHA256SUMS: check your download against it.</p>
+<p class="ver"><a href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.2">v0.8.2</a> <span>pre-release</span></p>
+<p class="small">8 Dec 2026 · playable · Windows x64 and Linux x64</p>
+<p class="btns"><a class="btn" href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.2">Download v0.8.2</a><a class="btn alt" href="https://github.com/gustavomorinaga/project-vekta/releases">All releases</a></p>
+<p>The release page has the Windows setup program (project-vekta-0.8.2-setup.exe, the easiest way on Windows), the Windows folder as a zip, the Linux folder and the source archive, and SHA256SUMS: check your download against it.</p>
 </div>
 <p>The Windows setup program, <code>Project Vekta.exe</code> in the Windows zip and <code>./project-vekta</code> in the Linux folder check your own Killzone HD files (a disc or PlayStation Store copy, or the one your RPCS3 already installed), translate the game's code and build it on your machine. Nothing of the game is shipped or downloaded, and nothing is written into your game files. What each input must contain: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/GETTING-FILES.md">Getting your files</a>.</p>
 <h3>Through a launcher</h3>

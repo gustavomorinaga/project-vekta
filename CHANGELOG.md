@@ -7,6 +7,8 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-08 (pre-release)
+
 ### Fixed
 - The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped).
   The Linux folder's compiler added debug information nobody uses, which tripled the memory each of the game's
