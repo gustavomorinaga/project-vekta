@@ -143,9 +143,13 @@ def tree_hash(root, rels):
 
 def file_id(path):
     """A file's identity without reading it: its real path, size and mtime ("" when it is not there). The check step
-    hashes the files; this only notices that the player pointed at another one, or replaced it."""
+    hashes the files; this only notices that the player pointed at another one, or replaced it. A folder (the game's)
+    is its real path alone: its size and mtime change with any file added beside the game (#213), and what in it the
+    steps read is named on its own (PARAM.SFO, the .edat)."""
     try:
         st = os.stat(path)
+        if os.path.isdir(path):
+            return os.path.realpath(path)
         return f"{os.path.realpath(path)}:{st.st_size}:{int(st.st_mtime)}"
     except OSError:
         return ""
@@ -198,6 +202,7 @@ class Ctx:
             if key == "files":
                 ids = {n: file_id(self.paths.get(n, "")) for n, *_ in INPUTS}
                 ids["edat"] = file_id(os.path.join(self.paths.get("game", ""), "USRDIR", "data_ps3.psarc.edat"))
+                ids["sfo"] = file_id(os.path.join(self.paths.get("game", ""), "PARAM.SFO"))
                 v = _h16(json.dumps(ids, sort_keys=True))
             elif key == "venv":
                 v = tree_hash(r, ["third_party/ps3recomp/requirements.txt"]) + sys.version.split()[0]

@@ -40,7 +40,8 @@ program and folder that build it. Until a release that calls itself playable
 - The first build no longer skips the step that translates the game's code when that step's files are gone or
   were cut short (a build stopped halfway, or the work folder tidied by hand): it used to check only the game files
   and the port's own files, and the compile then failed with nothing to build. It now checks the translated files
-  too and translates again when they are missing or changed.
+  too and translates again when they are missing or changed. A file added to the game's folder no longer makes it
+  translate the game again: the game folder counts by its place, its `PARAM.SFO` and its data file.
 
 ## [0.8.1] - 2026-12-02 (pre-release)
 
