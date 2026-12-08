@@ -113,6 +113,29 @@ with tempfile.TemporaryDirectory() as tmp:
         check("not in port/patches/series" in str(err), str(err))
     (pd / "1002-b.patch").unlink()
 
+    # core.autocrlf=true (Git for Windows' default) in the config git apply reads: a patch that turns CRLF lines into
+    # LF ones (3022, in ps3recomp's mixed cellSaveData.c) applies byte for byte; git apply turned every line CRLF, or
+    # refused 3022
+    crlf = tmp / "crlf"
+    shutil.copytree(root / "third_party", crlf / "third_party")
+    (crlf / "work").mkdir(parents=True)
+    (crlf / "port" / "patches").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(crlf)], check=True)
+    (crlf / "third_party" / "ps3recomp" / "tools" / "m.c").write_bytes(b"lf\nwin\r\nwin2\r\nlf2\n")
+    (crlf / "port" / "patches" / "3001-m.patch").write_bytes(
+        b"--- a/tools/m.c\n+++ b/tools/m.c\n@@ -1,4 +1,4 @@\n lf\n-win\r\n-win2\r\n+win\n+new\n lf2\n")
+    (crlf / "port" / "patches" / "series").write_text("3001-m.patch\n")
+    gcfg = tmp / "gitconfig-autocrlf"
+    gcfg.write_text("[core]\n\tautocrlf = true\n")
+    ec = kzbuild.resolve(dict(base, KZ_ROOT=str(crlf), GIT_CONFIG_GLOBAL=str(gcfg)), root=str(crlf))
+    subprocess.run(["git", "-C", str(crlf), "config", "core.autocrlf", "true"], check=True)
+    try:
+        kzbuild.cmd_patch(ec, None)
+        got = (crlf / "work" / "ps3recomp-patched" / "tools" / "m.c").read_bytes()
+        check(got == b"lf\nwin\nnew\nlf2\n", f"the file's line endings are the patch's, byte for byte: {got!r}")
+    except kzbuild.Fail as err:
+        check(False, f"a CRLF-context patch applies with core.autocrlf=true: {err}")
+
     # lift, with stand-ins for ps3recomp's lifters
     for t in ("ppu_loader", "find_functions", "ppu_lifter", "ppu_regcache", "extract_spu_images", "lift_jobmods",
               "build_spu_workloads", "spu_lifter"):

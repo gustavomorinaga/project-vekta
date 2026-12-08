@@ -29,7 +29,8 @@ exports (a variable set in the environment still wins).
 are taken from the player's RPCS3 (DIR, else the usual places), and that RPCS3 decrypts a copy of EBOOT.BIN into
 work/prep (checked by SHA-256), and of the .edat too for a PlayStation Store copy (bound to the buyer's licence, which
 the port cannot open); those paths are then saved like any others. --interactive offers it
-when an RPCS3 with the game is found and no paths were saved before.
+when an RPCS3 with the game is found and no paths were saved before. A copy of the European disc kept as an installed
+folder (dev_hdd0/game/BCES01743) is taken too, with its own data_ps3.psarc read where it is.
 
 --disc PATH (tools/release/rpcs3_disc.py): the Killzone Trilogy disc's folder or its PS3_EXTRA package, with no RPCS3
 installed: the official RPCS3, downloaded at a pinned version and SHA-256 into work/toolchain-cache/rpcs3, installs
@@ -37,9 +38,13 @@ the package into work/prep/disc and decrypts a copy of its EBOOT.BIN into work/p
 A folder copy of the European Killzone disc (BCES-01743) needs no install: only its EBOOT.BIN is decrypted, and its
 data_ps3.psarc is used where it is.
 
-The steps, each skipped when its marker in work/.firstrun says its inputs have not changed:
+The steps, each skipped when its marker in work/.firstrun says its inputs have not changed and, for the patch and
+the lift, that what it made is still there as it left it (the sources' count and size; since 0.8.2):
   check     tools/check-game-files.py (every run; a missing or different required file stops here, and so does a CPU
-            below the x86-64 level the build is made for, which ends --interactive without asking again)
+            below the x86-64 level the build is made for, which ends --interactive without asking again). Before
+            it, an EBOOT.elf that is the tested one but for the SDK version word of a copy signed again for an older
+            system software is made into the tested file in work/prep/EBOOT.elf, which is used instead
+            (before_check; tools/edition_map.py resigned_eboot)
   venv      work/venv with CMake, Ninja and ps3recomp's Python packages (pip: the one step that downloads; Linux
             with the system's compilers only: not on Windows nor with KZ_LINUX_TOOLCHAIN=pinned)
   patch     work/ps3recomp-patched: ps3recomp at its pinned commit with port/patches (a release folder ships it)
@@ -138,9 +143,13 @@ def tree_hash(root, rels):
 
 def file_id(path):
     """A file's identity without reading it: its real path, size and mtime ("" when it is not there). The check step
-    hashes the files; this only notices that the player pointed at another one, or replaced it."""
+    hashes the files; this only notices that the player pointed at another one, or replaced it. A folder (the game's)
+    is its real path alone: its size and mtime change with any file added beside the game (#213), and what in it the
+    steps read is named on its own (PARAM.SFO, the .edat)."""
     try:
         st = os.stat(path)
+        if os.path.isdir(path):
+            return os.path.realpath(path)
         return f"{os.path.realpath(path)}:{st.st_size}:{int(st.st_mtime)}"
     except OSError:
         return ""
@@ -152,7 +161,7 @@ class Ctx:
     root: str
     paths: dict                                  # option name -> path (INPUTS)
     jobs: int = 1
-    low_priority: bool = False                   # little free memory: the steps run at a lower priority
+    low_priority: bool = True                    # the steps run at a lower priority (always since #209)
     work: str = ""
     python: str = sys.executable
     dlss: str = ""                               # "accept", "decline" or "" (never answered: no DLSS)
@@ -193,6 +202,7 @@ class Ctx:
             if key == "files":
                 ids = {n: file_id(self.paths.get(n, "")) for n, *_ in INPUTS}
                 ids["edat"] = file_id(os.path.join(self.paths.get("game", ""), "USRDIR", "data_ps3.psarc.edat"))
+                ids["sfo"] = file_id(os.path.join(self.paths.get("game", ""), "PARAM.SFO"))
                 v = _h16(json.dumps(ids, sort_keys=True))
             elif key == "venv":
                 v = tree_hash(r, ["third_party/ps3recomp/requirements.txt"]) + sys.version.split()[0]
@@ -242,10 +252,49 @@ class Step:
     ninja: bool = False                         # "[x/y]" lines are its progress
     after: object = None                        # Ctx -> None, in-process work after the commands
     before: object = None                       # Ctx -> str or None, in-process work before them (what it did)
+    outputs: object = None                      # Ctx -> [path]: what it makes; gone or changed, the step runs again
 
 
 def kzbuild(*args):
     return lambda c: [[c.python, c.t("kzbuild.py"), *args]]
+
+
+# A step's outputs, as its marker records them: a file by its size, a folder by the number and total size of the
+# sources in it (.c, .cpp, .h: the build reads only those, and a Python cache or a log written later does not count).
+# Before 0.8.2 a marker named only the inputs, so a lift deleted, cut short or emptied by hand (#209: a build stopped
+# for memory, then the folder tidied) was skipped as done and the compile failed with nothing to build.
+OUTPUT_EXTS = (".c", ".cpp", ".h")
+
+
+def output_id(path):
+    """[files, bytes] for a folder (its sources), [1, size] for a file, None when it is missing or holds none."""
+    if os.path.isfile(path):
+        return [1, os.path.getsize(path)]
+    n = size = 0
+    for d, _, files in os.walk(path):
+        for f in files:
+            if f.endswith(OUTPUT_EXTS):
+                try:
+                    size += os.path.getsize(os.path.join(d, f))
+                    n += 1
+                except OSError:
+                    pass
+    return [n, size] if n else None
+
+
+def outputs_of(c, step):
+    """{path relative to work: output_id} for the step's outputs; {} for a step with none."""
+    return {os.path.relpath(p, c.work).replace(os.sep, "/"): output_id(p) for p in (step.outputs(c) if step.outputs
+                                                                                     else [])}
+
+
+def lift_outputs(c):
+    return [c.w("lift", "gen", "eboot_id.h"), c.w("lift", "gen"), c.w("lift", "spu", "spu_workloads.c"),
+            c.w("lift", "spu")]
+
+
+def patch_outputs(c):
+    return [c.w("ps3recomp-patched", ".patchset"), c.w("ps3recomp-patched", "libs")]
 
 
 def prepatched(c):
@@ -420,6 +469,37 @@ def heal_moved_paths(c):
         return ""
 
 
+def edition_map():
+    """tools/edition_map.py (one folder up: each edition's sizes and hashes, and the re-signed copies)."""
+    tools = os.path.dirname(HERE)
+    if tools not in sys.path:
+        sys.path.insert(1, tools)
+    import edition_map as m   # noqa: E402
+    return m
+
+
+def before_check(c):
+    """An EBOOT.elf the player gave that is the tested one but for the SDK version word of a copy signed again for an
+    older system software (edition_map.resigned_eboot): the tested file is made from it in work/prep/EBOOT.elf and
+    used instead, so the check, the lift and the game all get the file the port was made from. The player's file is
+    only read. The RPCS3 and disc routes do the same when RPCS3 has made the file (rpcs3_import.decrypt). Never
+    raises: any other file is left for the check to name."""
+    try:
+        m = edition_map()
+        src = c.paths.get("eboot", "")
+        title = m.sfo_title(os.path.join(c.paths.get("game", ""), "PARAM.SFO"))
+        size, digest = m.EDITIONS[m.edition_of(title) if title else "US"]["eboot"]
+        dst = c.w("prep", "EBOOT.elf")
+        word = m.resigned_eboot(src, size, digest, dst=dst) if os.path.isfile(src) else None
+    except (OSError, ValueError, KeyError):
+        return None
+    if word is None:
+        return None
+    c.paths["eboot"] = dst
+    c.cache.pop("files", None)   # the steps' markers follow the file that is used
+    return f"EBOOT.elf: {src} is {m.resigned_note(word)}. The tested file was made from it in {dst} and is used instead"
+
+
 def before_compile(c):
     """A CMake folder left by another version or patch set (an install over an earlier release, the stamp of the
     build it holds says which) is emptied, so nothing that version compiled, configured or cached carries over. A
@@ -467,10 +547,12 @@ def after_stamp(c):
 # lift 37 s, vfs 30 s, compile 109 s; the venv's pip about 15 s.
 STEPS = [
     Step("check", "Checking your game files", 2,
-         lambda c: [[c.python, c.t("check-game-files.py"), "--root", c.root, "--work", c.work]], always=True),
+         lambda c: [[c.python, c.t("check-game-files.py"), "--root", c.root, "--work", c.work]], always=True,
+         before=before_check),
     Step("venv", "Installing the build tools", 6, cmd_venv, keys=("venv",)),
-    Step("patch", "Patching ps3recomp", 5, cmd_patch, keys=("patch",)),
-    Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("files", "patch", "lift")),
+    Step("patch", "Patching ps3recomp", 5, cmd_patch, keys=("patch",), outputs=patch_outputs),
+    Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("files", "patch", "lift"),
+         outputs=lift_outputs),
     Step("vfs", "Preparing the game folder", 15, kzbuild("vfs"), keys=("files", "vfs")),
     Step("dlss", "Downloading NVIDIA DLSS", 3, cmd_dlss, keys=("dlss",), always=True),
     Step("compile", "Compiling", 51, kzbuild("build"), always=True, ninja=True, before=before_compile),
@@ -517,14 +599,66 @@ def available_ram():
     return None
 
 
+JOB_MEMORY = 3 * GIB // 2     # one compile job's budget (below)
+JOB_RESERVE = 4 * GIB         # left to the system and the desktop while the build runs
+
+
+def physical_cores():
+    """The CPU's physical cores (SMT siblings counted once), or None when the system does not say: Linux
+    /sys/devices/system/cpu/cpu*/topology, Windows GetLogicalProcessorInformationEx (RelationProcessorCore)."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            n = ctypes.c_ulong(0)
+            k.GetLogicalProcessorInformationEx(0, None, ctypes.byref(n))   # RelationProcessorCore: asks the size
+            if not n.value:
+                return None
+            buf = ctypes.create_string_buffer(n.value)
+            if not k.GetLogicalProcessorInformationEx(0, buf, ctypes.byref(n)):
+                return None
+            count, off = 0, 0
+            while off < n.value:   # SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX: Relationship (4 bytes), Size (4 bytes)
+                size = int.from_bytes(buf.raw[off + 4:off + 8], "little")
+                if size <= 0:
+                    break
+                count += 1
+                off += size
+            return count or None
+        except (OSError, AttributeError, ValueError):
+            return None
+    cores = set()
+    base = "/sys/devices/system/cpu"
+    try:
+        for d in os.listdir(base):
+            if not re.fullmatch(r"cpu\d+", d):
+                continue
+            t = os.path.join(base, d, "topology")
+            try:
+                with open(os.path.join(t, "core_id")) as f:
+                    core = f.read().strip()
+                with open(os.path.join(t, "physical_package_id")) as f:
+                    pkg = f.read().strip()
+            except OSError:
+                continue
+            cores.add((pkg, core))
+    except OSError:
+        return None
+    return len(cores) or None
+
+
 def jobs_for(avail, cores=None):
-    """Compile and lift jobs from free memory: Pyrrhus's clang rule, (available - 3 GiB) / 1 GiB, 1..min(cores, 16).
-    The maintainer's build peaks well under 1 GiB per clang job; the 3 GiB cover the lift's largest process and the
-    link."""
-    cores = cores or os.cpu_count() or 1
+    """Compile and lift jobs: (available - JOB_RESERVE) / JOB_MEMORY, 1..min(physical cores, 16).
+    The budget is measured, not guessed (VADER, 2026-12-05, one file at a time): the lifted ppu_recomp_*.cpp peak at
+    0.9-1.1 GiB each with every compiler the port ships (llvm-mingw, the pinned Zig with -g0) or the system clang;
+    1.5 GiB leaves headroom. The old rule, (available - 3 GiB) / 1 GiB up to every logical thread, gave a Steam Deck
+    six jobs, and at 3 GiB each (Zig's debug info, before -g0) it ran out of memory and nearly froze (#209). Physical
+    cores only: SMT threads add little to a compile and the PC stays usable (Gustavo, 2026-12-05). cores: the physical
+    core count (default physical_cores(), else the logical count)."""
+    cores = cores or physical_cores() or os.cpu_count() or 1
     if not avail:
         return max(1, min(cores, 4))
-    return max(1, min(cores, 16, int((avail - 3 * GIB) / GIB)))
+    return max(1, min(cores, 16, int((avail - JOB_RESERVE) // JOB_MEMORY)))
 
 
 def env_jobs(environ=None):
@@ -532,16 +666,6 @@ def env_jobs(environ=None):
     compiling (heat, power supply) caps the jobs for any way the build is started, a launcher's included."""
     v = (os.environ if environ is None else environ).get("KZ_JOBS", "").strip()
     return int(v) if v.isdigit() and int(v) >= 1 else None
-
-
-LOW_MEMORY = 8 * GIB
-
-
-def low_memory(avail):
-    """Little free memory (under 8 GiB when the build starts): the build's processes then run at a lower priority,
-    so the rest of the PC stays usable while every core compiles. After Project Helghast's low_memory_for and
-    lower_priority (undecuple, MIT); written here."""
-    return bool(avail) and avail < LOW_MEMORY
 
 
 def priority_kw(low):
@@ -618,18 +742,30 @@ def marker_path(c, i, step):
 
 
 def is_done(c, i, step):
+    """The marker names these inputs, and the step's outputs are all there as the marker recorded them (a marker
+    from before 0.8.2 records none: then they need only be there)."""
     try:
         with open(marker_path(c, i, step), encoding="utf-8") as f:
-            return json.load(f).get("inputs") == c.fingerprint(step.keys)
+            m = json.load(f)
     except (OSError, ValueError):
         return False
+    if not isinstance(m, dict) or m.get("inputs") != c.fingerprint(step.keys):
+        return False
+    now = outputs_of(c, step)
+    if any(v is None for v in now.values()):
+        return False
+    was = m.get("outputs")
+    return was is None or was == now
 
 
 def mark_done(c, i, step, secs):
     p = marker_path(c, i, step)
     os.makedirs(os.path.dirname(p), exist_ok=True)
+    done = {"inputs": c.fingerprint(step.keys), "seconds": round(secs, 1)}
+    if step.outputs:
+        done["outputs"] = outputs_of(c, step)
     with open(p, "w", encoding="utf-8") as f:
-        json.dump({"inputs": c.fingerprint(step.keys), "seconds": round(secs, 1)}, f)
+        json.dump(done, f)
 
 
 # -------------------------------------------------------------------------------------------- the saved paths
@@ -963,11 +1099,14 @@ def use_rpcs3(c, hint=None, say=print, step=None):
         return [p["text"] for p in r["problems"]]
     c.paths.update(game=r["game"], eboot=r["eboot"])
     if r.get("psarc"):
-        c.paths["psarc"] = r["psarc"]   # a PSN copy: its .edat is bound to the licence, RPCS3 opened it
+        # a PSN copy: its .edat is bound to the licence, RPCS3 opened it into work/prep; the European disc's game
+        # kept as an installed folder: its own data_ps3.psarc, read where it is
+        c.paths["psarc"] = r["psarc"]
     elif c.paths.get("psarc") and not os.path.isfile(c.paths["psarc"]):
         c.paths.pop("psarc")   # a wrong saved path (a folder): the port reads the game's own .edat instead
     write_paths(c.work, c.paths, getattr(c, "root", None))
-    made = "EBOOT.elf and data_ps3.psarc" if r.get("psarc") else "EBOOT.elf"
+    in_prep = r.get("psarc") and same_dir(os.path.dirname(r["psarc"]), os.path.dirname(r["eboot"]))
+    made = "EBOOT.elf and data_ps3.psarc" if in_prep else "EBOOT.elf"
     say(f"From RPCS3: the game in {r['game']}; {made} made by "
         f"your RPCS3 in {os.path.dirname(r['eboot'])}")
     return []
@@ -1233,7 +1372,7 @@ def main(argv=None):
     work = os.environ.get("KZ_WORK") or os.path.join(root, "work")
     avail = available_ram()
     c = Ctx(root=root, paths=resolve_paths(root, work, {n: getattr(a, n) for n, *_ in INPUTS}),
-            jobs=a.jobs or env_jobs() or jobs_for(avail), work=work, low_priority=low_memory(avail))
+            jobs=a.jobs or env_jobs() or jobs_for(avail), work=work, low_priority=True)
     if a.dlss and not a.dry_run:
         write_dlss(work, a.dlss)
     c.dlss = a.dlss or read_dlss(work)

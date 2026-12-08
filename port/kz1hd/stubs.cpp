@@ -13,6 +13,7 @@
 #include "ppu_recomp.h"
 #include "spu_context.h"
 #include "trophies.h"     /* kz_trophies_register */
+#include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
 
 extern "C" {
 void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
@@ -74,13 +75,13 @@ extern "C" void ps3_load_prx_modules(void)
     /* KZ_UNLOCK_LEVELS=1 (testing): every level selectable. The chapter
      * select asks IsLevelUnlocked (func_00298578) through its script binding,
      * an indirect call, which this replaces. */
-    if (getenv("KZ_UNLOCK_LEVELS")) ppu_register_function(KZ_GA(0x00298578), level_unlocked);
+    if (kz_switch_on(getenv("KZ_UNLOCK_LEVELS"))) ppu_register_function(KZ_GA(0x00298578), level_unlocked);
     /* KZ_DEBUG_MENU=1 (testing): the pause menu's own Debug Options (God
      * Mode, Victory Status, Hit Info, the lock and spread circles), which it
      * offers when the build is not a submission one. IsSubmission's script
      * binding is the member function 0x002AE1C4 (return 1; IsCDBuild beside it
      * returns 0), reached through its pointer at 0x00549BC0. */
-    if (getenv("KZ_DEBUG_MENU")) ppu_register_function(KZ_GA(0x002AE1C4), not_submission);
+    if (kz_switch_on(getenv("KZ_DEBUG_MENU"))) ppu_register_function(KZ_GA(0x002AE1C4), not_submission);
     kz_pc_options_register();
     kz_hud_register();
     kz_route_register();   /* route.cpp: KZ_ROUTE_REC / KZ_ROUTE_PLAY */

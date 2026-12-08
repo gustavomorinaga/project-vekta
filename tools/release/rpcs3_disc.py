@@ -9,7 +9,10 @@ install" does with the player's own RPCS3.
 
 PATH is the disc's folder (its PS3_EXTRA is searched for the package) or the package file itself (DATA000.PKG). A
 folder copy of the European Killzone disc (BCES-01743: the game itself, not a package) is taken too: nothing is
-installed, RPCS3 only decrypts a copy of its EBOOT.BIN, and the port reads its data_ps3.psarc where it is.
+installed, RPCS3 only decrypts a copy of its EBOOT.BIN, and the port reads its data_ps3.psarc where it is. So is
+that disc's game kept as an installed folder (PARAM.SFO, TROPDIR and USRDIR, as in RPCS3's dev_hdd0/game/BCES01743),
+and a copy whose EBOOT.BIN was signed again for an older system software: its EBOOT.elf is the tested one but for
+the SDK version word, which is put back in the copy kept (rpcs3_import.decrypt, edition_map.resigned_eboot).
 Results are `key=value` lines, as rpcs3_import.py's (UTF-8 with a BOM in --out):
   --find     status=ok|problems, pkg=, problem=code|text
   --prepare  status=ok|problems|failed, pkg=, game=, edat=, eboot=, psarc= (the EU disc), exe=, problem=code|text
@@ -182,7 +185,9 @@ def check_pkg(pkg, digest=sha256):
 
 # ------------------------------------------------------------------------------------------------ the EU disc
 def find_eu_disc(path):
-    """The PS3_GAME folder of a European disc copy at path (the disc's folder, its PS3_GAME or its USRDIR), or None."""
+    """The PS3_GAME folder of a European disc copy at path (the disc's folder, its PS3_GAME or its USRDIR), or None.
+    The disc's game kept as an installed folder (dev_hdd0/game/BCES01743: the same files, no PS3_GAME above them) is
+    found the same way."""
     path = os.path.abspath(path)
     for d in (os.path.join(path, "PS3_GAME"), path, os.path.dirname(path)):
         if imp.edition_map.sfo_title(os.path.join(d, "PARAM.SFO")) == EU_DISC_TITLE:

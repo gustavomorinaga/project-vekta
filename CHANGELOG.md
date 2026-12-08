@@ -7,6 +7,44 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-08 (pre-release)
+
+### Fixed
+- The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped).
+  The Linux folder's compiler added debug information nobody uses, which tripled the memory each of the game's
+  largest files needs (about 3 GB instead of 1 GB); it is now off. The build also runs one job per physical core
+  instead of every thread, keeps 4 GB free for the system and plans 1.5 GB per job, and always runs at a lower
+  priority, so the PC stays usable while it compiles. `KZ_JOBS` and `--jobs` still choose another number.
+- A copy of the European disc (BCES-01743) whose `EBOOT.BIN` was signed again for an older system software is taken.
+  The setup's "From my disc" refused it with "RPCS3 made the file named below, but it is not the tested one". Its
+  `EBOOT.elf` is the tested one but for one word, the SDK version in the program's process parameters: "Use my RPCS3
+  install", the disc route and the first run now put that word back in the copy they keep in `work/prep`, and keep
+  it only when its SHA-256 is then the tested file's, so the build is made from the same file as from any other
+  copy. A file that differs in any other byte is refused as before. Checked on Windows 11 on 2026-12-05 with such
+  a copy: it built, and a run reached Level 1 ([docs/dev/editions.md](docs/dev/editions.md)).
+- "Use my RPCS3 install" finds the European disc's game when it is kept as an installed folder
+  (`dev_hdd0/game/BCES01743`), and reads its own `data_ps3.psarc`; it said that RPCS3 had no Killzone HD.
+- Steam Deck (SteamOS, Linux): the game no longer closes a moment after it starts (#209). Its screen offers more than
+  64 picture formats, which the window took for an error: it gave up the window, and closing it from the wrong thread
+  then crashed the game. The window now reads the whole list, and a window that has to be given up is closed by its
+  own thread.
+- Windows with an Intel GPU: the game no longer crashes inside Intel's Vulkan driver a short while into a level
+  (#208). The shader cache was saved to disk while new shaders were being added to it, which that driver does not
+  survive; the save now waits until no shader is being added.
+- Trophies: a debug switch set to an empty value (`KZ_DEBUG_MENU=` or `KZ_UNLOCK_LEVELS=`) turned the debug menu or
+  every level on and still let the session store trophies. A switch is now on only when it has a value, for the
+  feature and for the trophy block alike.
+- The shader cache is no longer written to disk again and again when nothing in it changed: a run whose shaders were
+  all known already rewrote about 8 MB every 17 seconds. The game now writes the file only when its content changes.
+- Building from a fresh clone on Windows: patch 3022 failed to apply ("patch does not apply" in `cellSaveData.c`) when
+  Git's `core.autocrlf` was on, as Git for Windows sets it, even after the submodule was checked out again. The patch
+  step now applies every patch with that setting off.
+- The first build no longer skips the step that translates the game's code when that step's files are gone or
+  were cut short (a build stopped halfway, or the work folder tidied by hand): it used to check only the game files
+  and the port's own files, and the compile then failed with nothing to build. It now checks the translated files
+  too and translates again when they are missing or changed. A file added to the game's folder no longer makes it
+  translate the game again: the game folder counts by its place, its `PARAM.SFO` and its data file.
+
 ## [0.8.1] - 2026-12-02 (pre-release)
 
 ### Fixed

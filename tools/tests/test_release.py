@@ -123,6 +123,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check("installed over 0.8.0, the campaign's second chapter" in release_notes.notes("0.8.1", es["0.2.0"]) and
           "installed over 0.8.0" not in release_notes.notes("0.8.0", es["0.2.0"]),
           "v0.8.1 says only the maintainer's machine built it, and 0.8.0 does not")
+    check("installed over 0.8.1 and played" in release_notes.notes("0.8.2", es["0.2.0"]) and
+          "installed over 0.8.1" not in release_notes.notes("0.8.1", es["0.2.0"]),
+          "v0.8.2 says only the maintainer's machine built it, and 0.8.1 does not")
     check("your RPCS3 makes the decrypted copies" in release_notes.notes("0.5.0", es["0.2.0"]) and
           "decrypted EBOOT and data archive" in release_notes.notes("0.4.0", es["0.2.0"]),
           "from 0.5.0 the notes name the installed game and the RPCS3 route, not a prepared data archive")

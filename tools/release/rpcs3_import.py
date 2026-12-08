@@ -12,9 +12,12 @@ work/prep/data_ps3.psarc.
 
 Results are `key=value` lines, on stdout or in --out (UTF-8 with a BOM, which Inno Setup reads):
   --detect   status=ok|not_found, root=, source=
-  --resolve  status=ok|problems|not_found, root=, game=, edat=, exe=, problem=code|text (one per line)
-  --prepare  the same, then status=ok|failed, eboot=, psarc= (PSN copy only; the decrypted copies in DIR/prep),
-             problem=
+  --resolve  status=ok|problems|not_found, root=, title=, game=, edat=, exe=, problem=code|text (one per line)
+  --prepare  the same, then status=ok|failed, eboot=, psarc= (a PSN copy: the decrypted copies in DIR/prep; the
+             European disc's game kept as an installed folder, dev_hdd0/game/BCES01743: its own data_ps3.psarc,
+             where it is), problem=
+An EBOOT.elf that is the tested one but for the SDK version word of a copy signed again for an older system software
+is kept with the tested word put back (edition_map.resigned_eboot, which checks the result's SHA-256).
 Exit 0 when status=ok.
 
 Rules (after Project Pyrrhus's rpcs3_import.py):
@@ -55,8 +58,9 @@ import edition_map  # noqa: E402  (tools/edition_map.py: each edition's title id
 TITLE = "NPUA80856"
 EU_TITLE = "NPEA00418"
 TITLES = (TITLE, EU_TITLE)   # looked for in this order: the US edition when RPCS3 has both
-# The European disc (BCES-01743): RPCS3 lists it in games.yml (a folder or an .iso), never in dev_hdd0/game. It goes
-# through the disc route (rpcs3_disc.py); resolve only says so, with where RPCS3 has it (#202).
+# The European disc (BCES-01743): RPCS3 lists it in games.yml (a folder or an .iso). It goes through the disc route
+# (rpcs3_disc.py); resolve only says so, with where RPCS3 has it (#202). A copy of it made into an installed folder
+# (dev_hdd0/game/BCES01743) is taken here when RPCS3 has neither of TITLES (eu_disc_installed).
 EU_DISC_TITLE = "BCES01743"
 # rpcs3_locate's problems that do not apply to a game installed in dev_hdd0/game (see the docstring)
 IGNORED = ("missing_disc", "no_decrypted_eboot")
@@ -258,12 +262,26 @@ def files_for(title):
 WANTS = {t: None for t in TITLES}
 
 
+def eu_disc_installed(hdd0):
+    """The European disc's game kept as an installed folder, dev_hdd0/game/BCES01743 with that title in its PARAM.SFO
+    (a copy of the disc made into an HDD game: CATEGORY HG, measured 2026-12-05), else "". It holds the disc's own
+    files: EBOOT.BIN and a plain data_ps3.psarc, no .edat."""
+    game = os.path.join(hdd0, "game", EU_DISC_TITLE) if hdd0 else ""
+    return game if game and edition_map.sfo_title(os.path.join(game, "PARAM.SFO")) == EU_DISC_TITLE else ""
+
+
+def _found_game(res):
+    """The game folder in the RPCS3 that res describes: one of TITLES', else the European disc's installed folder,
+    else ""."""
+    return (_game_path(res) if _has_game(res) else "") or eu_disc_installed(res.get("dev_hdd0"))
+
+
 def detect(hint=None):
     game = _game_of(hint)
     for h in _hints(hint):
         if game and h != hint:
             r = loc.locate(h, WANTS)
-            if not (r["ok"] and _same(_game_path(r), game)):
+            if not (r["ok"] and _same(_found_game(r), game)):
                 continue
             return {"status": "ok", "root": r["root"], "source": r["source"]}
         # rpcs3_locate lists the usual places after a given folder: with one given, only that folder counts
@@ -284,9 +302,9 @@ def resolve(hint=None, exe=None, home=None):
     game = _game_of(hint)
     for h in _hints(hint):
         r = loc.locate(h, WANTS)
-        if game and h != hint and not (r["ok"] and _same(_game_path(r), game)):
+        if game and h != hint and not (r["ok"] and _same(_found_game(r), game)):
             continue   # the game folder was given: only the RPCS3 that has that very folder
-        if r["ok"] and _has_game(r):
+        if r["ok"] and _found_game(r):
             res = r
             break
         if res is None or (r["ok"] and not res["ok"]):
@@ -302,7 +320,14 @@ def resolve(hint=None, exe=None, home=None):
     t = res["titles"][title]
     game = _game_path(res, title)
     probs = [p for p in t["problems"] if p["code"] not in IGNORED + ("missing_update",)]
-    if not game:
+    disc_game = "" if game else eu_disc_installed(res.get("dev_hdd0"))
+    if disc_game:
+        # The European disc's game kept as an installed folder: its archive is a plain data_ps3.psarc, read where it is
+        out.update(title=EU_DISC_TITLE, game=disc_game, psarc=os.path.join(disc_game, "USRDIR", PSARC_NAME))
+        missing = [n for n in ("USRDIR/EBOOT.BIN", "USRDIR/" + PSARC_NAME)
+                   if not os.path.isfile(os.path.join(disc_game, n))]
+        probs = [_problem("game_incomplete", ", ".join(missing))] if missing else []
+    elif not game:
         probs = [_problem("no_game")]
         disc = loc.game_path(res["root"], EU_DISC_TITLE)
         if disc.get("ok"):
@@ -483,8 +508,15 @@ def decrypt(exe, sources, prep, watchdog=WATCHDOG, log=None, hdd0=None, step=Non
             got_size, got = os.path.getsize(out), sha256(out)
             log(f"rpcs3: {out_name} {got_size} bytes, SHA-256 {got[:16]}...")
             if got_size != size or got != digest:
-                res["problems"].append(_problem("wrong_file", f"{out_name}: {got_size} bytes, SHA-256 {got[:16]}..."))
-                continue
+                # A copy signed again for an older system software: the tested EBOOT.elf but for its SDK version
+                # word, which is put back in this copy (edition_map.resigned_eboot checks the result's SHA-256)
+                word = edition_map.resigned_eboot(out, size, digest, dst=out) if out_name == EBOOT[1] else None
+                if word is None:
+                    res["problems"].append(_problem("wrong_file",
+                                                    f"{out_name}: {got_size} bytes, SHA-256 {got[:16]}..."))
+                    continue
+                log(f"rpcs3: {out_name} is {edition_map.resigned_note(word)}; the copy kept has the tested word "
+                    f"(SHA-256 {digest[:16]}...)")
             final = os.path.join(prep, out_name)
             os.replace(out, final)
             res["files"][out_name] = final
@@ -509,7 +541,8 @@ def prepare(work, hint=None, exe=None, log=None, watchdog=WATCHDOG, step=None):
     want = [] if os.path.isfile(have) and sha256(have) == eboot[3] else \
         [(os.path.join(r["game"], "USRDIR", eboot[0]), eboot)]   # else kept from a last run
     psarc = os.path.join(prep, PSARC_NAME)
-    psn = edat_license(r["edat"]) in (1, 2)
+    in_game = r.pop("psarc", "")   # the European disc's game as an installed folder: its own data_ps3.psarc
+    psn = bool(r["edat"]) and edat_license(r["edat"]) in (1, 2)
     if psn and not (os.path.isfile(psarc) and os.path.getsize(psarc) == archive[2] and sha256(psarc) == archive[3]):
         log("rpcs3: the game's .edat is a PSN copy's (bound to your licence); your RPCS3 opens it too (3 GB, a minute "
             "or two)")
@@ -522,8 +555,8 @@ def prepare(work, hint=None, exe=None, log=None, watchdog=WATCHDOG, step=None):
     r["status"] = "ok" if d["ok"] else "failed"
     if d["ok"]:
         r["eboot"] = have
-        if psn:
-            r["psarc"] = psarc
+        if psn or in_game:
+            r["psarc"] = psarc if psn else in_game
     return r
 
 

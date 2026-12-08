@@ -57,6 +57,13 @@ def fake_tree(tmp):
         "    sys.exit(3)\n"
         "if cmd == 'lift':\n"
         "    open(os.path.join(w, 'calls'), 'a').write(f\"jobs={os.environ['KZ_JOBS']} eboot={os.environ['KZ_EBOOT']}\\n\")\n"
+        "    for d, f in (('gen', 'eboot_id.h'), ('gen', 'ppu_recomp_000.cpp'), ('spu', 'spu_workloads.c')):\n"
+        "        os.makedirs(os.path.join(w, 'lift', d), exist_ok=True)\n"
+        "        open(os.path.join(w, 'lift', d, f), 'w').write(f + ' lifted\\n')\n"
+        "if cmd == 'patch':\n"
+        "    os.makedirs(os.path.join(w, 'ps3recomp-patched', 'libs'), exist_ok=True)\n"
+        "    open(os.path.join(w, 'ps3recomp-patched', '.patchset'), 'w').write('set\\n')\n"
+        "    open(os.path.join(w, 'ps3recomp-patched', 'libs', 'a.c'), 'w').write('patched\\n')\n"
         "if cmd == 'build':\n"
         "    print('[1/2] cc a')\n"
         "    print('[2/2] link KZ1HD')\n")
@@ -136,6 +143,36 @@ with tempfile.TemporaryDirectory() as tmp:
 
     rc, out, calls, _, _ = run(root, game)
     check(rc == 0 and calls == ["check", "build", "data"], f"a second run skips the finished steps: {calls}")
+
+    # CO3: a step's outputs count too, not only its inputs (#209: a lift gone or cut short was skipped as done)
+    shutil.rmtree(root / "work/lift/gen")
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "lift", "build", "data"], f"a deleted lift output re-runs the lift: {calls}")
+    (root / "work/lift/gen/ppu_recomp_000.cpp").write_text("")
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "lift", "build", "data"], f"a lift output emptied or cut short re-runs the lift: {calls}")
+    (root / "work/lift/spu/spu_workloads.c").unlink()
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "lift", "build", "data"], f"a missing SPU output re-runs the lift: {calls}")
+    (root / "work/ps3recomp-patched/.patchset").unlink()
+    rc, out, calls, _, _ = run(root, game)
+    check(calls[:2] == ["check", "patch"], f"a patched tree without its .patchset re-runs the patch: {calls}")
+    (root / "work/lift/gen/lift.log").write_text("a log written later\n")
+    (root / "work/ps3recomp-patched/libs/__pycache__").mkdir()
+    (root / "work/ps3recomp-patched/libs/__pycache__/x.pyc").write_text("cache")
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "build", "data"], f"files that are not sources (a log, a Python cache) do not count: {calls}")
+    lift_marker = next((root / "work/.firstrun").glob("*-lift.done"))
+    m = json.loads(lift_marker.read_text())
+    check(set(m.get("outputs", {})) == {"lift/gen/eboot_id.h", "lift/gen", "lift/spu/spu_workloads.c", "lift/spu"},
+          f"the lift's marker records its outputs: {m}")
+    m.pop("outputs")
+    lift_marker.write_text(json.dumps(m))
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "build", "data"], f"a marker from before 0.8.2 (no outputs) is done while they are there: {calls}")
+    shutil.rmtree(root / "work/lift/spu")
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "lift", "build", "data"], f"... and not done once one is gone: {calls}")
 
     (root / "re/function_seeds.txt").write_text("changed\n")
     rc, out, calls, _, _ = run(root, game)
@@ -323,8 +360,22 @@ with tempfile.TemporaryDirectory() as tmp:
 
 check(firstrun.jobs_for(None, cores=16) == 4, "unknown memory: four jobs")
 check(firstrun.jobs_for(32 * firstrun.GIB, cores=16) == 16, "32 GiB free and 16 cores: 16 jobs")
-check(firstrun.jobs_for(6 * firstrun.GIB, cores=16) == 3, "6 GiB free: 3 jobs")
+check(firstrun.jobs_for(64 * firstrun.GIB, cores=32) == 16, "never more than 16 jobs")
+check(firstrun.jobs_for(32 * firstrun.GIB, cores=8) == 8, "plenty of memory: one job per physical core (VADER: 8)")
+# #209: a Steam Deck (4 physical cores, 8 threads, 9.1 GiB free) got 6 jobs from the old rule and ran out of memory
+check(firstrun.jobs_for(int(9.1 * firstrun.GIB), cores=4) == 3, "Steam Deck with 9.1 GiB free: 3 jobs")
+check(firstrun.jobs_for(14 * firstrun.GIB, cores=4) == 4, "Steam Deck with 14 GiB free: its 4 physical cores")
+check(firstrun.jobs_for(7 * firstrun.GIB, cores=16) == 2, "7 GiB free: (7 - 4) / 1.5 = 2 jobs")
 check(firstrun.jobs_for(2 * firstrun.GIB, cores=16) == 1, "little memory: one job")
+pc = firstrun.physical_cores()
+check(pc is None or (isinstance(pc, int) and 1 <= pc <= (os.cpu_count() or pc)),
+      f"physical_cores is a count no larger than the logical threads, or None: {pc}")
+check(firstrun.Ctx(root=".", paths={}, jobs=1, work=".").low_priority, "the build always runs at a lower priority")
+for tool in ("c++", "cc"):   # #209: zig c++/cc add -gdwarf-4 themselves, tripling the lifted files' compile memory
+    with open(os.path.join(ROOT, "tools", "release", "zig", tool)) as f:
+        wrapper = f.read()
+    check(f'{tool} -target x86_64-linux-gnu.2.31 -Wno-error=date-time -g0 "$@"' in wrapper,
+          f"the Zig {tool} wrapper turns Zig's own debug info off, before the caller's flags")
 check(firstrun.env_jobs({"KZ_JOBS": "4"}) == 4 and firstrun.env_jobs({}) is None and
       firstrun.env_jobs({"KZ_JOBS": "0"}) is None and firstrun.env_jobs({"KZ_JOBS": "x"}) is None,
       "KZ_JOBS caps the jobs when it is a whole number of 1 or more")
@@ -336,8 +387,6 @@ red = firstrun.redactor("/srv/players/jane")
 check(red("/srv/players/jane/Games and /srv/players/janet/x") == "~/Games and /srv/players/janet/x", "the log writes the home as ~")
 
 # Little free memory: lower priority for the steps; --cleanup removes only what no later build reads
-check(firstrun.low_memory(6 * firstrun.GIB) and not firstrun.low_memory(16 * firstrun.GIB)
-      and not firstrun.low_memory(None), "under 8 GiB free is low memory; unknown is not")
 check(firstrun.priority_kw(False) == {} and firstrun.priority_kw(True), "a lower priority only when asked")
 if os.name != "nt":
     import subprocess as _sp
@@ -467,6 +516,36 @@ with tempfile.TemporaryDirectory() as tmp:
     c = firstrun.Ctx(root=str(new_root), paths={}, work=str(work))
     check(c.pin() == "95072bcd0674440a-ae92407", f"the release folder's patch hash ends in its patch set: {c.pin()}")
 
+# CO10 / #213: the game's folder inside the port folder (a Steam Deck player kept the disc folder there; the build that
+# stopped was the memory one fixed for #209). The steps run and skip as with a game folder elsewhere, nothing walks into
+# it, and a port folder moved with the game inside points the saved paths at the game's new place.
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    root, outside = fake_tree(tmp)
+    game = root / "KILLZONE disc"
+    shutil.move(str(outside), str(game))
+    rc, out, calls, _, _ = run(root, game)
+    pip = ["pip"] if firstrun.cmd_venv(ctx(root, game)) else []
+    check(rc == 0 and calls == ["check"] + pip + ["patch", "lift", "vfs", "build", "data"],
+          f"a game folder inside the port folder builds: {calls} {out[-300:]}")
+    rc, out, calls, _, _ = run(root, game)
+    check(rc == 0 and calls == ["check", "build", "data"], f"... and a second run skips as usual: {calls}")
+    for part in ("files", "patch", "lift", "vfs"):
+        before = ctx(root, game).part(part)
+        (game / "extra.bin").write_text("a file the player added next to the game")
+        check(ctx(root, game).part(part) == before, f"the {part} inputs do not read the game folder's other files")
+        (game / "extra.bin").unlink()
+    moved = tmp / "moved" / "tree"
+    moved.parent.mkdir()
+    shutil.move(str(root), str(moved))
+    shutil.rmtree(moved / "work" / "build", ignore_errors=True)   # the paths.env # root line alone gives the move away
+    c = firstrun.Ctx(root=str(moved), paths=firstrun.resolve_paths(str(moved), str(moved / "work"), {}),
+                     work=str(moved / "work"))
+    old = firstrun.heal_moved_paths(c)
+    check(old == str(root) and c.paths["game"] == str(moved / "KILLZONE disc") and
+          c.paths["eboot"] == str(moved / "KILLZONE disc" / "EBOOT.elf"),
+          f"a moved port folder with the game inside finds the game in its new place: {old} {c.paths}")
+
 # check-game-files.py names a missing saved file in another copy of the port folder as a moved folder
 import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("check_game_files", ROOT / "tools" / "check-game-files.py")
@@ -477,6 +556,55 @@ check("moved or renamed" in cgf.moved_note("/old/ProjectVekta/work/prep/EBOOT.el
 check(cgf.moved_note("/new/ProjectVekta/work/prep/EBOOT.elf", "/new/ProjectVekta") == "" and
       cgf.moved_note("/d/RPCS3/EBOOT.elf", "/new/ProjectVekta") == "" and cgf.moved_note("/x/work/a", "") == "",
       "no such note in this folder, outside Game/ and work/, or without --root")
+
+# An EBOOT.elf given by hand that is the tested one but for the SDK version word of a copy signed again for an older
+# system software (measured 2026-12-05): the first run makes the tested file from it in work/prep and builds from that
+# one; check-game-files.py, which only reads, names it. Stand-in ELFs; the US edition's size and hash swapped for theirs.
+import hashlib  # noqa: E402
+import fake_game_files  # noqa: E402
+em = firstrun.edition_map()
+tested = fake_game_files.eboot_elf(em.SDK_VERSION)
+resigned = fake_game_files.eboot_elf(0x00330001)
+real_us = dict(em.EDITIONS["US"])
+em.EDITIONS["US"]["eboot"] = (len(tested), hashlib.sha256(tested).hexdigest())
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = pathlib.Path(tmp)
+        root, game = fake_tree(tmp)
+        (game / "EBOOT.elf").write_bytes(resigned)
+        rc, out, calls, r, raw = run(root, game)
+        made = root / "work" / "prep" / "EBOOT.elf"
+        check(rc == 0 and made.is_file() and made.read_bytes() == tested and (game / "EBOOT.elf").read_bytes() == resigned,
+              f"a re-signed copy's EBOOT.elf: the tested file is made in work/prep, the player's is only read: {out[-300:]}")
+        check(f"eboot={made}" in " ".join(raw) and firstrun.read_paths(str(root / "work")).get("eboot") == str(made),
+              f"the steps and paths.env get the file that was made: {raw}")
+        check("signed again" in out and "3.30" in out, f"and the first run says so: {out[:400]}")
+        c = ctx(root, game)
+        c.paths["eboot"] = str(made)
+        check(firstrun.before_check(c) is None and c.paths["eboot"] == str(made), "the tested file is left as it is")
+        (game / "EBOOT.elf").write_bytes(resigned[:-1] + b"X")
+        c = ctx(root, game)
+        made.unlink()
+        check(firstrun.before_check(c) is None and c.paths["eboot"] == str(game / "EBOOT.elf") and not made.exists(),
+              "a file that differs in any other byte is left for the check to refuse")
+        (game / "EBOOT.elf").write_bytes(resigned)
+        real_files, real_argv, so = cgf.FILES, sys.argv, sys.stdout
+        try:
+            sys.argv = ["check-game-files.py"]
+            for name, data, want_rc in (("resigned", resigned, 1), ("tested", tested, 0)):
+                (tmp / name).write_bytes(data)
+                cgf.FILES = [("EBOOT.elf", str(tmp / name), *em.EDITIONS["US"]["eboot"], b"\x7fELF", True, "the EBOOT")]
+                sys.stdout = io.StringIO()
+                rc = cgf.main()
+                text = sys.stdout.getvalue()
+                sys.stdout = so
+                check(rc == want_rc and ("DIFFERENT EBOOT.elf" in text and "signed again" in text
+                                         and "work/prep/EBOOT.elf" in text if want_rc else "ok       EBOOT.elf" in text),
+                      f"check-game-files on the {name} file: {rc} {text}")
+        finally:
+            cgf.FILES, sys.argv, sys.stdout = real_files, real_argv, so
+finally:
+    em.EDITIONS["US"] = real_us
 
 # issue #193 (second report): on Windows os.replace fails while the setup reads the status file; the RESULT line
 # must still arrive (it was lost with the two lines before it, and the setup's page waited for ever)

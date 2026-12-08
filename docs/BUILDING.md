@@ -54,7 +54,9 @@ cd project-vekta-X.Y.Z
 The steps below are the same from there; only `tools/check-tree.sh` and the lint need a git checkout.
 
 An existing clone without the submodule: `git submodule update --init`. On Windows checkouts keep
-`core.autocrlf=false`: some ps3recomp sources are CRLF and the patches carry those bytes.
+`core.autocrlf=false` for the checkout: some ps3recomp sources are CRLF and the patches carry those bytes
+(`tools/ps3recomp-patched.sh` stops and says how to fix a submodule checked out with CRLF; the patch step itself
+applies with `core.autocrlf` off whatever your Git configuration says, since 0.8.2).
 
 ## 2. Tools
 

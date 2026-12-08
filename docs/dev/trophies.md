@@ -332,4 +332,7 @@ level select), `KZ_DEBUG_MENU` (the pause menu's God Mode and Victory Status), `
 (weapons) and `KZ_POKE` (memory writes). Runs driven by a control script block too, since the input is not the
 player's: `PAD_SCRIPT`, `PAD_FILE`, `PAD_STICK`, `PAD_STICK_FILE`, `PAD_SWEEP`, `PAD_AUTOPRESS`, `PAD_VIRTUAL_FILE`,
 `PAD_MOUSE_FAKE`, `PAD_MOUSE_POS`, `PAD_MOUSE_POS_FILE` (cellPad's test inputs) and `KZ_ROUTE_PLAY` (a recorded
-route played back). Add any new such switch to `blocking_option()` in `port/kz1hd/trophies.cpp` and to this list.
+route played back). A switch counts as on when it is set and not empty (`kz_switch_on`), the same rule the code
+that turns `KZ_DEBUG_MENU` and `KZ_UNLOCK_LEVELS` on uses, so an empty value neither turns the feature on nor
+blocks (before 0.8.2 it turned the feature on and still stored trophies). Add any new such switch to
+`kz_blocking_switches` in `port/kz1hd/debug_switches.h` and to this list (`tools/tests/test_debug_switches.sh`).

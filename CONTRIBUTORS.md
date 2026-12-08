@@ -4,11 +4,20 @@ Project Vekta is maintained by gustavomorinaga. Thanks to everyone who helped:
 
 - **Code:** undecuple (the Project Helghast and Project Pyrrhus ports, and their work taken in here, credited in
   [NOTICE.md](NOTICE.md) and in each patch's header); Sami Enazi (the inFAMOUS 2 PC port, whose RecompLauncher
-  achievements bridge gave ours its shape); Ripalda (the Recomp Achievements SDK the bridge is built on).
-- **Testing and bug reports:** Strawman97 (Windows and AMD reports: issues #17, #18, #19, #94), MarkPremier
-  (#93), undecuple (#27), Dizzee112 (issue #129, the Level 1 crash on AMD graphics cards on Windows: tested four
-  builds and sent the logs and crash reports that found the cause and confirmed the fix), FakeItalianFella (issue
-  #67: confirmed that 0.5.3 builds and runs from an RPCS3 install, and reported the stutter on a 144 Hz VRR screen).
+  achievements bridge gave ours its shape); Ripalda (the Recomp Achievements SDK the bridge is built on); DarkGenius
+  (pull request #211: a copy of the European disc whose EBOOT was signed again for an older system software is taken,
+  and "Use my RPCS3 install" finds the European disc kept as an installed folder).
+- **Testing and bug reports:** Strawman97 (Windows and AMD reports: issues #17, #18, #19, #94, and #193, an update of
+  a moved portable install), MarkPremier (#93), undecuple (#27), Dizzee112 (issue #129, the Level 1 crash on AMD
+  graphics cards on Windows: tested four builds and sent the logs and crash reports that found the cause and confirmed
+  the fix), FakeItalianFella (issue #67: confirmed that 0.5.3 builds and runs from an RPCS3 install, and reported the
+  stutter on a 144 Hz VRR screen), nbesnerson (#195, the Linux build failing in a folder whose path has a space),
+  rojakman (#199, a random freeze, with logs), Autoxguy (#202, building from a European disc image, and the shader
+  stutter of a first run), InfxniteWrlds (#208, the crash with Intel graphics on Windows), icoshee (#209, the start
+  crash on Steam Deck: tested the fixed builds), CLANKY15 (#213, building on a Steam Deck OLED, and the clue about the
+  game folder inside the port folder).
+- **Ideas and requests:** shepardcomander (#192, online multiplayer), DarthRazdor (#207, suggestions for the
+  game's AI).
 - **The recompiler:** ps3recomp by sp00nznet and its contributors, the base this port is built on
   ([third_party/ps3recomp](third_party/ps3recomp)).
 
