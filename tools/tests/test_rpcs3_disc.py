@@ -93,7 +93,8 @@ for i, a in enumerate(args):
     if a == "--decrypt":
         src = args[i + 1]
         with open(src[: src.rfind(".")] + ".elf", "wb") as f:
-            f.write(b"plain " + os.path.basename(src).encode())
+            elf = os.environ.get("FAKE_ELF")   # a prepared result (the re-signed copy below)
+            f.write(open(elf, "rb").read() if elf else b"plain " + os.path.basename(src).encode())
 '''
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -242,6 +243,35 @@ with tempfile.TemporaryDirectory() as tmp:
     r = rd.prepare(str(tmp / "w-eu-cut"), str(eud), exe=[str(fake)])
     check(r["status"] == "problems" and r["problems"][0]["code"] == "eu_disc_files", f"a wrong archive size: {r}")
     (eud / "PS3_GAME" / "USRDIR" / "data_ps3.psarc").write_bytes(PSARC)
+    # The same disc's game kept as an installed folder (PARAM.SFO, USRDIR; no PS3_GAME above them, as in RPCS3's
+    # dev_hdd0/game/BCES01743), its EBOOT.BIN signed again for an older system software (measured 2026-12-05): the
+    # folder is taken as it is, and the EBOOT.elf RPCS3 makes, the tested one but for its SDK version word, is kept
+    # with that word put back
+    import fake_game_files
+    hg = tmp / "hdd0" / "game" / "BCES01743"
+    (hg / "USRDIR").mkdir(parents=True)
+    (hg / "PARAM.SFO").write_bytes(sfo("BCES01743"))
+    (hg / "USRDIR" / "EBOOT.BIN").write_bytes(b"SCE\0 signed again")
+    (hg / "USRDIR" / "data_ps3.psarc").write_bytes(PSARC)
+    check(rd.find_eu_disc(hg) == str(hg) and rd.find_eu_disc(hg / "USRDIR") == str(hg),
+          "the EU disc's game as an installed folder is found from the folder itself")
+    tested = fake_game_files.eboot_elf(ri.edition_map.SDK_VERSION)
+    (tmp / "resigned.elf").write_bytes(fake_game_files.eboot_elf(0x00330001))
+    ri.edition_map.EDITIONS["EU"]["eboot"] = (len(tested), sha(tested))
+    os.environ["FAKE_ELF"] = str(tmp / "resigned.elf")
+    said = []
+    whg = tmp / "w-eu-hg"
+    res = rd.prepare(str(whg), str(hg), exe=[str(fake)], log=said.append)
+    check(res["status"] == "ok" and res.get("game") == str(hg) and (whg / "prep" / "EBOOT.elf").read_bytes() == tested
+          and res.get("psarc") == str(hg / "USRDIR" / "data_ps3.psarc"),
+          f"a re-signed copy: EBOOT.elf kept as the tested file, the SDK version word put back: {res}")
+    check(any("signed again" in x for x in said), f"and the log says so: {said}")
+    (tmp / "resigned.elf").write_bytes(fake_game_files.eboot_elf(0x00330001, tail=b"stand-in code and DATA"))
+    res = rd.prepare(str(tmp / "w-eu-hg2"), str(hg), exe=[str(fake)])
+    check(res["status"] == "failed" and res["problems"][0]["code"] == "wrong_file",
+          f"an EBOOT.elf that differs in any other byte is still refused: {res}")
+    del os.environ["FAKE_ELF"]
+    ri.edition_map.EDITIONS["EU"]["eboot"] = (len(ELF), sha(ELF))
     out = tmp / "find-eu.txt"
     rc = rd.main(["--find", "--disc", str(eud), "--out", str(out)])
     text = out.read_text(encoding="utf-8-sig")

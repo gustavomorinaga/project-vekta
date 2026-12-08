@@ -38,7 +38,8 @@ check(got == "5ea2c6e42c0eb8e78abcd57381302494f86394c3a24d02bad0bcaab7bd9129ea",
 
 # A stand-in RPCS3: records its environment and stdin, then makes <name>.elf / <name>.prx / <name>.edat.unedat beside
 # each --decrypt input (as RPCS3 does). FAKE_MODE: ok, bad (wrong contents), hang (never finishes), none (makes nothing),
-# dllcheck (stops at RPCS3's start-up check of the Visual C++ DLLs: its log line, exit 0, nothing made).
+# dllcheck (stops at RPCS3's start-up check of the Visual C++ DLLs: its log line, exit 0, nothing made), elf (the
+# result is the file FAKE_ELF names).
 FAKE = r'''#!/usr/bin/env python3
 import os, sys, time
 mode = os.environ.get("FAKE_MODE", "ok")
@@ -64,7 +65,10 @@ for i, a in enumerate(args):
         src = args[i + 1]
         out = src + ".unedat" if src.endswith(".edat") else src[: src.rfind(".")] + (".elf" if src.endswith(".BIN") else ".prx")
         with open(out, "wb") as f:
-            f.write(b"plain " + os.path.basename(src).encode() + (b" bad" if mode == "bad" else b""))
+            if mode == "elf":
+                f.write(open(os.environ["FAKE_ELF"], "rb").read())
+            else:
+                f.write(b"plain " + os.path.basename(src).encode() + (b" bad" if mode == "bad" else b""))
 '''
 
 
@@ -432,6 +436,86 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copytree(eu, us)
     (us / "PARAM.SFO").write_bytes(fake_game_files.sfo({"APP_VER": "01.00", "CATEGORY": "HG", "TITLE_ID": "NPUA80856"}))
     check(ri.resolve(str(rp3)).get("title") == "NPUA80856", "with both installed, the US edition")
+
+# A copy of the European disc kept as an installed folder (dev_hdd0/game/BCES01743, CATEGORY HG) whose EBOOT.BIN was
+# signed again for an older system software (measured 2026-12-05): found when RPCS3 has neither store edition, its own
+# data_ps3.psarc used where it is, and its EBOOT.elf, the tested one but for the SDK version word, kept with that word
+# put back. Any other difference is still refused.
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    rp5 = tmp / "RPCS3"
+    (rp5 / "config").mkdir(parents=True)
+    (rp5 / "config" / "vfs.yml").write_text("/dev_hdd0/: $(EmulatorDir)dev_hdd0/\n")
+    (rp5 / "config" / "games.yml").write_text("")
+    hg = rp5 / "dev_hdd0" / "game" / "BCES01743"
+    (hg / "USRDIR").mkdir(parents=True)
+    (hg / "PARAM.SFO").write_bytes(fake_game_files.sfo({"APP_VER": "01.00", "CATEGORY": "HG",
+                                                        "PS3_SYSTEM_VER": "03.4000", "TITLE_ID": "BCES01743"}))
+    (hg / "USRDIR" / "EBOOT.BIN").write_bytes(b"SCE\0 signed again")
+    (hg / "USRDIR" / "data_ps3.psarc").write_bytes(b"PSAR stand-in archive")
+    exe5 = rp5 / "rpcs3"
+    exe5.write_text(FAKE)
+    exe5.chmod(0o755)
+    flog5 = tmp / "fake.log"
+    tested = fake_game_files.eboot_elf(ri.edition_map.SDK_VERSION)
+    resigned = tmp / "resigned.elf"
+    resigned.write_bytes(fake_game_files.eboot_elf(0x00330001))
+    os.environ.update(FAKE_LOG=str(flog5), FAKE_MODE="elf", FAKE_ELF=str(resigned))
+    real_eu = dict(ri.edition_map.EDITIONS["EU"])
+    ri.edition_map.EDITIONS["EU"]["eboot"] = (len(tested), hashlib.sha256(tested).hexdigest())
+    try:
+        before = tree_state(rp5)
+        r = ri.resolve(str(rp5))
+        check(r["status"] == "ok" and r.get("title") == "BCES01743" and r["game"] == str(hg) and r["edat"] == ""
+              and r.get("psarc") == str(hg / "USRDIR" / "data_ps3.psarc") and "title=BCES01743" in ri.lines(r),
+              f"resolve finds the European disc's game kept as an installed folder: {r}")
+        check(ri.resolve(str(hg))["game"] == str(hg) and ri.detect(str(hg))["status"] == "ok",
+              "and from that folder given as the hint")
+        said = []
+        work5 = tmp / "work"
+        p = ri.prepare(str(work5), str(rp5), log=said.append)
+        check(p["status"] == "ok" and p["eboot"] == str(work5 / "prep" / "EBOOT.elf")
+              and (work5 / "prep" / "EBOOT.elf").read_bytes() == tested,
+              f"a re-signed copy's EBOOT.elf is kept as the tested file, its SDK version word put back: {p}")
+        check(p.get("psarc") == str(hg / "USRDIR" / "data_ps3.psarc") and not (work5 / "prep" / "data_ps3.psarc").exists(),
+              f"its own data_ps3.psarc is the archive, read where it is: {p}")
+        check(any("signed again" in x and "3.30" in x and "4.10" in x for x in said), f"the log says what was done: {said}")
+        call = flog5.read_text().splitlines()
+        check(len(call) == 1 and call[0].split("|")[3].endswith("EBOOT.BIN"), f"one RPCS3 run, for the EBOOT: {call}")
+        check(tree_state(rp5) == before and resigned.read_bytes() != tested,
+              "nothing written into RPCS3's or the game's folders")
+        check(ri.prepare(str(work5), str(rp5))["status"] == "ok" and len(flog5.read_text().splitlines()) == 1,
+              "prepare again: the kept EBOOT.elf is reused")
+        c = firstrun.Ctx(root=str(ROOT), paths={}, work=str(work5))
+        said = []
+        check(firstrun.use_rpcs3(c, str(rp5), said.append) == [] and c.paths.get("game") == str(hg)
+              and c.paths.get("psarc") == str(hg / "USRDIR" / "data_ps3.psarc")
+              and firstrun.read_paths(c.work).get("psarc") == c.paths["psarc"]
+              and "EBOOT.elf made" in said[-1] and "data_ps3.psarc made" not in said[-1],
+              f"use_rpcs3 saves the game's own archive and says RPCS3 made only the EBOOT: {c.paths} {said[-1:]}")
+        resigned.write_bytes(fake_game_files.eboot_elf(0x00330001, tail=b"stand-in code and DATA"))
+        p = ri.prepare(str(tmp / "work-other"), str(rp5))
+        check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["wrong_file"] and "psarc" not in p
+              and not (tmp / "work-other" / "prep" / "EBOOT.elf").exists(),
+              f"an EBOOT.elf that differs in any other byte is still refused: {p}")
+        (hg / "USRDIR" / "data_ps3.psarc").rename(tmp / "x.psarc")
+        r = ri.resolve(str(rp5))
+        check([x["code"] for x in r["problems"]] == ["game_incomplete"] and "data_ps3.psarc" in r["problems"][0]["text"],
+              f"no archive in it: game_incomplete names it: {r['problems']}")
+        (tmp / "x.psarc").rename(hg / "USRDIR" / "data_ps3.psarc")
+        eu5 = rp5 / "dev_hdd0" / "game" / "NPEA00418"
+        (eu5 / "USRDIR").mkdir(parents=True)
+        (eu5 / "PARAM.SFO").write_bytes(fake_game_files.sfo({"APP_VER": "01.00", "CATEGORY": "HG",
+                                                             "TITLE_ID": "NPEA00418"}))
+        (eu5 / "USRDIR" / "EBOOT.BIN").write_bytes(b"SCE\0 encrypted eboot")
+        (eu5 / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0 archive")
+        r = ri.resolve(str(rp5))
+        check(r.get("title") == "NPEA00418" and r["game"] == str(eu5) and "psarc" not in r,
+              f"with a store edition installed too, that one is taken: {r}")
+    finally:
+        ri.edition_map.EDITIONS["EU"] = real_eu
+        os.environ["FAKE_MODE"] = "ok"
+        os.environ.pop("FAKE_ELF", None)
 
 print("test_rpcs3_import:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

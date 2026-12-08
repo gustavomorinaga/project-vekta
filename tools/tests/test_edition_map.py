@@ -169,6 +169,44 @@ for flag, want in (("-DKZ_EDITION_EU=1", lambda a: 0xFFFFFFFF if eu(a) is None e
         for a, line in zip(probe, got):
             check(line == f"{a:08X} {want(a):08X}", f"KZ_GA(0x{a:08X}) {flag or 'US'}: {line!r}")
 
+# A copy signed again for an older system software: its EBOOT.elf is the tested one but for the SDK version word of its
+# process parameters. resigned_eboot takes exactly that file, and writes the tested one from it (stand-in ELFs).
+import hashlib  # noqa: E402
+sys.path.insert(0, os.path.join(ROOT, "tools", "release"))
+import fake_game_files  # noqa: E402
+
+with tempfile.TemporaryDirectory() as t:
+    sha = lambda b: hashlib.sha256(b).hexdigest()
+    tested, resigned = fake_game_files.eboot_elf(em.SDK_VERSION), fake_game_files.eboot_elf(0x00330001)
+    size, digest = len(tested), sha(tested)
+    files = {"tested": tested, "resigned": resigned, "other": resigned[:-1] + b"X", "longer": resigned + b"x",
+             "text": b"not an ELF at all, however long it is" * 4,
+             "bare": tested[:0x38] + b"\0\0" + tested[0x3A:]}   # e_phnum 0: no process parameters
+    p = {}
+    for name, data in files.items():
+        p[name] = os.path.join(t, name + ".elf")
+        with open(p[name], "wb") as f:
+            f.write(data)
+    check(em.sdk_version_at(p["resigned"]) == (0x84, 0x00330001) and em.sdk_version_at(p["tested"]) == (0x84, em.SDK_VERSION),
+          f"the SDK version word is found in the process parameters: {em.sdk_version_at(p['resigned'])}")
+    check(em.sdk_version_at(p["text"]) is None and em.sdk_version_at(p["bare"]) is None
+          and em.sdk_version_at(os.path.join(t, "nothing")) is None, "no ELF, no process parameters, no file: None")
+    check(em.sdk_text(0x00330001) == "3.30" and em.sdk_text(em.SDK_VERSION) == "4.10", "SDK versions as text")
+    check(em.resigned_eboot(p["resigned"], size, digest) == 0x00330001, "a re-signed copy's EBOOT.elf is taken")
+    check(em.resigned_eboot(p["tested"], size, digest) is None, "the tested file itself is not a re-signed copy")
+    out = os.path.join(t, "prep", "EBOOT.elf")
+    check(em.resigned_eboot(p["other"], size, digest, dst=out) is None and not os.path.exists(os.path.dirname(out)),
+          "a file that differs in any other byte is refused, and nothing is written")
+    check(em.resigned_eboot(p["longer"], size, digest) is None and em.resigned_eboot(p["text"], size, digest) is None
+          and em.resigned_eboot(os.path.join(t, "nothing"), size, digest) is None,
+          "another size, another kind of file, no file: refused")
+    check(em.resigned_eboot(p["resigned"], size, digest, dst=out) == 0x00330001 and open(out, "rb").read() == tested
+          and open(p["resigned"], "rb").read() == resigned and os.listdir(os.path.dirname(out)) == ["EBOOT.elf"],
+          "with dst the tested file is written there, and the file given is only read")
+    check(em.resigned_eboot(p["resigned"], size, digest, dst=p["resigned"]) == 0x00330001
+          and open(p["resigned"], "rb").read() == tested, "dst may be the file itself (RPCS3's output in work/prep)")
+    check("3.30" in em.resigned_note(0x00330001) and "4.10" in em.resigned_note(0x00330001), "the note names both")
+
 # Against the EBOOTs, when this machine has both.
 us_elf, eu_elf = os.environ.get("KZ_EBOOT", ""), os.environ.get("KZ_EU_EBOOT", "")
 if os.path.isfile(us_elf) and os.path.isfile(eu_elf):
