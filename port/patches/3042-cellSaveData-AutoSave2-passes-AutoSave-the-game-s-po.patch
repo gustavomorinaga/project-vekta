@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Thu, 10 Dec 2026 18:15:40 -0300
+Subject: [PATCH] cellSaveData: AutoSave2 passes AutoSave the game's pointer,
+ not a host one
+
+Symptom (issue #219, the European edition NPEA00418 on Windows, 0.8.2): progress was never loaded back. Every
+autosave logged "AutoSave2(version=0, dir='NPEA00418')" and then "AutoSave(version=0, dir='')", and the files
+(PROFILE.SAV, PARAM.SFO, ICON0.PNG) were written straight into savedata/ instead of savedata/NPEA00418/. On the next
+start AutoLoad2 looked in savedata/NPEA00418/, found nothing (new=1) and the game began again at level 1.
+
+Cause: cellSaveDataAutoSave2 replaced dirName with its host mapping (savedata_host_str) and passed that on to
+cellSaveDataAutoSave, which maps dirName again. savedata_host_str treats any pointer below 4 GiB as a guest address.
+When the guest space is reserved below 4 GiB, which VirtualAlloc(NULL, ...) may do on Windows, the host pointer is
+below 4 GiB too and is read a second time as a guest address: AutoSave read zeros and got an empty name. On Linux
+the guest space is mapped above 4 GiB, so the second mapping left the pointer alone and the bug never showed. The
+same double mapping was already avoided for cellSaveDataUserAutoSave, which calls cellSaveDataAutoSave directly.
+
+Fix: AutoSave2 maps dirName only for its log line and passes the game's pointer on unchanged, so AutoSave maps it
+once. Not specific to the game: a candidate for upstream ps3recomp.
+
+Test: tools/tests/test_savedata_autosave2.sh maps the guest space at 256 MiB and checks that AutoSave sees the
+game's name (it printed dir='' before this patch).
+---
+ libs/system/cellSaveData.c | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/libs/system/cellSaveData.c b/libs/system/cellSaveData.c
+index e4adc97..57ff35c 100644
+--- a/libs/system/cellSaveData.c
++++ b/libs/system/cellSaveData.c
+@@ -1295,9 +1295,13 @@ s32 cellSaveDataAutoSave2(u32 version, const char* dirName,
+                            CellSaveDataFileCallback funcFile,
+                            u32 container, void* userdata)
+ {
+-    dirName = savedata_host_str(dirName);
++    /* Only for the log line: cellSaveDataAutoSave maps dirName itself. Passing
++     * it the mapped pointer made it map a host address a second time, and a
++     * host address below 4 GiB (a guest space Windows reserved low) was then
++     * read as a guest one: the save went to savedata/ with an empty name. */
++    const char* hostDir = savedata_host_str(dirName);
+     printf("[cellSaveData] AutoSave2(version=%u, dir='%s')\n",
+-           version, dirName ? dirName : "<null>");
++           version, hostDir ? hostDir : "<null>");
+ 
+     /* Delegate to the non-_2 entry, which marshals. This used to call
+      * savedata_execute(), which invokes funcStat as a HOST function pointer
