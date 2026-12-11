@@ -235,6 +235,50 @@ cost about 5 us each, mostly PSGL's per-draw setup (`func_00054FFC`: `glDrawElem
 and damage, so it is not cosmetic) 0.5 to 1.0 ms, the object movers (`func_00287FB0`) 0.2 to 0.65 ms. Nothing in
 the main loop `func_0021AB28` runs at a fixed 30 Hz: at 144 Hz every update runs once a frame.
 
+## NITRO baseline, 2026-12-11
+
+The base numbers for v0.9.0's A/B tests on the second test machine ("NITRO": a laptop, i7-13620H, RTX 4050 Laptop
+6 GB, NVIDIA driver 595.112.07, on AC power at every start), the v0.8.2 binary (commit 47262ff, sha256 `4ead23e02cf8`),
+headless (1280x720 internal), the game pinned to cores 0-3, the package below 75 C at every start, the warm pipeline
+cache. Docker's VM ran alongside (10 to 25 % of a core). Every run has its `.run.json` beside its log (the tools'
+commit, not dirty, the binary hash, the GPU and driver); the numbers are from `tools/perf/ab_report.py --json` and
+`tools/perf/frametimes.py --json`. Only pairs on this machine compare with these; they do not compare with the
+desktop's numbers above.
+
+Route replays (`tools/perf/ab.sh`, the same binary as A and B, 3 pairs per route, every run accepted by the route
+registry; [perf-bench.md](perf-bench.md)). A route replay is a timedemo: it runs as fast as the machine allows at the
+route's game clock, so the 60 Hz routes also run above 60 fps. CPU is per presented frame.
+
+| Route | fps (mean, range of 6) | 1 % low | p50 / p99 ms | main thread | all threads | A/A, B - A fps (95 %) | Runs |
+|---|---|---|---|---|---|---|---|
+| `fase1-082` (Level 1, 144 Hz) | 108.8 (108.1-109.4) | 57.8 | 9.10 / 15.92 | 8.73 ms (95 %) | 21.3 ms | -0.27 [-2.26, +1.72] | `aa-fase1-082/01-A` to `06-B` |
+| `fase1-082-60rb` (Level 1, 60 Hz) | 84.7 (83.5-87.8) | 46.6 | 13.83 / 19.83 | 10.02 ms (88 %) | 27.6 ms | +1.27 [-4.00, +6.54] | `aa-fase1-082-60rb/01-A` to `06-B` |
+| `patio9-082-144rb` (chapter 9 yard, 144 Hz) | 135.6 (133.7-139.7) | 80.8 | 7.04 / 11.05 | 6.66 ms (91 %) | 16.3 ms | -1.37 [-6.30, +3.56] | `aa-patio9-082-144rb/01-A` to `06-B` |
+| `patio9-082-60rb` (chapter 9 yard, 60 Hz) | 126.5 (125.9-127.2) | 64.8 | 6.96 / 14.00 | 6.35 ms (81 %) | 15.4 ms | -0.07 [-1.43, +1.30] | `aa-patio9-082-60rb/01-A` to `06-B` |
+
+Each A/A found no difference: every interval holds 0, for fps, the 1 % low, p50 and the main thread's and all
+threads' CPU per frame. The Level 1 60 Hz numbers of 2026-12-10 (41 and 57 fps) were taken on battery and are
+replaced by these. The played 60 Hz recording (`fase1-082-60`) and its rebase ran within about 1 fps of each other on
+AC (3 alternating pairs: 84.1 against 85.3 fps).
+
+Two views (Battlefields, Team Deathmatch, Canyon Crossing, the menu's default bots, `fps_limit=144`, headless, 100 s
+with both views turning; a local split-screen driver, not in the repository). Two runs each, alternating:
+
+| Views | fps | 1 % low | p50 / p99 ms | busiest thread | Runs |
+|---|---|---|---|---|---|
+| one | 104.6 / 106.4 | 70.7 / 71.9 | 9.91, 9.07 / 13.04, 12.96 | 96 % | `v-1P-a`, `v-1P-b` |
+| two | 77.4 / 78.8 | 55.9 / 55.0 | 12.96, 12.76 / 17.00, 16.99 | 98 % | `v-2P-A1`, `v-2P-A2` |
+
+Profiles (`KZ_PROF_STACK=1`, 30 s, per presented frame; the route profiles start 60 s into the replay): the second
+view takes the main thread from 9.30 to 12.44 ms (world drawing `func_0017FB14` 5.89 to 7.80 ms, HUD `func_00226B20`
+0.63 to 0.90 ms) and the RSX thread from 6.09 to 8.40 ms (`p-1P`, `p-2P`). In Level 1's fight the main thread takes
+8.30 ms (world drawing 4.21, skinned meshes `func_001A30A4` 2.66) and the SPURS worker 5.18 ms (`prof/l1-144`); in the
+chapter 9 yard the main thread takes 5.74 ms (world drawing 2.15, the characters' animation pass `func_001B55F0` 1.26)
+(`prof/yard-144`).
+
+Not measured here: Canyon Crossing at 2560x1440 in a window (the 110.6 / 112.5 fps of 2026-12-10 have no manifest and
+are not part of this baseline), the `prof1` spot with 13 bots, and Level 7.
+
 ## What is left
 
 1. ~~Rewrite PSGL in C++, routine by routine.~~ Two steps measured (above): no gain within the A/B's resolution
