@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-242 switches: 103 read in `port/kz1hd/`, 145 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
+243 switches: 104 read in `port/kz1hd/`, 145 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -101,6 +101,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_SCRIPT_EVERY_FRAME` | [native_ppu/script_update.cpp](../../port/kz1hd/native_ppu/script_update.cpp) | [testing.md](testing.md) |
 | `KZ_SCRIPT_LOG` | [native_ppu/script_update.cpp](../../port/kz1hd/native_ppu/script_update.cpp) | [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_SCRIPT_SMOOTH` | [native_ppu/script_update.cpp](../../port/kz1hd/native_ppu/script_update.cpp) | [testing.md](testing.md) |
+| `KZ_SKIN_SYNC_AT` | [native/jm.c](../../port/kz1hd/native/jm.c) | [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_SKIN_SYNC_US` | [native/jm.c](../../port/kz1hd/native/jm.c) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_SKIP_INTRO` | [sail.cpp](../../port/kz1hd/sail.cpp) | [FEATURES.md](../FEATURES.md) |
 | `KZ_STARTED_BY` | [sys_info.c](../../port/kz1hd/sys_info.c) | [crash-reports.md](crash-reports.md), [launchers.md](launchers.md) |

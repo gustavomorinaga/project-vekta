@@ -379,8 +379,8 @@ extern volatile int g_ps3_trace_on;
 extern uint64_t ps3_trace_now(void);
 extern void ps3_trace_span(const char* name, uint64_t t0_ns, uint64_t t1_ns, uint32_t arg);
 
-/* The wait for jm_gfx before each frame's simulation (skin_sync.h), called at the end of func_0021C0F8
- * (native_ppu/clock.cpp). KZ_SKIN_SYNC_US=<us>: how long it waits at most, default 10000 (ASSUMPTION: jm_gfx's
+/* The wait for jm_gfx before the frame's first palette write (skin_sync.h), run by kz_skin_frame_begin or
+ * kz_skin_palette below. KZ_SKIN_SYNC_US=<us>: how long it waits at most, default 10000 (ASSUMPTION: jm_gfx's
  * work is ~1 ms a frame on a fast CPU, so 10 ms bounds a stall below one 60 Hz frame); 0 = no wait, the frames are
  * still counted. The counts are on the [kz-stats] line (KZ_STATS=1). */
 static kz_skin_stats g_kz_skin;
@@ -399,6 +399,20 @@ void kz_skin_sync(void)
                               spu_lockline_lock, spu_lockline_unlock, KZ_SKIN_NAP);
 }
 const kz_skin_stats* kz_skin_stats_get(void) { return &g_kz_skin; }
+
+/* Where the wait runs (skin_sync.h). KZ_SKIN_SYNC_AT=tick: at the end of func_0021C0F8 (native_ppu/clock.cpp),
+ * before the whole simulation; default: at the frame's first Pose_BuildPalette func_0018E29C (native_ppu/pose.cpp). */
+static int s_skin_armed;
+void kz_skin_frame_begin(void)
+{
+    static int at_tick = -1;
+    if (at_tick < 0) { const char* e = getenv("KZ_SKIN_SYNC_AT"); at_tick = e && !strcmp(e, "tick"); }
+    if (kz_skin_frame_start(&s_skin_armed, at_tick)) kz_skin_sync();
+}
+void kz_skin_palette(void)
+{
+    if (kz_skin_first_palette(&s_skin_armed)) kz_skin_sync();
+}
 
 /* An idle worker's pause, after its 256 spins: usleep(50), about 60 us on Linux. mingw-w64's usleep is
  * Sleep(us / 1000), so on Windows that was Sleep(0), no pause: the worker, idle nearly all the time (KZ_JM_SKIP

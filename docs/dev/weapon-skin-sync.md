@@ -46,9 +46,14 @@ The old workaround `KZ_JM_SKIP_US=50` worked through its hold alone (624 x 50 us
 
 ## The fix
 
-At the end of `func_0021C0F8` (`native_ppu/clock.cpp`, already native; both the normal and the route-replay path),
-`kz_skin_sync` (`native/jm.c`) waits while `jm_gfx` has an `Anim.Skinning` job (module `0x29`, its descriptor names
-the code at `0x5A2080`) taken or still to take. It is the last point before any palette writer. Font jobs
+At the frame's first call of Pose_BuildPalette `func_0018E29C` (`native_ppu/pose.cpp`, a wrapper around the lifted
+body; its callers in re-kb: SkinnedMeshInstance::OnMsgUpdate `0x1A0C14`, Anim_EvaluatePose `0x1B81B8`, `0x1BD380`,
+Face_Apply `0x1F4630`), `kz_skin_sync` (`native/jm.c`) waits while `jm_gfx` has an `Anim.Skinning` job (module
+`0x29`, its descriptor names the code at `0x5A2080`) taken or still to take. The end of `func_0021C0F8`
+(`native_ppu/clock.cpp`, both the normal and the route-replay path) arms the check, and the first palette build
+runs it, once a frame: it is the first palette writer, and the skinning jobs overlap the simulation's steps before
+it, as on the PS3. `KZ_SKIN_SYNC_AT=tick` runs the check at the end of `func_0021C0F8` instead (the first version of
+this fix, before the whole simulation; it cost frame rate when the processor is the limit, see below). Font jobs
 (`Gfx.Font`, code `0x5A3000`) read no palette and are not waited for. The wait spins 256 times, then naps (20 us on
 Linux; on Windows on jm.c's high-resolution timer, `jm_idle_nap`, as mingw-w64's `usleep(20)` is `Sleep(0)`, a
 spin), and gives up after `KZ_SKIN_SYNC_US` microseconds (default 10000, ASSUMPTION: a bound below one 60 Hz frame;
@@ -124,9 +129,49 @@ The uncapped replay reaches only 62.5 fps there, so this is the limited CPU with
 The average frame rate does not move (230.7 s for 13,745 frames in every run); the 1 % low moves by 0.1 to 0.6 fps,
 within the spread of the two FOV 120 "on" runs. The waits (about 1.7 ms a frame) come out of the pace's sleep.
 
+### Against the release, and the wait moved to the first palette build (2026-12-11)
+
+The tables above wait at the end of `func_0021C0F8`. Measured against the branch's base (47262ff, built the same
+way) on the same machine, paced, `taskset -c 12-13` (E-cores, at most 3.6 GHz), alternating runs:
+
+- 60 Hz route, 3 pairs at FOV 120 and 3 at FOV 87: the same 59.6 fps and 230.7 s in every run; the 1 % low (the
+  replay's own, from presents) differs by 0.0 fps at FOV 120 and +0.3 fps (95 % interval -0.4 to +1.1) at FOV 87.
+  Stale frames with the wait: 19 to 23 at FOV 120, 7 or 8 at FOV 87; the same build counting only: 7,552 and 4,265.
+- 144 Hz route (`patio9-082-144rb.route`, 24,755 frames; two E-cores cannot reach 144, so this is the case where the
+  processor is the limit), 2 pairs at FOV 120: the base 68.2 and 66.4 fps, the wait at the tick 62.4 and 64.1
+  (-6 %, the same sign in both pairs). That cost is the overlap lost: the wait averaged 2.1 ms a frame, of which
+  about 1.4 ms became frame time.
+
+So the wait moved to the frame's first palette build. One build with the wrapper, `KZ_SKIN_SYNC_AT=tick` against the
+default, alternating:
+
+| route | wait at | fps | 1 % low | late | stale | waited (s) |
+|---|---|---|---|---|---|---|
+| 144 Hz | tick | 64.3 | 23.2 | 17,695 | 15 | 49.6 |
+| 144 Hz | first palette | 65.5 | 24.4 | 7,200 | 3 | 12.6 |
+| 144 Hz | tick | 55.5 | 20.9 | 19,602 | 30 | 69.4 |
+| 144 Hz | first palette | 66.7 | 24.7 | 8,004 | 1 | 13.9 |
+| 144 Hz | tick | 63.3 | 24.2 | 18,276 | 10 | 51.8 |
+| 144 Hz | first palette | 67.1 | 24.7 | 7,238 | 2 | 12.8 |
+| 60 Hz, FOV 120 | tick | 59.6 | 19.9 | 8,994 | 15 | 26.9 |
+| 60 Hz, FOV 120 | first palette | 59.6 | 20.0 | 2,258 | 7 | 5.2 |
+| 60 Hz, FOV 120 | tick | 59.6 | 19.5 | 8,737 | 19 | 25.3 |
+| 60 Hz, FOV 120 | first palette | 59.6 | 20.0 | 2,307 | 3 | 5.4 |
+
+At the first palette build the skinning has usually finished: about a quarter as many late frames and a fifth of
+the time waited, and at 144 Hz the frame rate (66.4 fps on average) is back within the base's two runs (66.4 and
+68.2). The stale frames left are, as before, waits that reached the 10 ms bound.
+
+The final build at the 60 Hz route, FOV 87: the wait at the tick 59.6 fps, 1 % low 21.9, late 5,135, stale 5; at
+the first palette build 59.6 fps, 1 % low 22.4, late 1,359, stale 1; counting only at the first palette build
+(`KZ_SKIN_SYNC_US=0`) 1,251 stale. So of the 4,265 frames that started with skinning left there, only about 1,300
+still had it at the first palette write: the count at the tick overstated the frames at risk about threefold.
+
 Not done: a look at the frames themselves (a frame dump of a stale frame, or a stamp of each palette write against
-the job's palette DMA), a run on the reporter's machine with the game's own limit, the 144 Hz route, and any run of
-the Windows build (its nap is jm.c's timer, which wakes about 0.5 ms late there; the cost on Windows is not known).
+the job's palette DMA), a run on the reporter's machine with the game's own limit, and any run of the Windows build
+(its nap is jm.c's timer, which wakes about 0.5 ms late there; the cost on Windows is not known). The 144 Hz route
+desyncs from its recording (about 10,000 position differences in most runs, of both builds), so its runs compare
+the load, not an identical scene.
 
 Open questions:
 
@@ -134,7 +179,6 @@ Open questions:
   skeleton that a pending skinning job still reads, the wait comes too late for that; not checked in re-kb.
 - Why the HiPrio jobs end so late (on 4 threads about 78 % of frames start with skinning left) is not known; the
   wait may hide a worker wake-up delay that is the real problem.
-
-Next step if the cost matters: wait later, just before the first Pose_BuildPalette of the frame (`func_0018E29C`,
-called from `func_001A0C14`, `func_001B81B8`, `func_001BD380`, `func_001F4630`), which gives the skinning the first
-eight simulation steps; that needs a native wrapper and a new lift.
+- Whether anything other than Pose_BuildPalette writes a palette buffer (`element+0x74`) in the simulation: not
+  checked in re-kb. A frame with no palette build before its draw leaves the check armed, so the next build, maybe
+  in that frame's draw, waits for that frame's own jobs: a cost, not a wrong pose.

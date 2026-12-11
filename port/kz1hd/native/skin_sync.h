@@ -1,5 +1,5 @@
 /*
- * The wait for jm_gfx (the skinned models' job list) before the next frame's simulation. See native/jm.c
+ * The wait for jm_gfx (the skinned models' job list) before the next frame's first palette write. See native/jm.c
  * (kz_skin_sync) and docs/dev/weapon-skin-sync.md.
  *
  * The game's frame (re-kb notes 01, 15, 30): WaitForTick func_0021C0F8, then UpdateAndDraw func_0021AB28. Its
@@ -12,7 +12,7 @@
  * CopyFrame func_001109E8 then holds the PPU ~10 ms for jm_post). KZ_JM_SKIP finishes jm_post at once, so in the
  * port a slow or descheduled worker can leave a job pending into the next simulation.
  *
- * kz_skin_wait, called at the end of func_0021C0F8, waits until jm_gfx has no skinning job taken and none to take,
+ * kz_skin_wait, called at the frame's first Pose_BuildPalette (kz_skin_first_palette below), waits until jm_gfx has no skinning job taken and none to take,
  * for at most timeout_us, and counts the frames that started with one left (late) and the ones it gave up on or did
  * not wait for (stale). Font jobs (pushed last, by the HUD) are not waited for: they read no palette. Plain C so that a host test builds it on its own (tools/tests/test_skin_sync.c).
  */
@@ -134,5 +134,17 @@ static inline void kz_skin_wait(const uint8_t* b, uint32_t h, uint32_t code, lon
     st->wait_us_total += (uint64_t)us;
     if ((unsigned long)us > st->wait_us_max) st->wait_us_max = (unsigned)us;
 }
+
+/* Where the frame's check runs. at_tick: at the frame's start (the end of func_0021C0F8), before the whole
+ * simulation. Otherwise at the frame's first Pose_BuildPalette func_0018E29C, the first palette writer: the
+ * skinning jobs then overlap the simulation's steps before it, as on the PS3. kz_skin_frame_start arms the check
+ * and answers whether to run it now; kz_skin_first_palette answers it once per armed frame. */
+static inline int kz_skin_frame_start(int* armed, int at_tick)
+{
+    if (at_tick) return 1;
+    __atomic_store_n(armed, 1, __ATOMIC_RELEASE);
+    return 0;
+}
+static inline int kz_skin_first_palette(int* armed) { return __atomic_exchange_n(armed, 0, __ATOMIC_ACQ_REL); }
 
 #endif

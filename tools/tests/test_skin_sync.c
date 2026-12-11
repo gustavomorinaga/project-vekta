@@ -8,7 +8,8 @@
  *    the frame counts as late, not stale. With no wait (as before) the main thread writes first and this fails.
  * 3. A job that never ends: the wait gives up after its timeout and counts the frame stale.
  * 4. A claim (ticket moved, slot filled, one commit) landing between kz_skin_busy's two reads is still seen; and a
- *    commit read half-way (the new ticket, the old slots) is confirmed busy under the line lock. */
+ *    commit read half-way (the new ticket, the old slots) is confirmed busy under the line lock.
+ * 5. The check runs once a frame, at its first palette build, not at its start (KZ_SKIN_SYNC_AT=tick: at its start). */
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -156,6 +157,14 @@ int main(void)
     kz_skin_wait(mem, HDR, SKIN, 1000000, &st, lock_finish_commit, unlock_none, NULL);
     pthread_join(t, NULL);
     CHECK(st.late == 1 && st.stale == 0 && st.wait_us_max >= 4000, "the wait holds for a job only the lock shows");
+
+    /* 5: where the check runs: by default not at the frame's start but once, at its first palette build */
+    int armed = 0;
+    CHECK(!kz_skin_first_palette(&armed), "no frame started: no check");
+    CHECK(!kz_skin_frame_start(&armed, 0), "frame start: no check there");
+    CHECK(kz_skin_first_palette(&armed), "first palette build of the frame: check");
+    CHECK(!kz_skin_first_palette(&armed) && !kz_skin_first_palette(&armed), "later palette builds: no check");
+    CHECK(kz_skin_frame_start(&armed, 1) && !kz_skin_first_palette(&armed), "KZ_SKIN_SYNC_AT=tick: at the frame's start only");
 
     free(mem);
     if (fails) { fprintf(stderr, "%d check(s) failed\n", fails); return 1; }
