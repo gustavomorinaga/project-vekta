@@ -89,8 +89,8 @@ jobs:
 
   sanitizers:
     # The host tests built with AddressSanitizer and UndefinedBehaviorSanitizer (KZ_SANITIZE in
-    # tools/run-host-tests.sh): an overrun, a leak or undefined behaviour in the port's C and C++ fails the test that
-    # reached it. Left out: ps3recomp's own suite (the checks job runs it), and three tests that cannot run under
+    # tools/run-host-tests.sh): an overrun or undefined behaviour in the port's C and C++ fails the test that reached
+    # it (leaks are not checked here: detect_leaks=0, they are for a KZ_ASAN=ON game run). Left out: ps3recomp's own suite (the checks job runs it), and three tests that cannot run under
     # ASan: test_crash_report.sh crashes on purpose and ASan takes the signals first, test_heap_bytes.sh counts
     # glibc's malloc and ASan has its own, and test_rl_bridge.sh builds the vendored rcheevos, whose RC_ALLOC sizes
     # a parse through a null pointer (rc_runtime.c:225, undefined behaviour UBSan stops on; code the port never runs).
