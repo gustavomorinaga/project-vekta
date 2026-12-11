@@ -30,7 +30,7 @@
 
 typedef struct {
     unsigned long frames, busy, late, stale;
-    unsigned long wait_us_total;
+    uint64_t wait_us_total;
     unsigned wait_us_max;
 } kz_skin_stats;
 
@@ -61,25 +61,47 @@ static inline int kz_skin_job(const uint8_t* b, uint32_t list, uint32_t t, uint3
     return 0;
 }
 
-/* Whether the job manager at header h has a job of module `code` taken (a slot of the queue's line holds its
- * ticket) or still to take (from the ticket to the list's zero terminator). The header: current queue at +8, list
- * pointers at +0x30, lines of 16 bytes at +0x40 (+2 ticket, +4 six slots). Read without the lock: a stale answer
- * only waits a little more or less. */
+/* A hook between kz_skin_busy's two reads, empty in the game; tools/tests/test_skin_sync.c lands a claim there. */
+#ifndef KZ_SKIN_BETWEEN_READS
+#define KZ_SKIN_BETWEEN_READS() ((void)0)
+#endif
+
+/* Whether the job manager at header h has a job of module `code` still to take (from the ticket to the list's zero
+ * terminator) or taken (a slot of the queue's line holds its ticket). The header: current queue at +8, list
+ * pointers at +0x30, lines of 16 bytes at +0x40 (+2 ticket, +4 six slots). The untaken range is read first: a claim
+ * moves the ticket and fills a slot in one commit (the policy module's PUTLLC), so a job claimed between the two
+ * reads is still seen in its slot; read the other way round it could be missed in both. Read without the lock:
+ * kz_skin_busy_sure confirms an idle answer. */
 static inline int kz_skin_busy(const uint8_t* b, uint32_t h, uint32_t code)
 {
     if (!h) return 0;
     const uint32_t q = kz_skin_r32(b, h + 8);
     if (q >= 4) return 0;
     const uint32_t row = h + 0x40 + 16 * q, list = kz_skin_r32(b, h + 0x30 + 4 * q);
-    for (int i = 0; i < 6; i++) {
-        const uint16_t s = kz_skin_r16(b, row + 4 + 2 * i);
-        if (s != 0xFFFF && kz_skin_job(b, list, s, code)) return 1;
-    }
     for (uint32_t t = kz_skin_r16(b, row + 2); t < 0x10000 && kz_skin_ok(list + 8 * t, 8); t++) {
         if (!(kz_skin_r32(b, list + 8 * t) & 0xFFFF)) break;
         if (kz_skin_job(b, list, t, code)) return 1;
     }
+    KZ_SKIN_BETWEEN_READS();
+    for (int i = 0; i < 6; i++) {
+        const uint16_t s = kz_skin_r16(b, row + 4 + 2 * i);
+        if (s != 0xFFFF && kz_skin_job(b, list, s, code)) return 1;
+    }
     return 0;
+}
+
+/* kz_skin_busy with an idle answer confirmed once under the line lock (lock NULL: not confirmed). A commit copies
+ * the line byte by byte under that lock, so a read without it can see the new ticket with the old slots and answer
+ * idle. A wrong busy only waits one more poll, so it is not confirmed; nor is the lock taken on every poll (jm.c:
+ * polling under it starved the other threads). */
+static inline int kz_skin_busy_sure(const uint8_t* b, uint32_t h, uint32_t code, void (*lock)(void), void (*unlock)(void))
+{
+    if (kz_skin_busy(b, h, code)) return 1;
+    if (!lock) return 0;
+    lock();
+    const int r = kz_skin_busy(b, h, code);
+    unlock();
+    return r;
 }
 
 static inline long kz_skin_us_since(const struct timespec* a)
@@ -88,25 +110,28 @@ static inline long kz_skin_us_since(const struct timespec* a)
     return (n.tv_sec - a->tv_sec) * 1000000L + (n.tv_nsec - a->tv_nsec) / 1000;
 }
 
-/* One frame's check: 256 spins, then naps of 20 us, until no skinning job is left or timeout_us (0: no wait,
- * counted only). busy counts frames with any jm_gfx job left (font jobs too), late those with a skinning job left,
- * stale those simulated before it ended (the wait gave up or was off). */
-static inline void kz_skin_wait(const uint8_t* b, uint32_t h, uint32_t code, long timeout_us, kz_skin_stats* st)
+/* One frame's check: 256 spins, then naps, until no skinning job is left or timeout_us (0: no wait, counted
+ * only). nap NULL: usleep(20). On Windows mingw-w64's usleep is Sleep(us / 1000), so usleep(20) is Sleep(0), no
+ * nap: jm.c passes its high-resolution timer there (jm_idle_nap). lock and unlock: the line lock, for
+ * kz_skin_busy_sure. busy counts frames with any jm_gfx job left (font jobs too), late those with a skinning job
+ * left, stale those simulated before it ended (the wait gave up or was off). */
+static inline void kz_skin_wait(const uint8_t* b, uint32_t h, uint32_t code, long timeout_us, kz_skin_stats* st,
+                                void (*lock)(void), void (*unlock)(void), void (*nap)(void))
 {
     st->frames++;
-    if (!kz_skin_busy(b, h, 0)) return;
+    if (!kz_skin_busy_sure(b, h, 0, lock, unlock)) return;
     st->busy++;
-    if (!kz_skin_busy(b, h, code)) return;
+    if (!kz_skin_busy_sure(b, h, code, lock, unlock)) return;
     st->late++;
     if (timeout_us <= 0) { st->stale++; return; }
     struct timespec a; clock_gettime(CLOCK_MONOTONIC, &a);
-    for (unsigned n = 0; kz_skin_busy(b, h, code); n++) {
+    for (unsigned n = 0; kz_skin_busy_sure(b, h, code, lock, unlock); n++) {
         if (n < 256) { KZ_SKIN_PAUSE(); continue; }
         if (kz_skin_us_since(&a) >= timeout_us) { st->stale++; break; }
-        usleep(20);
+        if (nap) nap(); else usleep(20);
     }
     const long us = kz_skin_us_since(&a);
-    st->wait_us_total += (unsigned long)us;
+    st->wait_us_total += (uint64_t)us;
     if ((unsigned long)us > st->wait_us_max) st->wait_us_max = (unsigned)us;
 }
 

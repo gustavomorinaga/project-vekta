@@ -259,7 +259,7 @@
 <h3>Unreleased</h3>
 <p class="meta">not released yet</p>
 <ul class="rlist">
-<li><span class="kind">Fixed</span>The first-person weapon is far less often skinned from another frame&#x27;s pose when the processor is slow or busy (#121). The game wrote the next frame&#x27;s bone matrices while the previous frame&#x27;s skinning jobs could still be waiting, so the weapon shook, repeated a pose or had parts in different poses, at 60 fps too. Each frame now waits for those jobs first (at most 10 ms, <code>KZ_SKIN_SYNC_US</code>). In the chapter 9 yard with the game on two cores, the frames simulated with skinning still pending fell from about 9,700 to 20 or 30 in a 13,745-frame replay; the uncapped replay ran 2 to 6 % slower (2026-12-11). The old <code>KZ_JM_GFX_SYNC_US</code> experiment, which never waited, is removed.</li>
+<li><span class="kind">Fixed</span>A probable cause of the first-person weapon shaking or showing another frame&#x27;s pose on a slow or busy processor is addressed; the weapon was not yet checked frame by frame. The game wrote the next frame&#x27;s bone matrices while the previous frame&#x27;s skinning jobs could still be waiting, at 60 fps too (similar to report 5 in #121). Each frame now waits for those jobs first (at most 10 ms, <code>KZ_SKIN_SYNC_US</code>). In the chapter 9 yard with the game on two cores, the frames simulated with skinning still pending fell from about 9,700 to 20 or 30 in a 13,745-frame replay. Paced at 60 fps there the frame rate did not change; the uncapped replay ran 2 to 6 % slower (2026-12-11). The old <code>KZ_JM_GFX_SYNC_US</code> experiment, which never waited, is removed.</li>
 </ul>
 </article>
 <article class="rel">
@@ -300,7 +300,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
-<li><time>next</time><span><b>Unreleased</b> The first-person weapon is far less often skinned from another frame&#x27;s pose when the processor is slow or busy (#121)....</span></li>
+<li><time>next</time><span><b>Unreleased</b> A probable cause of the first-person weapon shaking or showing another frame&#x27;s pose on a slow or busy processor is...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped). The...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> A copy of the European disc (BCES-01743) whose EBOOT.BIN was signed again for an older system software is taken. The...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> &quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder...</span></li>

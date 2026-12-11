@@ -61,6 +61,8 @@ run test_vk_disk_cache -std=gnu17 -I "$P/libs/video" "$KZ_ROOT/tools/tests/test_
 # Windows display scaling (port/kz1hd/win_dpi.h): per-monitor DPI aware once SDL's video starts
 run test_win_dpi -std=gnu17 -I "$KZ_ROOT/port/kz1hd" -I "$SD/include" -I "$SD/include/SDL2" \
   "$KZ_ROOT/tools/tests/test_win_dpi.c" -L "$SD/lib" -lSDL2
+# the wait for jm_gfx's skinning jobs (port/kz1hd/native/skin_sync.h): it builds and waits on Windows too
+run test_skin_sync -std=gnu17 -I "$KZ_ROOT/port/kz1hd/native" "$KZ_ROOT/tools/tests/test_skin_sync.c" -pthread
 # KZ1HD.exe's resources (port/kz1hd/app.rc): the version block and the manifest, compiled into an exe in a folder
 # with a space in its path, read back with GetFileVersionInfoW and FindResource
 n=$((n + 1)); R="$O/exe resources"; mkdir -p "$R"

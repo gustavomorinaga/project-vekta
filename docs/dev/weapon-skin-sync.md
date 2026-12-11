@@ -49,16 +49,31 @@ The old workaround `KZ_JM_SKIP_US=50` worked through its hold alone (624 x 50 us
 At the end of `func_0021C0F8` (`native_ppu/clock.cpp`, already native; both the normal and the route-replay path),
 `kz_skin_sync` (`native/jm.c`) waits while `jm_gfx` has an `Anim.Skinning` job (module `0x29`, its descriptor names
 the code at `0x5A2080`) taken or still to take. It is the last point before any palette writer. Font jobs
-(`Gfx.Font`, code `0x5A3000`) read no palette and are not waited for. The wait spins 256 times, then naps 20 us, and
-gives up after `KZ_SKIN_SYNC_US` microseconds (default 10000, ASSUMPTION: a bound below one 60 Hz frame; `0` = no
-wait, the frames are still counted). It reads only the job manager's header when `jm_gfx` is idle.
+(`Gfx.Font`, code `0x5A3000`) read no palette and are not waited for. The wait spins 256 times, then naps (20 us on
+Linux; on Windows on jm.c's high-resolution timer, `jm_idle_nap`, as mingw-w64's `usleep(20)` is `Sleep(0)`, a
+spin), and gives up after `KZ_SKIN_SYNC_US` microseconds (default 10000, ASSUMPTION: a bound below one 60 Hz frame;
+`0` = no wait, the frames are still counted). It reads only the job manager's header when `jm_gfx` is idle.
+
+It polls the header without the line lock, as jm.c's workers do (polling under it starved the other threads). Two
+races follow from that, and both are closed:
+
+- A worker claims a job in one commit (the policy module's PUTLLC): the ticket moves on and a slot takes the job.
+  The wait reads the untaken range (ticket to terminator) first and the slots second, so a claim between the two
+  reads is still seen in its slot.
+- A commit copies the line byte by byte under the lock, so a read can see the new ticket with the old slots. An idle
+  answer is therefore read once more under `spu_lockline_lock` before the wait ends (at most two lock takes a frame).
+
+The host test covers both (a claim landing between the reads, a commit read half-way).
 
 Counters, on the `[kz-stats]` line (`KZ_STATS=1`, which the route tools set), since the start:
 `skin busy=` frames that started with any `jm_gfx` job left, `late=` with a skinning job left, `stale=` frames
 simulated before those finished (the wait gave up, or was off), `wait=` the time waited, `maxwait=` the longest wait.
 With `KZ_SKIN_SYNC_US=0` the same build counts the frames that were at risk: `stale` equals `late` there. A late
 skinning job may still load its palette before step 9, so `stale` is an upper bound on the frames drawn with the
-wrong pose, not an exact count.
+wrong pose, not an exact count. It is a loose one: a taken job has usually loaded its palette already, and with the
+wait off most frames count as stale on 4 threads at 131 fps too, where no shaking is reported. So the fall of `stale`
+shows that the wait holds, not that fewer frames were drawn with the wrong pose; that needs the real event (a stamp
+of each palette write against the job's palette DMA) or a frame dump, neither done yet.
 
 Host test: `tools/tests/test_skin_sync.c` (a job that starts 5 ms late must read its own frame's palette).
 
@@ -87,14 +102,38 @@ The counts are from the last `[kz-stats]` line of each run, so they stop up to 2
 - The wait removes all but a few stale frames: the rest are waits that reached the 10 ms bound.
 - It costs frame rate in these uncapped replays, where the next frame starts at once and nothing hides the wait:
   on 2 E-cores 62.5 against 59.4 fps (-5 %) at FOV 120 and 69.9 against 68.3 (-2 %) at FOV
-  87; on 4 threads 131.6 against 123.2 (-6 %). A game capped at 60 fps waits for the tick first, and the skinning wait then runs inside that slack;
-  that case was not measured (a replay cannot be capped).
+  87; on 4 threads 131.6 against 123.2 (-6 %). For the cost at a 60 fps limit, see the paced runs below.
 - At FOV 87 the route desyncs from the recording (the AI sees another view), so only its own pair is compared.
 - Almost every frame starts with skinning left, on 4 threads too: the HiPrio worker rarely finishes the weapon's
   jobs before the next frame starts. The average wait is 1 ms on 4 threads and about 2.8 ms on 2 E-cores.
 
-Not done: a look at the frames themselves (a frame dump of a stale frame), a run with a real limit at 60 fps on a slow
-machine, and the 144 Hz route.
+### Paced at 60 fps (2026-12-11, the same machine, build with the read order and lock fixes)
+
+`KZ_ROUTE_PACE=1` holds each replayed frame until its recorded time (60 Hz), in the frame clock before the skinning
+wait, as a 60 fps limit holds the game for its tick. Same route, `taskset -c 12-13`, alternating runs:
+
+| FOV | wait | fps | 1 % low | late | stale | waited (s) | longest wait (ms) | gap (ms) |
+|---|---|---|---|---|---|---|---|---|
+| 120 | off | 59.6 | 20.2 | 7,590 | 7,590 | 0 | 0 | 27 |
+| 120 | on | 59.6 | 19.6 | 8,291 | 23 | 23.9 | 10.7 | 27 |
+| 87 | on | 59.6 | 21.9 | 6,072 | 8 | 18.2 | 10.1 | 21 |
+| 87 | off | 59.6 | 22.0 | 4,062 | 4,062 | 0 | 0 | 22 |
+| 120 | on | 59.6 | 19.7 | 8,690 | 18 | 25.2 | 11.0 | 27 |
+
+The uncapped replay reaches only 62.5 fps there, so this is the limited CPU with little slack, the reporter's case.
+The average frame rate does not move (230.7 s for 13,745 frames in every run); the 1 % low moves by 0.1 to 0.6 fps,
+within the spread of the two FOV 120 "on" runs. The waits (about 1.7 ms a frame) come out of the pace's sleep.
+
+Not done: a look at the frames themselves (a frame dump of a stale frame, or a stamp of each palette write against
+the job's palette DMA), a run on the reporter's machine with the game's own limit, the 144 Hz route, and any run of
+the Windows build (its nap is jm.c's timer, which wakes about 0.5 ms late there; the cost on Windows is not known).
+
+Open questions:
+
+- FlushStreaming `func_0021BDF8` runs inside `func_0021C0F8`, before the wait. If streaming can free a mesh or
+  skeleton that a pending skinning job still reads, the wait comes too late for that; not checked in re-kb.
+- Why the HiPrio jobs end so late (on 4 threads about 78 % of frames start with skinning left) is not known; the
+  wait may hide a worker wake-up delay that is the real problem.
 
 Next step if the cost matters: wait later, just before the first Pose_BuildPalette of the frame (`func_0018E29C`,
 called from `func_001A0C14`, `func_001B81B8`, `func_001BD380`, `func_001F4630`), which gives the skinning the first

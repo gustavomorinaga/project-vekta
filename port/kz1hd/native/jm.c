@@ -384,12 +384,19 @@ extern void ps3_trace_span(const char* name, uint64_t t0_ns, uint64_t t1_ns, uin
  * work is ~1 ms a frame on a fast CPU, so 10 ms bounds a stall below one 60 Hz frame); 0 = no wait, the frames are
  * still counted. The counts are on the [kz-stats] line (KZ_STATS=1). */
 static kz_skin_stats g_kz_skin;
+#ifdef _WIN32
+static void jm_idle_nap(void);   /* below: usleep(20) is Sleep(0) there, a spin */
+#define KZ_SKIN_NAP jm_idle_nap
+#else
+#define KZ_SKIN_NAP NULL
+#endif
 void kz_skin_sync(void)
 {
     static long us = -1;
     if (us < 0) { const char* e = getenv("KZ_SKIN_SYNC_US"); us = e ? atol(e) : 10000; }
     /* Anim.Skinning's code (module 0x29, table 0x130A0C0; re-kb note 30, 3b) */
-    if (vm_base) kz_skin_wait(vm_base, __atomic_load_n(&s_gfx_hdr, __ATOMIC_ACQUIRE), KZ_GA(0x005A2080u), us, &g_kz_skin);
+    if (vm_base) kz_skin_wait(vm_base, __atomic_load_n(&s_gfx_hdr, __ATOMIC_ACQUIRE), KZ_GA(0x005A2080u), us, &g_kz_skin,
+                              spu_lockline_lock, spu_lockline_unlock, KZ_SKIN_NAP);
 }
 const kz_skin_stats* kz_skin_stats_get(void) { return &g_kz_skin; }
 

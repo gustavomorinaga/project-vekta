@@ -629,11 +629,11 @@ static DWORD WINAPI frame_clock(LPVOID)
              * waited and the longest wait */
             static const kz_skin_stats none{};
             const kz_skin_stats* sk = kz_skin_stats_get ? kz_skin_stats_get() : &none;
-            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u skin busy=%lu late=%lu stale=%lu wait=%lums maxwait=%uus\n",
+            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u skin busy=%lu late=%lu stale=%lu wait=%llums maxwait=%uus\n",
                     (unsigned long long)(now / 1000),
                     cellGcm_flip_request_count(),
                     (int)(cellGcm_flip_written_count() - cellGcm_flip_request_count()),
-                    s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks, sk->busy, sk->late, sk->stale, sk->wait_us_total / 1000, sk->wait_us_max);
+                    s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks, sk->busy, sk->late, sk->stale, (unsigned long long)(sk->wait_us_total / 1000), sk->wait_us_max);
             s_present_gap_max_us = 0; s_present_n = 0;
             next_stats = now + 2000;
         }

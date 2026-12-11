@@ -6,11 +6,15 @@
  *    thread plays the job (takes a slot, starts 5 ms late, reads the palette, frees the slot); the main thread plays
  *    the next frame (kz_skin_wait, then writes the next palette). The job must have read this frame's palette, and
  *    the frame counts as late, not stale. With no wait (as before) the main thread writes first and this fails.
- * 3. A job that never ends: the wait gives up after its timeout and counts the frame stale. */
+ * 3. A job that never ends: the wait gives up after its timeout and counts the frame stale.
+ * 4. A claim (ticket moved, slot filled, one commit) landing between kz_skin_busy's two reads is still seen; and a
+ *    commit read half-way (the new ticket, the old slots) is confirmed busy under the line lock. */
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+static void (*between)(void);   /* run once between kz_skin_busy's two reads */
+#define KZ_SKIN_BETWEEN_READS() do { if (between) { void (*f_)(void) = between; between = NULL; f_(); } } while (0)
 #include "skin_sync.h"
 
 static int fails;
@@ -56,6 +60,12 @@ static void* skin_job(void* arg)
     return NULL;
 }
 
+/* A worker claims ticket 1: the ticket moves to 2 and slot 2 takes 1. */
+static void claim(void) { w16(ROW + 2, 2); w16(ROW + 4 + 2 * 2, 1); }
+static int locks;
+static void lock_finish_commit(void) { if (!locks++) w16(ROW + 4 + 2 * 2, 1); }   /* the commit in flight completes (once) */
+static void unlock_none(void) {}
+
 int main(void)
 {
     mem = calloc(1, MEM);
@@ -89,7 +99,7 @@ int main(void)
     w16(ROW, 2); w16(ROW + 2, 2); w16(ROW + 4 + 2 * 2, 1);
     kz_skin_stats st; memset(&st, 0, sizeof st);
     pthread_t t; pthread_create(&t, NULL, skin_job, (void*)1);
-    kz_skin_wait(mem, HDR, SKIN, 1000000, &st);
+    kz_skin_wait(mem, HDR, SKIN, 1000000, &st, NULL, NULL, NULL);
     w32(PAL, 101);   /* frame N+1's simulation: palette N+1 */
     pthread_join(t, NULL);
     printf("     job read palette %u, late=%lu stale=%lu wait=%uus\n", seen, st.late, st.stale, st.wait_us_max);
@@ -97,14 +107,14 @@ int main(void)
     CHECK(st.frames == 1 && st.busy == 1 && st.late == 1 && st.stale == 0, "counted late, not stale");
     CHECK(st.wait_us_max >= 4000 && st.wait_us_total >= 4000, "it waited for the job");
 
-    kz_skin_wait(mem, HDR, SKIN, 1000000, &st);
+    kz_skin_wait(mem, HDR, SKIN, 1000000, &st, NULL, NULL, NULL);
     CHECK(st.frames == 2 && st.busy == 1 && st.late == 1, "an idle frame is not counted");
 
     /* a font job left: counted busy, not waited for */
     idle_header();
     w32(LIST + 8, CMD); w32(LIST + 12, FONT_DESC);
     memset(&st, 0, sizeof st);
-    kz_skin_wait(mem, HDR, SKIN, 1000000, &st);
+    kz_skin_wait(mem, HDR, SKIN, 1000000, &st, NULL, NULL, NULL);
     CHECK(st.busy == 1 && st.late == 0 && st.stale == 0 && st.wait_us_total == 0, "a font job left: busy, no wait");
 
     /* 3: the job never frees its slot. */
@@ -112,15 +122,40 @@ int main(void)
     w16(ROW + 4 + 2 * 1, 0);
     memset(&st, 0, sizeof st);
     struct timespec a; clock_gettime(CLOCK_MONOTONIC, &a);
-    kz_skin_wait(mem, HDR, SKIN, 3000, &st);
+    kz_skin_wait(mem, HDR, SKIN, 3000, &st, NULL, NULL, NULL);
     const long us = kz_skin_us_since(&a);
     CHECK(st.late == 1 && st.stale == 1, "a job that never ends: stale after the timeout");
     CHECK(us >= 3000 && us < 500000, "the timeout bounds the wait");
 
     /* the wait off (KZ_SKIN_SYNC_US=0): counted stale at once */
     memset(&st, 0, sizeof st);
-    kz_skin_wait(mem, HDR, SKIN, 0, &st);
+    kz_skin_wait(mem, HDR, SKIN, 0, &st, NULL, NULL, NULL);
     CHECK(st.late == 1 && st.stale == 1 && st.wait_us_max == 0, "wait off: counted, not waited");
+
+    /* 4: an untaken skinning job at ticket 1, claimed between the two reads */
+    idle_header();
+    w32(LIST + 8, CMD); w32(LIST + 12, SKIN_DESC);
+    w16(ROW + 2, 1);
+    between = claim;
+    CHECK(kz_skin_busy(mem, HDR, SKIN), "a claim between the two reads: still busy");
+    between = NULL;   /* not run when the untaken job is seen first */
+    /* the same claim read half-way: the new ticket, the old (free) slots */
+    idle_header();
+    w32(LIST + 8, CMD); w32(LIST + 12, SKIN_DESC);
+    w16(ROW + 2, 2);
+    locks = 0;
+    CHECK(!kz_skin_busy(mem, HDR, SKIN), "a half-written commit reads idle without the lock");
+    CHECK(kz_skin_busy_sure(mem, HDR, SKIN, lock_finish_commit, unlock_none) && locks == 1, "confirmed busy under the lock");
+    idle_header();
+    locks = 1;   /* no commit in flight */
+    CHECK(!kz_skin_busy_sure(mem, HDR, SKIN, lock_finish_commit, unlock_none) && locks == 2, "idle confirmed once under the lock");
+    memset(&st, 0, sizeof st);
+    w16(ROW + 2, 2); w32(LIST + 8, CMD); w32(LIST + 12, SKIN_DESC); w16(ROW + 4 + 2 * 2, 0xFFFF);
+    locks = 0;
+    pthread_create(&t, NULL, skin_job, (void*)1);
+    kz_skin_wait(mem, HDR, SKIN, 1000000, &st, lock_finish_commit, unlock_none, NULL);
+    pthread_join(t, NULL);
+    CHECK(st.late == 1 && st.stale == 0 && st.wait_us_max >= 4000, "the wait holds for a job only the lock shows");
 
     free(mem);
     if (fails) { fprintf(stderr, "%d check(s) failed\n", fails); return 1; }

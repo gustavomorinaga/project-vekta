@@ -20,14 +20,13 @@ developers are linked.
 - **First-person weapon "ghosting" and shaking on slow or busy processors (updated 2026-12-11).** In busy places
   (the concrete yard with the Helghast dropships in chapter 9, "Hidden Pasts", identified by the maintainer on
   2026-11-12), the whole first-person weapon could show the same pose two frames running while the world moved, or
-  shake; the PS3's motion blur then doubles it. Reported at 144 Hz, and at 60 fps on a slow processor (#121). One
-  cause is fixed for the next release: the game rewrote the bone matrices while the previous frame's skinning jobs
-  could still be waiting. In a replay of the yard on two cores, frames simulated with skinning still pending fell
-  from about 9,700 to 20 or 30 of 13,745 (2026-12-11), at a cost of 2 to 6 % of the uncapped replay's frame rate; the
-  frames themselves were not inspected, so whether the weapon looks steady there is not confirmed yet. A wait that
-  reaches its 10 ms bound still lets one through (`KZ_SKIN_SYNC_US` sets the bound). Workarounds before the fix: play
-  at 60 Hz, or set `KZ_JM_SKIP_US=10` (about 15 % slower in Level 7). Details:
-  [dev/weapon-skin-sync.md](dev/weapon-skin-sync.md).
+  shake; the PS3's motion blur then doubles it. Reported at 144 Hz, and at 60 fps on a slow processor (report 5 in
+  #121 is similar). A probable cause is addressed for the next release, not yet confirmed by looking at the frames:
+  the game rewrote the bone matrices while the previous frame's skinning jobs could still be waiting. In a replay of
+  the yard on two cores, frames simulated with skinning still pending fell from about 9,700 to 20 or 30 of 13,745
+  (2026-12-11); paced at 60 fps the frame rate did not change, uncapped it fell 2 to 6 %. A wait that reaches its
+  10 ms bound still lets one through (`KZ_SKIN_SYNC_US` sets the bound). Workarounds before the fix: play at 60 Hz,
+  or set `KZ_JM_SKIP_US=10` (about 15 % slower in Level 7). Details: [dev/weapon-skin-sync.md](dev/weapon-skin-sync.md).
 - **First-person weapon shaking in the 144 Hz mode (2026-11-12).** In the same yard of chapter 9, "Hidden Pasts",
   looking towards the rock face and the crashed dropship, the first-person weapon shakes strongly while the character
   model looks right. Three F12 captures (3 frames each) show the weapon moving in uneven steps (for example about 0.20
