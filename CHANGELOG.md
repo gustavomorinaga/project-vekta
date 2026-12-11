@@ -7,6 +7,12 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- The shader cache no longer loses pipelines or grows without end (patch 2113). A pipeline list cut short, by a run
+  that ended while it was writing, lost every pipeline added after it, so those were compiled again in every later
+  run; some pipelines were also added again on every run. The list is now cleaned when the game starts, and compiled
+  shaders no listed pipeline uses (left behind by an update, for example) are removed after 30 days.
+
 ## [0.8.2] - 2026-12-08 (pre-release)
 
 ### Fixed

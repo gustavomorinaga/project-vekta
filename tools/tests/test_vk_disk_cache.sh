@@ -5,6 +5,9 @@
 # (2087) were all off: a tester's log had no "shader cache: translator" line. Checks: test_vk_disk_cache.c (the
 # folder pick, a replace over an existing file, the pipelines.bin header check); the backend uses them and logs the
 # folder; the port gives Windows its own folder (work/vk-cache) and the uninstaller removes it.
+# Since 2113 (2026-12-11), the pipeline list: a torn tail cut and the list rewritten whole before anything is
+# appended (a run on 2026-12-09 lost every record appended after 100 torn bytes), every key read counted as written
+# (velocity records were appended again each run), the SPIR-V files no listed pipeline uses removed after 30 days.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KZ_ROOT="$ROOT"; . "$ROOT/tools/env.sh"
@@ -32,6 +35,17 @@ if not m or 'rsx_vk_pcache_header_ok(' not in m.group(1): fails.append('pipeline
 m = re.search(r'static void set_edat_cache\(\)\n\{(.*?)\n\}\n', main, re.S)
 if not m or not re.search(r'#ifdef _WIN32\n(?:.*\n)*?\s*setenv\("PS3RECOMP_VK_CACHE", \(std::string\(ppu_vfs_root\) \+ "/\.\./vk-cache"\)\.c_str\(\), 0\);\n#endif', m.group(1)):
     fails.append('the port does not give Windows work/vk-cache')
+m = re.search(r'static void vk_plist_start\(void\)\n\{(.*?)\n\}\n', be, re.S)
+if not m: fails.append('vk_plist_start not found')
+else:
+    body = m.group(1)
+    if 'rsx_vk_plist_clean(' not in body or 'vk_cache_write(path, buf, clean)' not in body:
+        fails.append('pipelines.list is not cleaned and rewritten before it is appended to')
+    if '"wb"' in body or 'fopen(path, "ab")' not in body: fails.append('pipelines.list is opened other than for appending')
+    if 'rsx_vk_spv_sweep(' not in body: fails.append('the unused SPIR-V files are never removed')
+    seed, skip = body.find('s_pl.added[a] = key'), body.find('rsx_vk_plist_rec_wanted(')
+    if seed < 0 or skip < 0 or seed > skip:
+        fails.append('a list record skipped at start (velocity) is not counted as written, so it is appended again')
 if 'Type: filesandordirs; Name: "{app}\\work\\vk-cache"' not in iss: fails.append('the uninstaller leaves work\\vk-cache')
 for f in fails: print('FAIL:', f)
 print('test_vk_disk_cache (backend, port, installer):', 'FAIL' if fails else 'ok')
