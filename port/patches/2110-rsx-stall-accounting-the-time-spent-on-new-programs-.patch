@@ -24,13 +24,13 @@ single program or pipeline that took at least that long, with how the
 pipeline was made (driver, listed and built here, waited for). It is 0,
 no line, unless the program sets it. RSX_PIPE_STATS is unchanged.
 ---
- libs/video/rsx_draw_engine.c    | 33 +++++++++++++++++++++++++++++++--
+ libs/video/rsx_draw_engine.c    | 35 +++++++++++++++++++++++++++++++++--
  libs/video/rsx_draw_engine.h    | 19 +++++++++++++++++++
  libs/video/rsx_vulkan_backend.c |  3 ++-
- 3 files changed, 52 insertions(+), 3 deletions(-)
+ 3 files changed, 54 insertions(+), 3 deletions(-)
 
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index 88c72c0..7a87bb4 100644
+index 88c72c0..a847012 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
 @@ -456,6 +456,31 @@ static u64 eng_now_ns(void)
@@ -65,18 +65,29 @@ index 88c72c0..7a87bb4 100644
  static u32 eng_pipeline_slot(u64 key)
  {
      return (u32)((key ^ (key >> 29)) * 0x9E3779B97F4A7C15ull >> 40) & (ENG_PIPELINE_INDEX - 1u);
-@@ -1663,8 +1688,10 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
-                               u32 into)
- {
-     PS3_TRACE_BEGIN(_tr);
+@@ -1848,8 +1873,10 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+                  * and the levels to upload would not all exist). */
+                 const u32 into = (g.be->texture_upload_ordered && depth <= 1 &&
+                                   e->levels == levels) ? e->handle : 0u;
++                const u64 t0 = eng_now_ns();
+                 const u32 fresh = eng_texture_upload(location, offset, fmt, w, h,
+                                                      levels, pitch, cube, remap, depth, into);
++                rsx_stall_add(RSX_STALL_TEX_UPDATE, t0, "texture");
+                 if (fresh && !into) {
+                     g.be->texture_release(g.be->user, e->handle);
+                     e->handle = fresh;
+@@ -1894,8 +1921,10 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+     { int readable = 0;
+       e.content_hash = eng_texture_content_hash(location, offset, span, &readable);
+       e.sparse_hash = eng_texture_sparse_hash(location, offset, span, &readable); }
 +    const u64 t0 = eng_now_ns();
-     u32 _r = eng_texture_upload_body(location, offset, fmt, w, h, levels, pitch, cube,
-                                      remap, depth, into);
-+    rsx_stall_add(into ? RSX_STALL_TEX_UPDATE : RSX_STALL_TEX_NEW, t0, "texture");
-     PS3_TRACE_END(_tr, "tex_upload", 0);
-     return _r;
- }
-@@ -2596,7 +2623,7 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
+     e.handle = eng_texture_upload(location, offset, fmt, w, h, levels, pitch,
+                                   cube, remap, depth, 0u);
++    rsx_stall_add(RSX_STALL_TEX_NEW, t0, "texture");
+     if (e.handle && evicted) g.be->texture_release(g.be->user, evicted);
+     if (e.handle || !evicted) g.textures[index] = e;
+     return e.handle;
+@@ -2596,7 +2625,7 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
      }
      if (g.n_pipelines >= ENG_MAX_PIPELINES) return 0;
  
@@ -85,7 +96,7 @@ index 88c72c0..7a87bb4 100644
      u32 handle = 0;
      int vi = 1, fi = 1;
      u32 nconst = 0;
-@@ -2707,7 +2734,9 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
+@@ -2707,7 +2736,9 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
                  vi, fi, nconst, (unsigned long long)fp_hash,
                  handle ? "ok" : "FAILED (draw dropped)"); }
  

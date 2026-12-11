@@ -70,6 +70,9 @@ of them a quarter of the frame the cause is `movie` (a movie open), `2D screen` 
 screen) or `unaccounted` (game code, a file read, the driver or the system: not measured). The times are seconds of
 the monotonic clock; on Linux the same clock as the `[rsx pipe]` and `[rsx stall]` lines (not checked on Windows).
 
+Status, 2026-12-11: built and linked on Linux and checked by the host test `tools/tests/test_stall_log.sh` only.
+Not yet run in the game and not yet built for Windows, so no `[kz-stall]` line from a real stutter is on record.
+
 ## Soak tests
 
 `KZ_ROUTE_LOOP=<n>` replays the route n times in a row in one process (always loose, as `KZ_ROUTE_LOOSE=1`, in God
