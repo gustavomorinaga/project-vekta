@@ -186,3 +186,15 @@ Level 4 route, loose, 17284 frames, 144 Hz game clock, headless, each run alone 
 - A soak of several hours, with and without ASan.
 - The thread CPU and memory lines on a real Windows machine: checked under Wine only (2026-12-11,
   `tools/wine-host-tests.sh`, `test_perf_threads`).
+- `KZ_PROF` on Windows (scoped 2026-12-11, not built). `prof.cpp` is Linux only: a per-thread CPU-time timer sends
+  `SIGPROF`, the handler takes the interrupted instruction pointer from the signal context, and `/proc/self/maps`
+  places it. Windows has no per-thread CPU-time timer and no signal into a running thread, so its path would be a
+  sampler thread that every millisecond suspends each of the process's threads (the Toolhelp32 list of
+  `perf_threads.h`), reads its `Rip` with `GetThreadContext` (`CONTEXT_CONTROL`) and resumes it. That is wall-time
+  sampling, as `KZ_PROF_WALL=1`; skipping a thread whose `QueryThreadCycleTime` has not moved since its last sample
+  would come close to CPU-time sampling. The call stack (`KZ_PROF_STACK`) would be unwound with `RtlVirtualUnwind`
+  on a copy of the stack, as the hang watchdog in `crash_report.c` already does; the `.maps` file would list the
+  loaded modules and their bases (`EnumProcessModules`, `GetModuleInformation`), and `tools/prof_report.py` would
+  symbolize against `KZ1HD.exe` with `llvm-addr2line` instead of `addr2line` on an ELF. Roughly 200 lines in
+  `prof.cpp` and a change to `prof_report.py`: worth doing when a Windows run is slower than Linux on the same PC
+  and the `[perf]` thread lines do not say why.
