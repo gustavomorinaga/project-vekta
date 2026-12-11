@@ -47,7 +47,8 @@ with tempfile.TemporaryDirectory() as t:
         open(os.path.join(ab, tag + ".pid"), "w").write("500\n")
     open(os.path.join(ab, "05-A.log"), "w").write("[route] started\n")   # a run that did not finish
     rc, d = run_json([sys.executable, os.path.join(ROOT, "tools/perf/ab_report.py"), "--json", ab])
-    check(rc == 0 and d is not None, "ab_report --json prints JSON")
+    # the unfinished run is not accepted (tools/perf/routes.py): exit status 1, the finished pairs still reported
+    check(rc == 1 and d is not None, "ab_report --json prints JSON and exits 1 for the unfinished run")
     if d:
         check(d["schema_version"] == 1 and d["report"] == "ab", "ab_report: schema and report")
         check(d["pairs"] == 2, f"ab_report: 2 pairs, got {d['pairs']}")
@@ -58,8 +59,9 @@ with tempfile.TemporaryDirectory() as t:
         check(diff["fps"]["ci95"] is not None, "ab_report: an interval with two pairs")
         check("main_ms" in diff, "ab_report: main thread CPU per frame from the pid file")
         check(d["runs"][0]["main_pct"] == 90.0, "ab_report: the main thread's share")
+        check(d["accepted"] is False and d["runs"][4]["accepted"] is False, "ab_report: the unfinished run fails")
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools/perf/ab_report.py"), ab], capture_output=True, text=True)
-    check(r.returncode == 0 and "2 pairs; paired difference" in r.stdout, "ab_report: the text report still prints")
+    check(r.returncode == 1 and "2 pairs; paired difference" in r.stdout, "ab_report: the text report still prints")
 
     # frametimes show: one file of 4 ms frames, one of 5 ms
     a, b = os.path.join(t, "a.txt"), os.path.join(t, "b.txt")
