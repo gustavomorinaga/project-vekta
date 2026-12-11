@@ -88,7 +88,7 @@ if len(args) != 1:
     sys.exit("usage: ab_report.py [--json] <out dir>")
 d = args[0]
 setup = open(os.path.join(d, "setup.txt")).read() if os.path.exists(os.path.join(d, "setup.txt")) else ""
-m = re.search(r"^route (\S+)", setup, re.M)
+m = re.search(r"^route (.+?)(?: level \d+ pairs|$)", setup, re.M)   # ab.sh: "route <route> level <n> pairs ..."
 route = os.path.basename(m[1])[:-len(".route")] if m and m[1].endswith(".route") else m[1] if m else None
 row = routes.load().get(route) if route else None
 runs, verdict = [], {}
