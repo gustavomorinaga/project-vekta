@@ -69,7 +69,8 @@ applies with `core.autocrlf` off whatever your Git configuration says, since 0.8
 | Movies | `ffmpeg` | loaded at run time; without it the game runs and skips the movies |
 | Windows cross build | nothing more: `tools/build-win.sh` fetches its pinned toolchain on the first run | (`KZ_WIN_TOOLCHAIN=system`: `mingw-w64-gcc` and, from the AUR, `mingw-w64-sdl2 mingw-w64-zlib mingw-w64-glslang`) |
 
-Other distributions have the same packages under their own names. CMake and Ninja come from the venv:
+Other distributions have the same packages under their own names; glslang needs its development files too (Debian
+and Ubuntu: `glslang-dev glslang-tools`; without them every frame is black). CMake and Ninja come from the venv:
 
 ```sh
 python3 -m venv work/venv
