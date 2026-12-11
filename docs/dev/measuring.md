@@ -54,6 +54,22 @@ thread, keeps the executable's name, the name `pgrep -x` and `pkill -x` look for
 `tools/perf/route_play.sh` run also leaves `<prefix>.run.json` (`tools/perf/run_manifest.py`): the commit and whether
 the tree was dirty, the binary's sha256, the GPU and driver, and the `[kz-sys]` session header.
 
+## Stall log
+
+Always on, in every run and so in every player's `play.log`: a `[kz-stall]` line for each frame of
+50 ms or more and an `[rsx stall]` line for each single program or pipeline the RSX thread waited 20 ms or more for.
+`KZ_STALL_MS=<frame ms>[,<wait ms>]` changes both (`0` turns that part off; `KZ_STALL_MS=0` alone turns both off).
+The `[kz-stall]` line names the cause that took a quarter of the frame or more and lists every measured one:
+
+    [kz-stall] 812.345 s, frame 48211: 73.4 ms, cause pipeline; program 1 in 3.2 ms, pipeline 2 in 61.0 ms, unaccounted 9.2 ms
+
+`program` is a new program pair (decompile and shader modules), `pipeline` a new pipeline variant (the driver's
+create, or the wait for a prewarm worker), `texture new` a texture's first creation and upload (`vkAllocateMemory`
+included), `texture update` a cached texture uploaded again (patch 2110 measures these on the RSX side). With none
+of them a quarter of the frame the cause is `movie` (a movie open), `2D screen` (no 3D picture: a menu or a loading
+screen) or `unaccounted` (game code, a file read, the driver or the system: not measured). The times are seconds of
+the monotonic clock; on Linux the same clock as the `[rsx pipe]` and `[rsx stall]` lines (not checked on Windows).
+
 ## Soak tests
 
 `KZ_ROUTE_LOOP=<n>` replays the route n times in a row in one process (always loose, as `KZ_ROUTE_LOOSE=1`, in God

@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Fri, 11 Dec 2026 00:12:09 -0300
+Subject: [PATCH] rsx: stall accounting, the time spent on new programs,
+ pipelines and textures
+
+A player's log cannot tell a shader hitch from a texture hitch today:
+RSX_PIPE_STATS prints every pipeline, but only when it was set before the
+run, and texture creation is not timed at all. Reports of stutter (a
+pipeline built mid-frame, a burst of 40 to 56 textures created at once,
+about 8 ms each inside vkAllocateMemory) all look the same in play.log.
+
+The draw engine now keeps, by cause, the time spent and the count of:
+new program pairs (decompile + shader modules, eng_pipeline_get's miss
+path), new pipeline variants (vk_eng_variant: the driver's create, or the
+wait for a prewarm worker), textures seen for the first time (create +
+upload) and cached textures uploaded again. Each is one clock read per
+new object, never per draw. rsx_stall_read returns the running totals; a
+caller that reads them at every present gets each frame's share, and can
+log the cause of a long frame.
+
+rsx_stall_wait_log_ns, when set, logs one "[rsx stall]" line for each
+single program or pipeline that took at least that long, with how the
+pipeline was made (driver, listed and built here, waited for). It is 0,
+no line, unless the program sets it. RSX_PIPE_STATS is unchanged.
+---
+ libs/video/rsx_draw_engine.c    | 33 +++++++++++++++++++++++++++++++--
+ libs/video/rsx_draw_engine.h    | 19 +++++++++++++++++++
+ libs/video/rsx_vulkan_backend.c |  3 ++-
+ 3 files changed, 52 insertions(+), 3 deletions(-)
+
+diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
+index 88c72c0..7a87bb4 100644
+--- a/libs/video/rsx_draw_engine.c
++++ b/libs/video/rsx_draw_engine.c
+@@ -456,6 +456,31 @@ static u64 eng_now_ns(void)
+     return (u64)a.tv_sec * 1000000000ull + (u64)a.tv_nsec;
+ }
+ 
++u64 rsx_stall_now_ns(void) { return eng_now_ns(); }
++
++static u64 s_stall_ns[RSX_STALL_N];
++static u32 s_stall_n[RSX_STALL_N];
++u64 rsx_stall_wait_log_ns;
++
++void rsx_stall_add(int cause, u64 t0_ns, const char* what)
++{
++    const u64 ns = eng_now_ns() - t0_ns;
++    __atomic_fetch_add(&s_stall_ns[cause], ns, __ATOMIC_RELAXED);
++    __atomic_fetch_add(&s_stall_n[cause], 1u, __ATOMIC_RELAXED);
++    const u64 lim = __atomic_load_n(&rsx_stall_wait_log_ns, __ATOMIC_RELAXED);
++    if (lim && ns >= lim && cause <= RSX_STALL_PIPELINE)
++        fprintf(stderr, "[rsx stall] %.3f s: %s %.1f ms (%s)\n", (t0_ns + ns) / 1e9,
++                cause == RSX_STALL_PROGRAM ? "program" : "pipeline", ns / 1e6, what);
++}
++
++void rsx_stall_read(u64 ns[RSX_STALL_N], u32 count[RSX_STALL_N])
++{
++    for (int i = 0; i < RSX_STALL_N; i++) {
++        ns[i] = __atomic_load_n(&s_stall_ns[i], __ATOMIC_RELAXED);
++        count[i] = __atomic_load_n(&s_stall_n[i], __ATOMIC_RELAXED);
++    }
++}
++
+ static u32 eng_pipeline_slot(u64 key)
+ {
+     return (u32)((key ^ (key >> 29)) * 0x9E3779B97F4A7C15ull >> 40) & (ENG_PIPELINE_INDEX - 1u);
+@@ -1663,8 +1688,10 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+                               u32 into)
+ {
+     PS3_TRACE_BEGIN(_tr);
++    const u64 t0 = eng_now_ns();
+     u32 _r = eng_texture_upload_body(location, offset, fmt, w, h, levels, pitch, cube,
+                                      remap, depth, into);
++    rsx_stall_add(into ? RSX_STALL_TEX_UPDATE : RSX_STALL_TEX_NEW, t0, "texture");
+     PS3_TRACE_END(_tr, "tex_upload", 0);
+     return _r;
+ }
+@@ -2596,7 +2623,7 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
+     }
+     if (g.n_pipelines >= ENG_MAX_PIPELINES) return 0;
+ 
+-    const u64 miss_t0 = eng_pipe_stats_on() ? eng_now_ns() : 0;
++    const u64 miss_t0 = eng_now_ns();
+     u32 handle = 0;
+     int vi = 1, fi = 1;
+     u32 nconst = 0;
+@@ -2707,7 +2734,9 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
+                 vi, fi, nconst, (unsigned long long)fp_hash,
+                 handle ? "ok" : "FAILED (draw dropped)"); }
+ 
+-    if (miss_t0) {
++    rsx_stall_add(RSX_STALL_PROGRAM, miss_t0, fixed ? "built-in, decompile + shader modules"
++                                                     : "decompile + shader modules");
++    if (eng_pipe_stats_on()) {
+         const u64 t1 = eng_now_ns();
+         fprintf(stderr, "[rsx pipe] %.3f s: new pipeline %u (%u so far) %.2f ms (decompile + backend create)\n",
+                 t1 / 1e9, handle, g.n_pipelines + 1u, (t1 - miss_t0) / 1e6);
+diff --git a/libs/video/rsx_draw_engine.h b/libs/video/rsx_draw_engine.h
+index ce1fdb3..b0fde6f 100644
+--- a/libs/video/rsx_draw_engine.h
++++ b/libs/video/rsx_draw_engine.h
+@@ -480,6 +480,25 @@ void rsx_draw_engine_write_topology_indices(u32 primitive, u32 source_refs,
+  * re-hashed every frame. */
+ extern void (*rsx_texture_seen_hook)(u8* bytes, u32 fmt, u32 w, u32 h, u32 span);
+ 
++/* Stall accounting: the time spent so far on the work that can make a frame
++ * long, by cause, for a log of slow frames kept by whoever presents
++ * (rsx_stall_read at each present, the difference to the last read is that
++ * frame's). Measured once per new object (a program, a pipeline, a texture
++ * upload), never per draw. */
++enum {
++    RSX_STALL_PROGRAM,     /* a new program pair: decompile + shader modules */
++    RSX_STALL_PIPELINE,    /* a new pipeline variant: driver create, or waiting for a worker */
++    RSX_STALL_TEX_NEW,     /* a texture seen for the first time: create (image, memory) + upload */
++    RSX_STALL_TEX_UPDATE,  /* a cached texture the guest changed, uploaded again */
++    RSX_STALL_N
++};
++void rsx_stall_add(int cause, u64 t0_ns, const char* what);
++void rsx_stall_read(u64 ns[RSX_STALL_N], u32 count[RSX_STALL_N]);
++u64  rsx_stall_now_ns(void);
++/* One "[rsx stall]" line for each single program or pipeline that took at
++ * least this long; 0 (the default) logs none. */
++extern u64 rsx_stall_wait_log_ns;
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index cabe61f..a343359 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -7112,7 +7112,7 @@ static VkPipeline vk_eng_variant(vk_eng_pipe* P, u32 topo_idx, int vel)
+     PS3_TRACE_BEGIN(_tr);
+     static int stats = -1;
+     if (stats < 0) { const char* e = getenv("RSX_PIPE_STATS"); stats = e && *e && *e != '0'; }
+-    const u64 t0 = stats ? vk_now_ns() : 0;
++    const u64 t0 = rsx_stall_now_ns();
+     const char* how = "driver";
+     vk_plist_entry* E = vk_plist_find(key);
+     if (E) {
+@@ -7145,6 +7145,7 @@ static VkPipeline vk_eng_variant(vk_eng_pipe* P, u32 topo_idx, int vel)
+             if (!E) vk_plist_add(&R, key);
+         }
+     }
++    rsx_stall_add(RSX_STALL_PIPELINE, t0, how);
+     if (stats) {
+         const u64 t1 = vk_now_ns();
+         fprintf(stderr, "[rsx pipe] %.3f s: variant %u/%u%s %.2f ms (%s)\n",

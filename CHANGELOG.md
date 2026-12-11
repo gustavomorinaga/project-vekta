@@ -7,6 +7,13 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Added
+- `play.log` now has a `[kz-stall]` line for every frame of 50 ms or more, saying what the game was doing meanwhile:
+  building a shader program or a pipeline, creating textures, a movie, a menu or loading screen, or none of those.
+  A long wait for one shader gets its own `[rsx stall]` line. A stutter report then shows whether it came from the
+  shader cache, a burst of new textures or something else. `KZ_STALL_MS` changes the limits or turns the lines off
+  ([docs/dev/measuring.md](docs/dev/measuring.md)).
+
 ## [0.8.2] - 2026-12-08 (pre-release)
 
 ### Fixed

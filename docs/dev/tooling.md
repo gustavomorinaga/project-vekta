@@ -44,6 +44,7 @@ the processes you started yourself.
 
 | Question | Tool | Read |
 |---|---|---|
+| Why did a frame stutter (shaders, textures, a load)? | the `[kz-stall]` and `[rsx stall]` lines, `KZ_STALL_MS` (always on) | [measuring.md](measuring.md), "Stall log" |
 | Frame times and CPU per thread of one run | `KZ_ROUTE_PLAY` (a recorded route), the `[perf]` lines, `KZ_PERF_OUT`, `KZ_PERF_EVERY` | [measuring.md](measuring.md) |
 | Is build B faster than build A, beyond noise? | `tools/perf/ab.sh`, then `tools/perf/ab_report.py [--json]` | [perf-bench.md](perf-bench.md) |
 | Compare two frame-time files | `tools/perf/frametimes.py show [--json]` | [measuring.md](measuring.md) |
