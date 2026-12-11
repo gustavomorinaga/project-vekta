@@ -38,8 +38,17 @@ else
   args+=(--dev /dev)
 fi
 (( NET )) || args+=(--unshare-net)
-# Wine keeps its server socket in /run/user/<uid>/wine when that folder exists (any earlier Wine run on a desktop
-# session); read-only, wineserver fails ("mkdir ...: Read-only file system"), so the sandbox gets an empty, private one
-run_wine="/run/user/$(id -u)/wine"
-[[ -d "$run_wine" ]] && args+=(--perms 0700 --tmpfs "$run_wine")
+# Wine keeps its server socket in /run/user/<uid>/wine and makes that folder when it is missing; read-only, wineserver
+# fails ("mkdir ...: Read-only file system"). So the sandbox gets a private, writable /run/user/<uid> (mode 0700, as
+# wineserver wants) with everything but wine/ bound back read-only: the Wayland, PipeWire, PulseAudio and D-Bus
+# sockets --gpu runs use stay reachable, and wine/ is always the sandbox's own.
+run_user="/run/user/$(id -u)"
+if [[ -d "$run_user" ]]; then
+  args+=(--perms 0700 --tmpfs "$run_user")
+  shopt -s nullglob dotglob
+  for e in "$run_user"/*; do
+    [[ "${e##*/}" == wine ]] || args+=(--ro-bind-try "$e" "$e")
+  done
+  shopt -u nullglob dotglob
+fi
 exec bwrap "${args[@]}" -- "$@"
