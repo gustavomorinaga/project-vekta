@@ -104,9 +104,9 @@ tools/build.sh               # work/build/KZ1HD
 python3 tools/kzbuild.py data  # only without a decrypted data_ps3.psarc: opens the game's .edat once (about a minute)
 ```
 
-- `tools/lift.sh` translates with all your cores; the build has about 220 steps, and the lifted PPU code takes
-  most of the time and memory. On a machine with little memory, build with fewer jobs: `ninja -C work/build -j N`
-  after `tools/build.sh` has configured it.
+- `tools/lift.sh` and `tools/build.sh` run as many jobs as the free memory and the physical cores allow (1.5 GiB
+  each, at most 16, the rule `tools/install.sh` uses); the build has about 220 steps, and the lifted PPU code takes
+  most of the time and memory. `KZ_JOBS=N` sets the number.
 - These scripts run `tools/kzbuild.py patch`, `lift`, `vfs` and `build`: the steps are Python, so the same code will
   build on Windows (`tools/kzbuild.py env` prints the paths they use).
 - `KZ_MARCH` sets the CPU target (default `x86-64-v3`, AVX2; `x86-64-v4` for AVX-512 machines). For
