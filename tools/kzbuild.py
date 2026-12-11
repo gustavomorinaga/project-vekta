@@ -45,6 +45,12 @@ PATH_VARS = ("KZ_GAME", "KZ_EBOOT", "KZ_PSARC", "KZ_WORK", "KZ_VFS", "PS3RECOMP_
 EDAT_NAME = "data_ps3.psarc.edat"
 
 
+# ps3recomp files the downloads leave out (tools/release/assemble_payload.py, pack_source.py): the EDAT reader and
+# the SDATA decryptor hold the NPDRM format's keys, and the port builds neither (patch 4023). Patches that change them
+# skip them where they are missing; the patched tree is the same without them.
+LEFT_OUT = ("libs/filesystem/edat.c", "runtime/ppu/sdata_decrypt.h")
+
+
 class Fail(Exception):
     pass
 
@@ -246,6 +252,7 @@ def cmd_patch(e, a):
                    "  git -C third_party/ps3recomp config core.autocrlf false\n"
                    "  git -C third_party/ps3recomp rm -r -q --cached . && git -C third_party/ps3recomp reset -q --hard")
     series = read_series(root)
+    absent = [f for f in LEFT_OUT if not os.path.isfile(os.path.join(sub, f))]
     # Patch a scratch copy (no git metadata), then sync it into the tree.
     new = pt + ".new"
     shutil.rmtree(new, ignore_errors=True)
@@ -263,14 +270,14 @@ def cmd_patch(e, a):
         noeol = [g, "-c", "core.autocrlf=false", "-c", "core.eol=lf", "apply", "--verbose", "--whitespace=nowarn"]
         if inside:
             rel = os.path.relpath(new, root).replace(os.sep, "/")
-            argv, cwd = noeol + [f"--directory={rel}", p], root
+            argv, cwd = noeol + [f"--directory={rel}"] + [f"--exclude={rel}/{f}" for f in absent] + [p], root
         else:
-            argv, cwd = noeol + [p], new
+            argv, cwd = noeol + [f"--exclude={f}" for f in absent] + [p], new
         r = subprocess.run(argv, env=ge, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                            errors="replace")
         if r.returncode:
             raise Fail(r.stdout.rstrip())
-        if not re.search(r"^Applied patch .* cleanly", r.stdout, re.M):
+        if not re.search(r"^Applied patch .* cleanly" + (r"|^Skipped patch " if absent else ""), r.stdout, re.M):
             raise Fail(f"patch port/patches/{name} did not apply: {r.stdout.rstrip()}")
     print(f"applied {len(series)} patches", flush=True)
     os.makedirs(pt, exist_ok=True)

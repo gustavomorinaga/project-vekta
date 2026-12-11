@@ -7,6 +7,16 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Changed
+- No download carries a key any more. The game's data archive (`data_ps3.psarc.edat`) is now opened by your own
+  RPCS3 on every route, as the EBOOT already was: "Use my RPCS3 install" and "From my disc" have RPCS3 decrypt a copy
+  of it into `work/prep/data_ps3.psarc` before the build (a few minutes more, 3.1 GB in `work`), and "I have the
+  files ready" asks for the decrypted `data_ps3.psarc`. The port's runtime no longer opens `.edat` files: ps3recomp's
+  EDAT reader and SDATA decryptor are not built (patch 4023) and are left out of the release folders and the source
+  archive, and the release scrub refuses a key-like constant in any file ([docs/LEGAL.md](docs/LEGAL.md)). The
+  "Preparing the game's data" step after the build now does nothing, and an earlier install's `work/edat-cache`
+  (3.1 GB) is no longer read and can be deleted.
+
 ## [0.8.2] - 2026-12-08 (pre-release)
 
 ### Fixed

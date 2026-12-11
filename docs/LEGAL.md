@@ -45,17 +45,15 @@ static recompilation port.
 ## Decryption
 
 The game's files on the disc and from the Store are encrypted. This project does not distribute the game in any
-form, and it does not explain how to decrypt anything. When a step needs a decrypted file:
+form, and it does not explain how to decrypt anything. When a step needs a decrypted file (the game's EBOOT and its
+data archive), the player's own RPCS3, downloaded from RPCS3's official releases, decrypts a copy of the player's own
+files, running as a separate program on the player's computer. The port itself opens no encrypted file.
 
-- the player's own RPCS3, downloaded from RPCS3's official releases, decrypts a copy of the player's own files,
-  running as a separate program on the player's computer; and
-- for the disc's data archive, the port's runtime (ps3recomp's EDAT reader) opens the archive with the key the game
-  itself passes to the system at start, as a PS3 does.
-
-The repository holds no key. The downloads include ps3recomp (MIT), whose EDAT reader carries the EDAT format's
-fixed keys; the archive's own key comes from the player's game at run time. ps3recomp's `tools/extract_jobmods.py`,
-which holds keys of its own and which the port never runs, is left out of every download. Moving the disc's data
-archive to the player's RPCS3 too, so that no download carries a key, is planned for 0.9.0.
+The repository holds no key, and since 0.9.0 neither do the downloads. They include ps3recomp (MIT) without the three
+files of it that hold keys: its EDAT reader and SDATA decryptor, which the port no longer builds (patch 4023), and its
+`tools/extract_jobmods.py`, which the port never runs. The release scrub refuses a key-like constant in any file of
+a download. Up to 0.8.2 the downloads carried the EDAT reader with the EDAT format's fixed keys, and the port's
+runtime opened the disc's data archive with the key the game passes to the system at start.
 
 ## Using the game you own
 
