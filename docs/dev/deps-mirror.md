@@ -33,10 +33,17 @@ fresh copy with the tools found by `PATH`, so no path of the machine reaches the
 members and one fixed time, so that the same pins make the same bytes (two builds on the maintainer's machine, in
 different folders, gave the same SHA-256 for both archives, 2026-12-11). It runs on Linux only.
 
+The source is taken from FFmpeg's own site first, as the workflow does: `ffmpeg-src`'s `url` exists only once the
+release is published, and `build_ffmpeg.py` does not fall back to `upstream_url` by itself.
+
 ```sh
-tools/release/fetch_toolchain.py --only zig,llvm-mingw-linux,ffmpeg-src   # the toolchains and the source
-KZ_JOBS=4 tools/release/build_ffmpeg.py --out work/ffmpeg-build           # both builds and their .sha256
+tools/release/fetch_toolchain.py --only zig,llvm-mingw-linux                        # the toolchains
+tools/release/mirror_deps.py --names ffmpeg-src --out work/ffmpeg-build              # the source, from upstream_url, checked against its pin
+KZ_JOBS=4 tools/release/build_ffmpeg.py --out work/ffmpeg-build --offline            # both builds and their .sha256
 ```
+
+`tools/movie-check.sh` then decodes every movie of the game with the result (`KZ_FFMPEG=<the unpacked archive>`;
+`--win` builds the Windows checker to run beside the DLLs on Windows).
 
 ## Moving the FFmpeg pin
 
@@ -46,7 +53,9 @@ tag: a published tag or asset is never replaced.
 1. In `toolchain.json`, change `ffmpeg-src`'s `version`, `sha256` and the tag in its `url` (check the tarball's
    signature, `ffmpeg-<version>.tar.xz.asc`, with FFmpeg's release signing key), and the `version` of `ffmpeg` and
    `ffmpeg-linux` (`<FFmpeg version>-vekta<n>`). Set their `sha256` to `TO-FILL` and run
-   `tools/release/build_ffmpeg.py --out <dir> --fill`, which writes the hashes of what it built.
+   `tools/release/mirror_deps.py --names ffmpeg-src --out <dir>` (the new tag does not exist yet, so the source comes
+   from `upstream_url`), then `tools/release/build_ffmpeg.py --out <dir> --offline --fill`, which writes the hashes
+   of what it built. Run `tools/movie-check.sh` with each build (Linux, and `--win` on Windows) before merging.
 2. Merge it, then run the **deps-mirror** workflow (Actions, "Run workflow") from the branch it was merged into
    (until it publishes, the new `url`s do not exist and the builds that fetch FFmpeg fail): first without `publish`
    (a dry run: it downloads the source, checks its pin, builds both archives again with `--strict`, which fails

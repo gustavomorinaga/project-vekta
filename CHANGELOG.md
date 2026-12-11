@@ -8,9 +8,9 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Changed
-- The movies now play with the port's own FFmpeg build instead of BtbN's: FFmpeg 9.0.3 with only what the game's 30
-  movies need (the AVI demuxer, the MPEG-4 Part 2 and MP3 decoders), no other library built in, under the
-  LGPL-2.1-or-later (BtbN's build was LGPL-3.0 and carried dozens of other libraries). Its libraries are about 3.3
+- FFmpeg, which plays the movies, is now the port's own minimal build instead of BtbN's: FFmpeg 9.0.3 with only what
+  the game's 30 movies need (the AVI demuxer, the MPEG-4 Part 2 and MP3 decoders), no other library built in, under
+  the LGPL-2.1-or-later (BtbN's build was LGPL-3.0 and carried dozens of other libraries). Its libraries are about 3.3
   MB on Linux and 3.7 MB on Windows instead of about 120 MB. It is built by `tools/release/build_ffmpeg.py` with the
   pinned Zig and llvm-mingw, which refuses a library that is not LGPL version 2.1 or later, and served with FFmpeg's
   source and the script from this repository's release `deps-ffmpeg-9.0.3-vekta1`
