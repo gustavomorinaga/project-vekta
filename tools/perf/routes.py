@@ -7,7 +7,7 @@
 
 A replay passes when its log (port/kz1hd/route.cpp's [route] lines) shows a full replay, "replay ended" with every
 route event consumed and no desync, the registered frame and event counts, and an outcome the registry accepts:
-"none" (no difference from the route) or the first difference as rng@<line>=<now> (the global random generator
+"none" (no difference from the route; it passes on every route that accepts anything) or the first difference as rng@<line>=<now> (the global random generator
 0x012D8018, "random state ... differs"), rng2@<line>=<now> ("second random state differs") or pos@<line> ("position
 differs"); the first is the one with the lowest route line. A route not in the registry accepts only "none".
 KZ_ROUTE_REGISTRY names another registry file (the host test uses it). docs/dev/perf-bench.md, "The route registry".
@@ -78,7 +78,8 @@ def accept(text, row):
         for key in ("frames", "events"):
             if row[key] != "-" and str(o[key]) != row[key]:
                 return False, f"{o[key]} {key}, the registry says {row[key]}"
-    if o["signature"] not in accepted:
+    # an exact replay is the route itself: it passes on every route that accepts anything (not a source route)
+    if o["signature"] not in accepted and not (o["signature"] == "none" and accepted):
         return False, f"outcome {o['signature']} is not accepted ({','.join(accepted) or '-'})"
     return True, o["signature"]
 

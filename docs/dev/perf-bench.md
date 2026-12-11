@@ -57,7 +57,7 @@ difference from the route (the lowest route line in the `[route] ... differs` li
 
 | Signature | Meaning |
 |---|---|
-| `none` | no difference from the route |
+| `none` | no difference from the route; passes on every route that accepts anything, listed or not |
 | `rng@<line>=<now>` | the global random generator `0x012D8018` first differs at route line `<line>`, with value `<now>` |
 | `rng2@<line>=<now>` | the second random state first differs at `<line>`, with value `<now>` |
 | `pos@<line>` | the player's position first differs at `<line>` |

@@ -44,7 +44,8 @@ POS = "[route] position differs at line 35191 after 10112 frames: recorded 1 2 3
 DESYNC = "[route] first desync at line 31232 after 8976 frames (the game asked for a frame, the route has a pad read): going on loose"
 REG = ("# test registry\n" + "\t".join(routes.COLS) + "\n" +
        "r1\t1\tLevel 1\t144\tyes\tab\t1000\t4000\tnone,rng@2804=0958197a,rng2@29956=494e68fc\tsave\tnotes\n"
-       "src\t1\tLevel 1\t60\tno\tsource\t-\t-\t-\tsave\tnotes\n")
+       "src\t1\tLevel 1\t60\tno\tsource\t-\t-\t-\tsave\tnotes\n"
+       "nonone\t1\tLevel 1\t60\tyes\tab\t1000\t4000\trng2@307=949ff527\tsave\tnotes\n")
 
 with tempfile.TemporaryDirectory() as t:
     reg = os.path.join(t, "routes.tsv")
@@ -72,6 +73,7 @@ with tempfile.TemporaryDirectory() as t:
     check(not acc(log(how="desynced"))[0], "a strict desync fails")
     check(not acc("[route] replaying from the player's first tick\n")[0], "an unfinished replay fails")
     check(not acc(log(), rows["src"])[0], "a source route accepts nothing")
+    check(acc(log(), rows["nonone"]) == (True, "none"), "an exact replay passes even when the registry lists only forks")
     check(acc(log(frames=5), None)[0] and not acc(log(diffs=(RNG,)), None)[0], "an unregistered route: only none")
 
     # ab_report: pairs 1-2 (A none, B rng@2804) and 5-6 pass; run 3 has an unknown fork, so pair 3-4 is left out
