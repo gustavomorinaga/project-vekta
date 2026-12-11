@@ -56,6 +56,8 @@ run test_wall_clock -std=gnu17 -I "$P/runtime/syscalls" "$KZ_ROOT/tools/tests/te
 run test_gcm_flip_wait -std=gnu17 -I "$P/libs/video" "$KZ_ROOT/tools/tests/test_gcm_flip_wait.c"
 # the Vulkan caches: the folder without HOME, a replace over an existing file (rename fails there), patch 2099
 run test_vk_disk_cache -std=gnu17 -I "$P/libs/video" "$KZ_ROOT/tools/tests/test_vk_disk_cache.c"
+# the install's prepare mode (port/kz1hd/klic_pipe.h): a pipe HANDLE by number, kept from children, 20 bytes then EOF
+run test_klic_pipe -std=gnu17 -I "$KZ_ROOT/port/kz1hd" "$KZ_ROOT/tools/tests/test_klic_pipe.c"
 # Windows display scaling (port/kz1hd/win_dpi.h): per-monitor DPI aware once SDL's video starts
 run test_win_dpi -std=gnu17 -I "$KZ_ROOT/port/kz1hd" -I "$SD/include" -I "$SD/include/SDL2" \
   "$KZ_ROOT/tools/tests/test_win_dpi.c" -L "$SD/lib" -lSDL2

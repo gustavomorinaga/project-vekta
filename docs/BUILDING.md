@@ -260,6 +260,7 @@ The exit codes, one table for the exe and the launcher (`port/kz1hd/kz_exit.h`; 
 | 76 | `EBOOT` | This build was made from another EBOOT.elf than the game folder's: run Verify and rebuild (Windows) or ./project-vekta --prepare (Linux). |
 | 77 | `NO_VULKAN` | No Vulkan driver was found: install or update your graphics card's driver. |
 | 78 | `GPU_LOST` | The graphics driver stopped responding (the GPU was lost): update the graphics driver, and attach the support package to a bug report. |
+| 79 | `NO_DATA_KEY` | The game's data archive could not be prepared: the end of work/prepare-data.log and the newest work/logs/firstrun-*.log say why; check that the game is NPUA80856 or NPEA00418 version 01.00, then prepare again (it resumes). |
 | 130 | `STOPPED` | Stopped by the player or the time limit: start again, and the build resumes where it stopped. |
 
 Any other code is the game's own (a crash shows as Windows' or the shell's code for it).

@@ -59,6 +59,8 @@
 #include "fios_cache.h"   /* a cut-short FIOS cache.dat is removed before the game reads it */
 #include "sys_info.h"     /* [kz-sys], the session header */
 #include "trophies.h"     /* kz_trophies_pump */
+#include "klic_pipe.h"    /* KZ_KLIC_PIPE: the install's prepare mode */
+#include "../libs/network/sceNp.h"   /* via the include directory: sceNp_set_drm_hook (patch 4024) */
 #if __has_include("eboot_id.h")
 #include "eboot_id.h"    /* KZ_EBOOT_SHA256, KZ_EBOOT_SIZE: written into the lift's gen/ by tools/kzbuild.py */
 #if defined(KZ_EBOOT_EDITION_EU) != KZ_EDITION_EU
@@ -703,6 +705,43 @@ static void set_edat_cache()
 #endif
 }
 
+/* The install's prepare mode. KZ_KLIC_PIPE=<n> (default unset: a normal run) is set only by the install's data step
+ * (tools/kzbuild.py data), which starts the game once to prepare a disc package's data archive: <n> is the write end
+ * of a pipe that step made (a file descriptor on Linux, a HANDLE on Windows). When the game passes the key of its
+ * data_ps3.psarc.edat to sceNpDrmIsAvailable2 (patch 4024's hook), the key goes into that pipe, to the step that
+ * started this process, which hands it to the player's own RPCS3 to decrypt the archive; then the game stops. The key
+ * is written to no file and no log, and a value that is not a pipe of that step's is refused. The program the pipe
+ * goes to is whatever started this one with the variable set (KZ_BIN in the tests), as the same user. */
+static intptr_t s_klic_pipe = -1;
+
+static void kz_klic_hook(const char* path, const uint8_t klic[16])
+{
+    if (!kz_klic_wanted(path)) return;
+    const int r = kz_klic_pipe_send(s_klic_pipe, klic);
+    fprintf(stderr, r == 0 ? "[kz] prepare: the data archive's key went to the install step\n"
+                           : "[kz] prepare: the data archive's key could not be written to the install step\n");
+    fflush(stdout); fflush(stderr);
+    _exit(r == 0 ? 0 : KZ_EXIT_NO_DATA_KEY);   /* the game's threads are mid-boot: no destructors, no saves */
+}
+
+/* KZ_KLIC_PIPE, read before the log is set up and before [kz-sys] logs the environment: 1 = prepare mode, 0 = a normal
+ * run, -1 = a value that is not such a pipe (main stops with KZ_EXIT_USAGE). The variable is removed either way. */
+static int kz_klic_pipe_take(void)
+{
+    const char* v = getenv("KZ_KLIC_PIPE");
+    if (!v) return 0;
+    intptr_t h = -1;
+    const int ok = kz_klic_pipe_parse(v, &h) && kz_klic_pipe_check(h);
+#ifdef _WIN32
+    _putenv_s("KZ_KLIC_PIPE", "");
+#else
+    unsetenv("KZ_KLIC_PIPE");
+#endif
+    if (!ok) return -1;
+    s_klic_pipe = h;
+    return 1;
+}
+
 /* ---------------------------------------------------------------------------
  * Guest VM
  * -----------------------------------------------------------------------*/
@@ -867,10 +906,23 @@ int main(int argc, char** argv)
         printf("%s\n", KZ_VERSION_LINE);
         return 0;
     }
+    const int prepare = kz_klic_pipe_take();
 #ifdef _WIN32
     kz_log_setup();
 #endif
     fprintf(stderr, "[kz] %s\n", KZ_VERSION_LINE);   /* the first line of every log */
+    if (prepare < 0) {
+        fprintf(stderr, "[kz] prepare: KZ_KLIC_PIPE is not a pipe of the install step; nothing was sent\n");
+        return KZ_EXIT_USAGE;
+    }
+    if (prepare) {
+#ifndef _WIN32
+        signal(SIGPIPE, SIG_IGN);              /* a closed reader: the write fails and the game exits 79 */
+        prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);    /* no core dump and no ptrace of the process holding the key */
+#endif
+        sceNp_set_drm_hook(kz_klic_hook);
+        fprintf(stderr, "[kz] prepare: waiting for the game to pass the key of its data archive\n");
+    }
     /* The crash reports (crash_report.c): the unhandled-exception filter before ppu_run's ps3_stdio_init, whose own
      * filter goes over this one and calls it between its flushes. */
     kz_crash_install(KZ_VERSION_LINE);
