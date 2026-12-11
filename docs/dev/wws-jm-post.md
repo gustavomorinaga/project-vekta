@@ -679,15 +679,23 @@ draws and the HUD after `FUN_001109E8`, the next frame) takes no lock, and PSGL'
 hand-out (`func_0031D668`/`func_0031D66C`) is empty. The race is between the handler's wait and those writes.
 
 The render thread queues the frame itself when the handler has not: `Rasterizer_EndFrame` (`FUN_0021E28C`, slot 17
-of the rasterizer, called by `GameSystem::UpdateAndDraw` `0x21AB28` before its `FUN_001109E8`) calls
-`FUN_00110E74(S, S+0x180)` when `S+0x180 != S+0x184`. The flip handler (`0x360D28`) and the vblank handlers
-(`0x360DC4` GCM, `0x360EA4` RESC; registered in `psgl_Device_SetupDisplay` `0x363134`) write no FIFO word.
+of the rasterizer) calls `FUN_00110E74(S, S+0x180)` when `S+0x180 != S+0x184`. `GameSystem::UpdateAndDraw`
+`0x21AB28` calls it when bit `0x1` of its mask is set (`*(gs+0x228) & 1`) and, later in the same call, reaches
+`FUN_001109E8` through `FUN_0029C444` when bit `0x4` is set; `RunSession` `0x106D8` passes `0xFF1F` (both),
+`FlushStreaming` `0x21BDF8` `0x100` (neither). So the EndFrame of frame N+1 runs before its CopyFrame, and picks up
+frame N when the handler has not. The flip handler (`0x360D28`) and the vblank handlers (`0x360DC4` GCM, `0x360EA4`
+RESC; registered in `psgl_Device_SetupDisplay` `0x363134`) write no FIFO word themselves; each then calls a hook of
+the device object at `*0x1321EA4` (`+0x238`, `+0x23C`). ASSUMPTION: nothing sets those hooks after
+`0x363134` clears them (a scan of the decompiles for stores at those offsets found none in PSGL, but the object is
+reached through the TOC, so the scan is not complete). `glFinishFenceNV` has one other caller,
+`ColorizePass::Apply` `0x3D3AE0`, on the render thread today; the wait below leaves it alone (it is not on a host
+thread), so the handler is the only path from the interrupt thread to `func_00355334` while that stays so.
 
 In the port the handler runs on the graphics interrupt thread, and the walker raises it when it reads the `0xEB00`. When
 the walker stops between the command and the fence (put ended there), the handler's wait writes its 32 bytes and
 publishes put while the render thread writes at the same `current`. `KZ_CTX_WATCH` (a diagnostic on the
 `diag/fifo-watch` and `diag/fifo-fix` branches, not in releases) saw the handler's label wait on the render thread's
-context (guest thread `0x7FFFxxxx`, r13 `0x10F07000`, through `0x003215C0`), about 4 calls a second in 2-player play,
+context (host thread `0x7FFFxxxx`, r13 `0x10F07000`, through `0x003215C0`), about 4 calls a second in 2-player play,
 and with the wait below in place one of 134 calls in a match had to wait for its label, a call that would otherwise
 have written. Two writers on `current` lose packets or leave a slot nobody wrote below put, holding a word of an older
 lap, and a publish can put the walker in front of words not yet written: what the four split-screen incidents seen on
@@ -700,8 +708,9 @@ it looks the fence up as `glFinishFenceNV` does and waits until its label is rea
 (the render thread queued it), yielding for 2 ms and then sleeping 100 us at a time, for at most 20 ms. Then the
 lifted function runs and PSGL's wait finds the label reached, or the frame done, and writes nothing. After 20 ms the
 handler returns without queuing and `FUN_0021E28C` queues the frame on the render thread, as when the handler is
-late in the game itself. The handler no longer holds the lwmutex while it waits, so it never stalls the render
-thread. The first version (2026-11-28) waited inside `func_00355334`, under the lwmutex, and after 20 ms let PSGL's
+late in the game itself. This first wait holds no lock, so the render thread never waits for it; only the
+backstop below, which the frame order makes practically unreachable (it is counted as `late`), waits under the
+lwmutex. The first version (2026-11-28) waited inside `func_00355334`, under the lwmutex, and after 20 ms let PSGL's
 wait write as before: a window made narrower, not closed, and a render thread that reached `FUN_00110E74` or
 `FUN_001109E8` meanwhile waited for it. That check stays as a backstop, for a `FUN_001109E8` that sets the fence
 again between the wait and the lwmutex; `KZ_STATS` counts all three on its line (`uh=` calls/waits/frames left to the render

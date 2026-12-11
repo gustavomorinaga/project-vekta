@@ -22,9 +22,11 @@
  * has not), for up to 20 ms. Then the lifted function runs and finds the label reached, or the
  * frame done, and writes nothing. If 20 ms pass first, the handler returns without queuing: the
  * render thread's func_0021E28C queues the frame on its own thread, as the game does whenever the
- * handler is late. The handler never holds the lwmutex while it waits, so the render thread never
- * waits for it either. func_00355334's own check stays as a backstop (a CopyFrame that sets the fence
- * again between the wait and the lwmutex; counted). The render thread's own waits are not touched.
+ * handler is late. This wait holds no lock, so the render thread never waits for it. func_00355334's
+ * own check stays as a backstop (a CopyFrame that sets the fence again between the wait and the
+ * lwmutex; counted as late): only that backstop waits under the lwmutex, and EndFrame running
+ * before CopyFrame in GameSystem::UpdateAndDraw (0x21AB28) makes it practically unreachable. The
+ * render thread's own waits are not touched.
  * KZ_USER_HANDLER_WAIT=0 turns this off.
  */
 #include "native_ppu.h"
@@ -39,6 +41,7 @@ namespace {
 
 constexpr uint64_t kLimitUs = 20000;
 
+/* KZ_USER_HANDLER_WAIT: default on; =0 turns the wait off (the old behaviour, for A/B runs). */
 bool enabled()
 {
     static const bool v = !(getenv("KZ_USER_HANDLER_WAIT") && !atoi(getenv("KZ_USER_HANDLER_WAIT")));
