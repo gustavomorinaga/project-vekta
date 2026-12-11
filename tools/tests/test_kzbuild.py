@@ -203,10 +203,42 @@ with tempfile.TemporaryDirectory() as tmp:
     check((gen / "ppu_recomp_000.cpp").read_text() == "int whole;\n" and not (gen / "old_recomp_099.cpp").exists()
           and (spu / "spu_workloads.c").read_text() == "int whole;\n",
           "a lift that failed half-way leaves the last lift's gen and spu as they were")
+    # the PPU half done, the SPU half failing: the new gen must not move in beside the old spu (a mixed lift)
+    bsw = pt / "tools" / "build_spu_workloads.py"
+    bsw.write_text("import sys\nsys.exit(1)\n")
+    try:
+        kzbuild.cmd_lift(e, None)
+        check(False, "a failing SPU step fails the lift")
+    except kzbuild.Fail:
+        pass
+    bsw.write_text(STUB)
+    check((gen / "ppu_recomp_000.cpp").read_text() == "int whole;\n"
+          and (spu / "spu_workloads.c").read_text() == "int whole;\n",
+          "a lift whose SPU half failed leaves the last lift's gen and spu, not the new gen beside the old spu")
     kzbuild.cmd_lift(e, None)
     check(not (gen / "ppu_recomp_000.cpp").exists() and (gen / "eboot_id.h").is_file() and
           not (root / "work" / "lift" / "gen.new").exists() and not (root / "work" / "lift" / "spu.new").exists(),
           "the next lift replaces both folders and leaves no gen.new or spu.new")
+
+    # CO3: where os.sync is missing (Windows) move_in flushes each file before it moves the folders in
+    src, dst = tmp / "mv.new", tmp / "mv"
+    (src / "sub").mkdir(parents=True)
+    (src / "sub" / "f.c").write_text("int x;\n")
+    dst.mkdir()
+    (dst / "old.c").write_text("")
+    flushed = []
+    real_sync, real_fsync = getattr(os, "sync", None), os.fsync
+    if real_sync:
+        del os.sync
+    os.fsync = lambda fd: flushed.append(fd) or real_fsync(fd)
+    try:
+        kzbuild.move_in((str(src), str(dst)))
+    finally:
+        os.fsync = real_fsync
+        if real_sync:
+            os.sync = real_sync
+    check(len(flushed) == 1 and (dst / "sub" / "f.c").read_text() == "int x;\n" and not (dst / "old.c").exists()
+          and not src.exists(), f"without os.sync each file is flushed, then the folder moves in: {flushed}")
 
     # CO3: without KZ_JOBS, kzbuild.py run by hand takes firstrun.py's cap, not every core
     sys.path.insert(0, str(ROOT / "tools" / "release"))

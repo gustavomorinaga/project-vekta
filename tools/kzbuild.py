@@ -402,7 +402,6 @@ def cmd_lift(e, a):
     # Guest registers in host locals inside each function (see the tool's header): ~+7% in Level 1 at 144 Hz.
     tail(run([py, j(t, "ppu_regcache.py"), gen], e, "capture"), 1)
     write_eboot_id(eboot, gen, ed)
-    move_in(gen, j(k, "gen"))
 
     print("== SPU", flush=True)
     # Functions port/kz1hd/native/ reimplements: the lifter emits them as <name>_lifted.
@@ -420,19 +419,32 @@ def cmd_lift(e, a):
               j(s, "spu_workloads.c"), "--register-fn", "kz1_spu_register_all", "--constructor", "--title", "kz1hd"],
              e, "capture"), 1)
 
-    move_in(s, j(k, "spu"))   # with it go the folders of the firmware's MP3 decoder, lifted here up to 0.5.x
+    # Both halves move in together, after the SPU one: a failed SPU lift keeps the old gen beside the old spu, never
+    # the new PPU code beside the SPU code of another EBOOT. With spu go the folders of the firmware's MP3 decoder,
+    # lifted here up to 0.5.x.
+    move_in((gen, j(k, "gen")), (s, j(k, "spu")))
 
     # work/fw held the firmware libsre lifted by the port before 0.6.0; the SPURS queue it ran is in the runtime now.
     shutil.rmtree(j(e["KZ_WORK"], "fw"), ignore_errors=True)
 
 
-def move_in(new, dst):
-    """Puts the finished folder new in dst's place: its files flushed to disk first, so that a crash or a power cut
-    right after cannot leave the move done and a file empty (an empty spu_workloads.c, 2026-12-03)."""
+def move_in(*pairs):
+    """Puts each finished folder new in its dst's place: their files flushed to disk first, so that a crash or a power
+    cut right after cannot leave the move done and a file empty (an empty spu_workloads.c, 2026-12-03)."""
     if hasattr(os, "sync"):
         os.sync()
-    shutil.rmtree(dst, ignore_errors=True)
-    os.replace(new, dst)
+    else:   # Windows: no os.sync; each file is flushed (FlushFileBuffers wants the file open for writing)
+        for new, _ in pairs:
+            for d, _, files in os.walk(new):
+                for n in files:
+                    fd = os.open(os.path.join(d, n), os.O_RDWR | getattr(os, "O_BINARY", 0))
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+    for new, dst in pairs:
+        shutil.rmtree(dst, ignore_errors=True)
+        os.replace(new, dst)
 
 
 # ------------------------------------------------------------------------------------------------------------ vfs
