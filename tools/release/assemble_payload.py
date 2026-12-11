@@ -77,8 +77,9 @@ import kzbuild  # noqa: E402
 TOOLKIT = "work/ps3recomp-patched"
 # ps3recomp files no download carries, each holding keys: extract_jobmods.py, which the port never runs (kzbuild.py
 # uses tools/extract_spu_modules.py), and the EDAT reader and SDATA decryptor, which the port no longer builds (patch
-# 4023; kzbuild.LEFT_OUT). pack_source.py leaves the same files out of the source archive.
-TOOLKIT_LEFT_OUT = ["extract_jobmods.py", "edat.c", "sdata_decrypt.h"]
+# 4023; kzbuild.LEFT_OUT), with upstream's test of that reader (it includes edat.c). pack_source.py leaves the same
+# files out of the source archive.
+TOOLKIT_LEFT_OUT = ["extract_jobmods.py", "edat.c", "sdata_decrypt.h", "test_edat_guest_klicensee*"]
 CACHE = "work/toolchain-cache"
 # (source in the repository, path in the payload, kind, options)
 RULES = [

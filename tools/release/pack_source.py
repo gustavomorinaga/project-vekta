@@ -41,9 +41,12 @@ def name(version):
 # Tracked files the archive leaves out, each holding keys: ps3recomp's extract_jobmods.py, which the port never runs,
 # and its EDAT reader and SDATA decryptor, which the port no longer builds (patch 4023; tools/ps3recomp-patched.sh
 # skips them where they are missing, kzbuild.LEFT_OUT). assemble_payload.py's TOOLKIT_LEFT_OUT leaves them out of the
-# release folders.
+# release folders. Upstream's test of the EDAT reader, which includes edat.c, is left out with it.
 LEFT_OUT = {"third_party/ps3recomp/tools/extract_jobmods.py", "third_party/ps3recomp/libs/filesystem/edat.c",
-            "third_party/ps3recomp/runtime/ppu/sdata_decrypt.h"}
+            "third_party/ps3recomp/runtime/ppu/sdata_decrypt.h",
+            "third_party/ps3recomp/tools/test_edat_guest_klicensee.py",
+            "third_party/ps3recomp/libs/filesystem/tests/test_edat_guest_klicensee.c",
+            "third_party/ps3recomp/libs/filesystem/tests/test_edat_guest_klicensee_np.c"}
 
 
 def tracked(root):

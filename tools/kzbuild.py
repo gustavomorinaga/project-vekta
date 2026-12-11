@@ -47,8 +47,10 @@ EDAT_NAME = "data_ps3.psarc.edat"
 
 # ps3recomp files the downloads leave out (tools/release/assemble_payload.py, pack_source.py): the EDAT reader and
 # the SDATA decryptor hold the NPDRM format's keys, and the port builds neither (patch 4023). Patches that change them
-# skip them where they are missing; the patched tree is the same without them.
-LEFT_OUT = ("libs/filesystem/edat.c", "runtime/ppu/sdata_decrypt.h")
+# skip them where they are missing; the patched tree is the same without them. Upstream's test of that reader (it
+# includes edat.c) goes with it, so ps3recomp's suite still passes on a tree without them.
+LEFT_OUT = ("libs/filesystem/edat.c", "runtime/ppu/sdata_decrypt.h", "tools/test_edat_guest_klicensee.py",
+            "libs/filesystem/tests/test_edat_guest_klicensee.c", "libs/filesystem/tests/test_edat_guest_klicensee_np.c")
 
 
 class Fail(Exception):
