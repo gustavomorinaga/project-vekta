@@ -93,7 +93,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_ROUTE_PACE` | [route.cpp](../../port/kz1hd/route.cpp) |  |
 | `KZ_ROUTE_PLAY` | [perf.cpp](../../port/kz1hd/perf.cpp); [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [measuring.md](measuring.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [tooling.md](tooling.md), [trophies.md](trophies.md) |
 | `KZ_ROUTE_REBASE` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md) |
-| `KZ_ROUTE_REC` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md) |
+| `KZ_ROUTE_REC` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md) |
 | `KZ_ROUTE_SHOTS` | [route.cpp](../../port/kz1hd/route.cpp) |  |
 | `KZ_RSX_POLL_US` | [main.cpp](../../port/kz1hd/main.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_SAIL_DBG` | [sail.cpp](../../port/kz1hd/sail.cpp) | [port-journal.md](port-journal.md) |

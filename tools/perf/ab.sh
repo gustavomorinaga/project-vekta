@@ -5,11 +5,14 @@
 #
 #   tools/perf/ab.sh <A binary> <B binary> <route> <level n> <pairs> <out dir>
 #
+# <route> is a route file or a name from the route registry (tools/perf/routes.tsv; route_play.sh finds the file).
+# ab_report.py accepts a run only with an outcome the registry lists for the route, and the script exits 1 when a
+# run is not accepted (docs/dev/perf-bench.md).
 # Environment: everything tools/perf/route_play.sh reads (KZ_VFS, ROUTE_SAVE, ...), plus BENCH_LOCK (the lock file
 # every game run on the machine shares; default $KZ_WORK/bench.lock, or work/bench.lock), A_ENV / B_ENV (extra game variables for one side only:
 # an environment-switch A/B on one binary), AB_START=B (begin with B). Runs already finished in <out dir> are kept
 # (the script can be restarted). Each run: <out dir>/<NN>-<A|B>.log/.env.
-set -u
+set -u -o pipefail
 A=$(readlink -f "$1"); B=$(readlink -f "$2"); route=$3; n=$4; pairs=$5; out=$(readlink -m "$6")
 here=$(dirname "$(readlink -f "$0")")
 lock=${BENCH_LOCK:-${KZ_WORK:-$(cd "$here/../.." && pwd)/work}/bench.lock}

@@ -4,6 +4,8 @@
 #
 #   tools/perf/route_play.sh <binary> <route> <level n> <out prefix>
 #
+# <route> is a route file or a name from the route registry (tools/perf/routes.tsv): <name>.route in KZ_ROUTES
+# (default $KZ_WORK/routes). The game clock is the route's own (its "H tick_hz" line, 144 when it has none).
 # The start is a saved profile's level list, as kz-route's route.sh "pick:<save>:<n>": ROUTE_SAVE (a savedata folder,
 # copied into the VFS's savedata under the name its PARAM.SFO gives, SAVEDATA_DIRECTORY, after every edition's
 # profile there is removed), level n from the top, Normal. The game reads its profile from the Killzone Trilogy
@@ -11,15 +13,19 @@
 # another name is never read, and the player's own profile would be.
 # Environment: KZ_VFS (a test VFS, never the player's: its savedata is replaced; its kz1hd_pc.ini must be the one the
 # route was recorded with, as the mouse look is replayed through mouse_invert/mouse_yaw/mouse_pitch and the FOV
-# changes what the AI sees), ROUTE_SAVE, WIN=1 (a window),
+# changes what the AI sees), ROUTE_SAVE (default: <route>.profile beside the route, if there is one), WIN=1 (a window),
 # EXTRA_ENV="VAR=value ..." (more variables for the game), TOP_AT (seconds into the replay for the snapshot of the
 # other processes' CPU, default 40). Beside the log: <out>.run.json (tools/perf/run_manifest.py: commit, binary
 # hash, GPU and driver, the session header). The game runs as <binary dir>/KZ1HD-perf so that scripts which clean up with
 # pkill -x KZ1HD leave it alone; only this script's own PID is ever killed.
 set -u
-bin=$(readlink -f "$1"); route=$(readlink -f "$2"); n=$3; out=$(readlink -m "$4")
+bin=$(readlink -f "$1"); route=$2; n=$3; out=$(readlink -m "$4")
 KZ_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd); export KZ_ROOT
 . "$KZ_ROOT/tools/env.sh"
+[ -f "$route" ] || route=$(KZ_WORK=$KZ_WORK python3 "$KZ_ROOT/tools/perf/routes.py" path "$route") || exit 1
+route=$(readlink -f "$route")
+ROUTE_SAVE=${ROUTE_SAVE:-$route.profile}
+hz=$(sed -n 's/^H tick_hz \([0-9][0-9]*\).*/\1/p' "$route" | head -1); hz=${hz:-144}
 V=$KZ_VFS
 [ -n "${ROUTE_SAVE:-}" ] && [ -d "$ROUTE_SAVE" ] || { echo "ROUTE_SAVE: a savedata folder"; exit 1; }
 [ "$(readlink -f "$V")" != "$(readlink -f "$KZ_WORK/vfs")" ] || { echo "KZ_VFS is the player's vfs: use a test copy"; exit 1; }
@@ -36,7 +42,7 @@ libdir="$(dirname "$bin")/lib"; [ -d "$libdir" ] && export LD_LIBRARY_PATH="$lib
 cd "$V" || exit 1
 mkdir -p "$V/route/bin"; ln -sfn "$V/PS3_GAME/USRDIR/EBOOT.elf" "$V/route/bin/EBOOT.elf"
 # shellcheck disable=SC2086
-env KZ_ROUTE_PLAY="$route" KZ_ROUTE_EXIT=1 KZ_ROUTE_LOOSE=1 KZ_TICK_HZ=144 KZ_GUEST_VBLANK_HZ=144 \
+env KZ_ROUTE_PLAY="$route" KZ_ROUTE_EXIT=1 KZ_ROUTE_LOOSE=1 KZ_TICK_HZ="$hz" KZ_GUEST_VBLANK_HZ="$hz" \
   KZ_STATS=1 PAD_FILE="$pad" PS3_VERBOSE=0 AUDIO_RATE=1 PS3RECOMP_VK_WINDOW=${WIN:-0} \
   GCM_PARK_SKIP=1 PS3RECOMP_VK_GUEST_PROGRAMS=1 \
   ${EXTRA_ENV:-} "$run" "$V/route/bin/EBOOT.elf" > "$log" 2>&1 &
