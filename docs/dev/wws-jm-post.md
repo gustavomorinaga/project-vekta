@@ -672,8 +672,16 @@ and the fence `S+0x17C` (`0x1D6C` `0xC00`, `0x1D70` the swizzled counter, `func_
 `func_00355334(fence)` returns when the label at the context's label area `+0xC00` has reached `fence+4` (a cached copy
 first, then the label; the compare wraps). Otherwise it writes `0x1710` and `0x1714` three times at `current`, publishes
 put (`func_00317444`: put = `current`), and polls the label with `sys_timer_usleep(30)`. The render thread's inline
-writers store a packet's words and then `current`; nothing guards the context against a second writer
-(`func_0031D668`/`func_0031D66C`, the lock pair around the block hand-out, are empty).
+writers store a packet's words and then `current`. The lwmutex at `S+8` is taken only by `FUN_00110E74` and
+`FUN_001109E8` (corrected 2026-12-11; the first version of this section said nothing guards the context), so the
+handler's wait never meets the user command and the fence themselves; every other render-thread write (the post
+draws and the HUD after `FUN_001109E8`, the next frame) takes no lock, and PSGL's own lock pair around the block
+hand-out (`func_0031D668`/`func_0031D66C`) is empty. The race is between the handler's wait and those writes.
+
+The render thread queues the frame itself when the handler has not: `Rasterizer_EndFrame` (`FUN_0021E28C`, slot 17
+of the rasterizer, called by `GameSystem::UpdateAndDraw` `0x21AB28` before its `FUN_001109E8`) calls
+`FUN_00110E74(S, S+0x180)` when `S+0x180 != S+0x184`. The flip handler (`0x360D28`) and the vblank handlers
+(`0x360DC4` GCM, `0x360EA4` RESC; registered in `psgl_Device_SetupDisplay` `0x363134`) write no FIFO word.
 
 In the port the handler runs on the graphics interrupt thread, and the walker raises it when it reads the `0xEB00`. When
 the walker stops between the command and the fence (put ended there), the handler's wait writes its 32 bytes and
@@ -686,9 +694,16 @@ lap, and a publish can put the walker in front of words not yet written: what th
 Windows show (an old-lap float pair before a valid `0x1714`, inside an invalidate, then a resync that broke the HUD
 and menus).
 
-`port/kz1hd/native_ppu/psgl_label_wait.cpp` runs before the lifted `func_00355334`: on a host thread of the runtime's
-own (thread id `0x7FFF0000` or more; the render thread is guest thread 1) it reads the same fence and label and waits
-until the label is reached, yielding for 2 ms and then sleeping 100 us at a time, for at most 20 ms. The render thread
-publishes the fence with its next flush, the walker writes the label, and the lifted wait returns without writing. After
-20 ms the lifted wait runs as before (counted, and printed the first times). `KZ_USER_HANDLER_WAIT=0` turns it off.
-Host test: `tools/tests/test_label_wait.sh`.
+`port/kz1hd/native_ppu/psgl_label_wait.cpp`, since 2026-12-11, runs before the lifted `FUN_00110E74` on a host
+thread of the runtime's own (thread id `0x7FFF0000` or more; the render thread is guest thread 1). Without the lwmutex
+it looks the fence up as `glFinishFenceNV` does and waits until its label is reached or `S+0x184` holds the frame
+(the render thread queued it), yielding for 2 ms and then sleeping 100 us at a time, for at most 20 ms. Then the
+lifted function runs and PSGL's wait finds the label reached, or the frame done, and writes nothing. After 20 ms the
+handler returns without queuing and `FUN_0021E28C` queues the frame on the render thread, as when the handler is
+late in the game itself. The handler no longer holds the lwmutex while it waits, so it never stalls the render
+thread. The first version (2026-11-28) waited inside `func_00355334`, under the lwmutex, and after 20 ms let PSGL's
+wait write as before: a window made narrower, not closed, and a render thread that reached `FUN_00110E74` or
+`FUN_001109E8` meanwhile waited for it. That check stays as a backstop, for a `FUN_001109E8` that sets the fence
+again between the wait and the lwmutex; `KZ_STATS` counts all three on its line (`uh=` calls/waits/frames left to the render
+thread/backstop writes, `uhmax=` the longest wait of the last 2 s) and the quit line sums them.
+`KZ_USER_HANDLER_WAIT=0` turns it off. Host test: `tools/tests/test_label_wait.sh`.
