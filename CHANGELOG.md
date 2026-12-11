@@ -7,6 +7,10 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Added
+- Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
+  line, as on Linux (docs/dev/measuring.md).
+
 ## [0.8.2] - 2026-12-08 (pre-release)
 
 ### Fixed

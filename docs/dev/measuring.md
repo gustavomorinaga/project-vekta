@@ -34,13 +34,19 @@ measured from the first frame after the load to the end:
   twice the median).
 - **Histogram**, its edges at the frame times of 240, 165, 144, 120, 90, 60 and 30 Hz: how many frames would fit each
   refresh rate.
-- **CPU per thread**: each thread's CPU time (`/proc/self/task`) over the window's wall time; 100 % is a thread that
-  never waited. The main PPU thread near 100 % is the limit. Linux only: on Windows the line is not printed.
-- **Memory**: RSS, its peak, threads and open file descriptors.
+- **CPU per thread**: each thread's CPU time over the window's wall time; 100 % is a thread that never waited. The
+  main PPU thread near 100 % is the limit. Linux reads `/proc/self/task`; Windows takes the process's threads from a
+  Toolhelp32 snapshot and their kernel and user time from `GetThreadTimes`, which counts in scheduler ticks (about
+  15.6 ms), so a window of a few seconds is coarse to about a percent (`port/kz1hd/perf_threads.h`).
+- **Memory**: RSS, its peak, threads and open file descriptors. On Windows RSS is the working set and its peak
+  (`GetProcessMemoryInfo`), and `fds` counts the open handles (`GetProcessHandleCount`), a larger number than the
+  Linux descriptors.
 
-Threads have names on Linux: `frame clock` in the port, and `ppu <name>`, `spu <group>:<n>`, `spurs pm`,
-`spurs kernel`, `lv2 timer`, ... in the runtime (patch 3029, `prctl`). The first thread of the process, the main PPU
-thread, keeps the executable's name, the name `pgrep -x` and `pkill -x` look for.
+Threads have names: `frame clock` in the port, and `ppu <name>`, `spu <group>:<n>`, `spurs pm`, `spurs kernel`,
+`lv2 timer`, ... in the runtime (patch 3029: `prctl` on Linux, `SetThreadDescription` on Windows, read back with
+`GetThreadDescription`, Windows 10 1607 and later). On Linux the first thread of the process, the main PPU thread,
+keeps the executable's name, the name `pgrep -x` and `pkill -x` look for; on Windows a thread with no name shows as
+`thread`.
 
 | Variable | What it does |
 |---|---|
@@ -152,5 +158,5 @@ Level 4 route, loose, 17284 frames, 144 Hz game clock, headless, each run alone 
 
 - A Tracy capture of a linked build, to check the zones.
 - A soak of several hours, with and without ASan.
-- Frame times on Windows from outside the game (PresentMon): the present intervals of `perf.cpp` work there, the
-  `/proc` parts do not.
+- The thread CPU and memory lines on a real Windows machine: checked under Wine only (2026-12-11,
+  `tools/wine-host-tests.sh`, `test_perf_threads`).
