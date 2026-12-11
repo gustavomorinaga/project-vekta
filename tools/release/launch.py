@@ -199,8 +199,9 @@ def started_by(root, environ):
     return "zip"
 
 
-def plan(root, environ=None, fullscreen=False):
-    """(argv, cwd, env, log path); ValueError names the missing step. cwd is data_dir's folder."""
+def plan(root, environ=None, fullscreen=False, data_step=False):
+    """(argv, cwd, env, log path); ValueError names the missing step. cwd is data_dir's folder. data_step: the call
+    from kzbuild.py data, which starts the game while work/vfs has only the .edat."""
     e = kzbuild.resolve(environ, root=root)
     e.pop("KZ_KLIC_PIPE", None)   # only the install's data step starts the game in its prepare mode (kzbuild.py data)
     w = e["KZ_WORK"]
@@ -212,6 +213,10 @@ def plan(root, environ=None, fullscreen=False):
         raise ValueError(f"no game folder at {e['KZ_VFS']} yet: run {first} first")
     if not os.path.isfile(exe):
         raise ValueError(f"no build at {exe} yet: run {first} first")
+    usr = os.path.dirname(eboot)
+    if not data_step and os.path.isfile(os.path.join(usr, "data_ps3.psarc.edat")) and \
+            not os.path.isfile(os.path.join(usr, "data_ps3.psarc")):
+        raise ValueError(f"the game's data archive is not made yet: run {first} again (or tools/kzbuild.py data)")
     for k, v in SETTINGS:
         e.setdefault(k, v)
     for k, v in FIXED:

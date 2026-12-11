@@ -632,6 +632,21 @@ try:
         check(said and "earlier version" in said and c.paths["psarc"] == str(made) and made.read_bytes() == fake_psarc
               and not dec.exists(), f"an upgrade takes the checked plaintext of work/edat-cache: {said} {c.paths}")
         check(firstrun.before_check(c) is None, "and leaves a given data_ps3.psarc alone")
+        # --disc on an upgrade: that archive is taken before the disc route runs, whose Windows guard looks for it
+        made.replace(dec)
+        seen = []
+
+        def disc_prepare(work, disc, log=None, step=None):
+            seen.append(os.path.isfile(os.path.join(work, "prep", "data_ps3.psarc")))
+            return {"status": "problems", "problems": [{"text": "stand-in"}]}
+        real_disc, so = firstrun.rpcs3_disc, sys.stdout
+        firstrun.rpcs3_disc = lambda: type("M", (), {"prepare": staticmethod(disc_prepare)})
+        sys.stdout, real_err, sys.stderr = io.StringIO(), sys.stderr, io.StringIO()
+        try:
+            firstrun.main(["--root", str(root), "--game", str(game), "--disc", str(tmp / "disc")])
+        finally:
+            firstrun.rpcs3_disc, sys.stdout, sys.stderr = real_disc, so, real_err
+        check(seen == [True] and made.read_bytes() == fake_psarc, f"--disc sees the upgrade's archive in work/prep: {seen}")
 finally:
     em.EDITIONS["US"] = real_us
 

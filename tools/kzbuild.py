@@ -541,18 +541,25 @@ def klic_from_game(argv, cwd, env, log, secs):
             if not b:
                 break
             got.extend(b)
-    t = threading.Thread(target=read, daemon=True)
-    t.start()
-    t.join(secs)
-    timed_out = t.is_alive()
-    try:
-        p.wait(10 if not timed_out else 0.1)
-    except subprocess.TimeoutExpired:
+
+    def kill():
         try:
             os.killpg(p.pid, signal.SIGKILL)
         except OSError:
             pass
         p.wait()
+    t = threading.Thread(target=read, daemon=True)
+    t.start()
+    try:
+        t.join(secs)
+        timed_out = t.is_alive()
+        p.wait(10 if not timed_out else 0.1)
+    except subprocess.TimeoutExpired:
+        kill()
+    except BaseException:   # stopped (cmd_data's SIGTERM, Ctrl+C): the game is in its own session, so stop it here
+        kill()
+        os.close(r)
+        raise
     t.join(5)
     os.close(r)
     return got, (None if timed_out else p.returncode), timed_out
@@ -560,15 +567,38 @@ def klic_from_game(argv, cwd, env, log, secs):
 
 def data_rpcs3(e):
     """The RPCS3 that decrypts the archive: the disc route's pinned one when the game was installed from the disc
-    (work/prep/disc), else the player's own, found as the RPCS3 route found it (rpcs3_import.find_exe from the RPCS3
-    folder the game is in). An argv prefix, or None."""
-    import rpcs3_disc
-    import rpcs3_import
+    (work/prep/disc), else the one the RPCS3 route used (its record in work/prep, rpcs3_import.EXE_RECORD), else the
+    player's own found from the RPCS3 folder the game is in (rpcs3_import.find_exe). An argv prefix, or None."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "release"))
+    import rpcs3_disc   # noqa: E402  (tools/release imports this module: import them only here)
+    import rpcs3_import   # noqa: E402
     game = os.path.abspath(e["KZ_GAME"])
-    disc = os.path.abspath(os.path.join(e["KZ_WORK"], "prep", "disc"))
-    if game.startswith(disc + os.sep):
+    prep = os.path.abspath(os.path.join(e["KZ_WORK"], "prep"))
+    if game.startswith(os.path.join(prep, "disc") + os.sep):
         return rpcs3_disc.installed_exe(e["KZ_WORK"])
-    return rpcs3_import.find_exe(rpcs3_import.rpcs3_root_of(game))
+    return rpcs3_import.recorded_exe(prep) or rpcs3_import.find_exe(rpcs3_import.rpcs3_root_of(game))
+
+
+def data_target(e):
+    """Where the data step makes the archive: KZ_PSARC when it is in work, else work/prep/data_ps3.psarc (the default
+    KZ_PSARC, Game/data_ps3.psarc, is outside work), which cmd_data then saves in work/paths.env."""
+    w = os.path.abspath(e["KZ_WORK"])
+    dst = os.path.abspath(e["KZ_PSARC"])
+    return dst if dst.startswith(w + os.sep) else os.path.join(w, "prep", "data_ps3.psarc")
+
+
+def save_psarc(work, path):
+    """work/paths.env with its KZ_PSARC line set to path (firstrun.write_paths' form; the other lines are kept)."""
+    p = os.path.join(work, "paths.env")
+    try:
+        with open(p, encoding="utf-8") as f:
+            lines = [ln for ln in f.read().splitlines() if not ln.startswith(': "${KZ_PSARC:=')]
+    except OSError:
+        lines = []
+    lines.append(': "${KZ_PSARC:=%s}"' % re.sub(r'([\\"$`])', r"\\\1", path))
+    with open(p + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(p + ".tmp", p)
 
 
 def cmd_data(e, a):
@@ -587,17 +617,18 @@ def cmd_data(e, a):
         raise Fail("this copy's data archive (the disc's package) needs the key the game passes, which reaches RPCS3 "
                    "only on Linux so far: give the decrypted data_ps3.psarc (KZ_PSARC; docs/GETTING-FILES.md)")
     w = os.path.abspath(e["KZ_WORK"])
-    dst = os.path.abspath(e["KZ_PSARC"])
-    if not dst.startswith(w + os.sep):
-        raise Fail(f"KZ_PSARC ({dst}) must be in {w} for the data step to make it there")
-    sys.path.insert(0, os.path.join(ROOT, "tools", "release"))
-    import launch   # noqa: E402  (tools/release imports this module: import it only here)
-    import rpcs3_import   # noqa: E402
+    dst = data_target(e)
     exe = data_rpcs3(e)
+    import launch   # noqa: E402  (tools/release, on sys.path since data_rpcs3; it imports this module)
+    import rpcs3_import   # noqa: E402
     if not exe:
         raise Fail(rpcs3_import.HELP["no_exe"])
+    import signal
+    # The stop button and firstrun's --timeout send SIGTERM to this process only: SystemExit lets klic_from_game and
+    # rpcs3_import._run_one stop the game and RPCS3, which run in sessions of their own.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(130))
     try:
-        argv, _, env, _ = launch.plan(e["KZ_ROOT"], e)
+        argv, _, env, _ = launch.plan(e["KZ_ROOT"], e, data_step=True)
     except ValueError as err:
         raise Fail(str(err))
     log = os.path.join(w, "prepare-data.log")
@@ -626,6 +657,10 @@ def cmd_data(e, a):
     if not res["ok"]:
         raise Fail("your RPCS3 did not make the data archive: " + "; ".join(p["text"] for p in res["problems"]))
     os.replace(res["files"][spec[1]], dst)
+    if dst != os.path.abspath(e["KZ_PSARC"]):
+        save_psarc(w, dst)
+        print(f"data: KZ_PSARC is now {dst} (saved in {os.path.join(w, 'paths.env')})", flush=True)
+        e["KZ_PSARC"] = dst
     cmd_vfs(e, a)
 
 

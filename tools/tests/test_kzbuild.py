@@ -340,7 +340,45 @@ if tok == open({str(side / "key")!r}).read().upper():
     err, text, ran = data_run("ok")
     check(err is None and not ran and "nothing to prepare" in text, f"with the archive made: nothing to prepare: {text}")
     prep_psarc.unlink()
+    # KZ_PSARC outside work (the default, Game/data_ps3.psarc, when nothing names the archive): the step makes
+    # work/prep/data_ps3.psarc and saves it in work/paths.env, instead of failing after the build
+    (root / "work" / "paths.env").write_text(': "${KZ_GAME:=/g}"\n: "${KZ_PSARC:=/elsewhere/data_ps3.psarc}"\n')
+    denv["KZ_PSARC"] = str(side / "data_ps3.psarc")
+    err, text, ran = data_run("ok")
+    saved = kzbuild.read_paths_env(str(root / "work" / "paths.env"))
+    check(err is None and ran and prep_psarc.read_bytes() == plain.read_bytes() and not (side / "data_ps3.psarc").exists()
+          and saved == {"KZ_GAME": "/g", "KZ_PSARC": str(prep_psarc)},
+          f"KZ_PSARC outside work: made in work/prep and saved: {err} {saved}")
+    (root / "work" / "paths.env").unlink()
+    denv["KZ_PSARC"] = str(prep_psarc)
+    prep_psarc.unlink()
     rpcs3_import.PSARC, kzbuild.data_rpcs3 = real_psarc, real_rpcs3
+
+    # data_rpcs3 itself: the disc route's pinned RPCS3 for a game it installed; else the RPCS3 route's record; else
+    # the RPCS3 folder the game is in
+    import rpcs3_disc   # noqa: E402
+    w = root / "work"
+    disc_game = w / "prep" / "disc" / "NPUA80856"
+    disc_game.mkdir(parents=True)
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(disc_game))) is None, "disc game, no pinned RPCS3 yet: None")
+    pinned = pathlib.Path(rpcs3_disc.rpcs3_dir(str(w))) / \
+        os.path.basename(rpcs3_disc.PIN["linux"][0])
+    pinned.parent.mkdir(parents=True)
+    pinned.write_text("")
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(disc_game))) == [str(pinned)], "disc game: the pinned RPCS3")
+    tree = tmp / "rpcs3tree"
+    (tree / "config").mkdir(parents=True)
+    (tree / "config" / "vfs.yml").write_text("")
+    (tree / "rpcs3").write_text("")
+    tgame = tree / "dev_hdd0" / "game" / "NPUA80856"
+    tgame.mkdir(parents=True)
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(tgame))) == [str(tree / "rpcs3")], "a game in an RPCS3 folder: its rpcs3")
+    (w / "prep" / rpcs3_import.EXE_RECORD).write_text(json.dumps([str(fake_rpcs3)]))
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(tgame))) == [str(fake_rpcs3)], "the RPCS3 route's record comes first")
+    (w / "prep" / rpcs3_import.EXE_RECORD).write_text(json.dumps([str(side / "gone")]))
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(tgame))) == [str(tree / "rpcs3")], "a record whose program is gone: no")
+    (w / "prep" / rpcs3_import.EXE_RECORD).unlink()
+    shutil.rmtree(w / "prep" / "disc")
     (game / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0" + b"x" * 60)
 
     # build, with stand-ins for CMake and Ninja

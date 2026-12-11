@@ -45,6 +45,7 @@ its own command line; the functions used here run on 3.8).
 import argparse
 import glob
 import hashlib
+import json
 import ntpath
 import os
 import re
@@ -81,6 +82,7 @@ EBOOT = ("EBOOT.BIN", "EBOOT.elf", 19706080, "c81aa91e35a76ff7d856095c392cee98bc
 PSARC = ("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat", 3147174243,
          "341f3c61ee14836047659ebca863ab454fff14f712301ccf8e7f9029deb65d2d")
 PSARC_NAME = "data_ps3.psarc"
+EXE_RECORD = "rpcs3-exe.json"   # in work/prep: the RPCS3 route's command, for the data step (recorded_exe)
 WATCHDOG = 30
 WINDOWS = os.name == "nt"
 FLATPAK_ID = "net.rpcs3.RPCS3"
@@ -179,6 +181,19 @@ def find_exe(root, given=None, home=None):
         if r.returncode == 0:
             return ["flatpak", "run", FLATPAK_ID]
     return None
+
+
+def recorded_exe(prep):
+    """The command the RPCS3 route recorded in prep (EXE_RECORD) when it left the archive to the data step, if its
+    program is still there; else None."""
+    try:
+        with open(os.path.join(prep, EXE_RECORD), encoding="utf-8") as f:
+            exe = json.load(f)
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(exe, list) and exe and all(isinstance(x, str) for x in exe) and \
+        (os.path.isfile(exe[0]) or shutil.which(exe[0]))
+    return exe if ok else None
 
 
 # -------------------------------------------------------------------------------------------------- resolve
@@ -413,8 +428,15 @@ def _stop(proc):
     try:
         if WINDOWS:
             proc.kill()
-        else:
-            os.killpg(proc.pid, signal.SIGKILL)   # the AppImage's runtime and RPCS3 under it: our group only
+            return
+        # the AppImage's runtime and RPCS3 under it: our group only. SIGTERM first, so that the runtime unmounts
+        # the AppImage (its FUSE helper, outside the group, outlives a SIGKILL)
+        os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(5)
+            return
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
     except OSError:
         pass
 
@@ -471,13 +493,18 @@ def _run_one(exe, cfg, src, out, prep, logf, watchdog, key=None):
     pump = _feed(proc, key, logf) if key else None
     t0 = time.monotonic()
     timed_out = False
-    while proc.poll() is None:
-        if not os.path.isfile(out) and time.monotonic() - t0 > watchdog:
-            _stop(proc)
-            proc.wait()
-            timed_out = True
-            break
-        time.sleep(0.25)
+    try:
+        while proc.poll() is None:
+            if not os.path.isfile(out) and time.monotonic() - t0 > watchdog:
+                _stop(proc)
+                proc.wait()
+                timed_out = True
+                break
+            time.sleep(0.25)
+    except BaseException:   # stopped (kzbuild data's SIGTERM, Ctrl+C): RPCS3 is in its own session, so stop it here
+        _stop(proc)
+        proc.wait()
+        raise
     if pump:
         pump.join(10)
     return proc.returncode, timed_out
@@ -607,6 +634,8 @@ def prepare(work, hint=None, exe=None, log=None, watchdog=WATCHDOG, step=None):
         return r
     if pending and not os.path.isfile(psarc):
         log("rpcs3: the game's data archive needs the key the game passes when it starts: it is made after the build")
+        with open(os.path.join(prep, EXE_RECORD), "w", encoding="utf-8") as f:
+            json.dump(r["exe"], f)   # the data step uses this RPCS3, not one found again (kzbuild.data_rpcs3)
     elif edat and not (os.path.isfile(psarc) and os.path.getsize(psarc) == archive[2] and sha256(psarc) == archive[3]):
         psn = edat_license(r["edat"]) in (1, 2)
         log("rpcs3: your RPCS3 opens the game's data archive too (3 GB, a minute or two)"

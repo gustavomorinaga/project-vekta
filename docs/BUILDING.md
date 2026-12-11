@@ -105,13 +105,15 @@ python3 tools/kzbuild.py data   # only for the disc package's .edat: the data ar
 
 - The Killzone Trilogy disc's package installs a `data_ps3.psarc.edat` of licence type 3, which RPCS3 decrypts only
   with the key the game itself passes when it starts. With such a game folder and no `data_ps3.psarc` yet,
-  `check-game-files.py` says `PENDING`, `setup-vfs.sh` places the `.edat`, and `kzbuild.py data` (after the build)
-  starts the built game once without a window: the game hands that key to the step over a pipe (`KZ_KLIC_PIPE`, set
-  by the step only), the step gives it to your RPCS3's `--decrypt` on its input, keeps the result as `KZ_PSARC`
-  (which must be inside `work/`) once its SHA-256 matches, and takes the movies out. Its RPCS3 is the disc route's
-  pinned one, else the one in the RPCS3 folder the game is in, else `rpcs3` on `PATH`, an AppImage or the Flatpak.
-  `KZ_DATA_TIMEOUT` (default 300 s) is how long it waits for the key; the game's log is `work/prepare-data.log`.
-  Linux only so far. The first run (`tools/install.sh`) does all this by itself.
+  `check-game-files.py` says `PENDING` (or, when it finds no RPCS3 to make the archive with, fails before the build),
+  `setup-vfs.sh` places the `.edat` (the game is not played until the archive is made), and `kzbuild.py data` (after
+  the build) starts the built game once without a window: the game hands that key to the step over a pipe
+  (`KZ_KLIC_PIPE`, set by the step only), the step gives it to your RPCS3's `--decrypt` on its input, keeps the result
+  as `KZ_PSARC` when that is inside `work/`, else as `work/prep/data_ps3.psarc`, saved in `work/paths.env`, once its
+  SHA-256 matches, and takes the movies out. Its RPCS3 is the disc route's pinned one, else the one "Use my RPCS3
+  install" used, else the one in the RPCS3 folder the game is in, else `rpcs3` on `PATH`, an AppImage or the Flatpak
+  (the Flatpak not tried yet). `KZ_DATA_TIMEOUT` (default 300 s) is how long it waits for the key; the game's log is
+  `work/prepare-data.log`. Linux only so far. The first run (`tools/install.sh`) does all this by itself.
 - `tools/lift.sh` translates with all your cores; the build has about 220 steps, and the lifted PPU code takes
   most of the time and memory. On a machine with little memory, build with fewer jobs: `ninja -C work/build -j N`
   after `tools/build.sh` has configured it.
@@ -270,7 +272,7 @@ The exit codes, one table for the exe and the launcher (`port/kz1hd/kz_exit.h`; 
 | 76 | `EBOOT` | This build was made from another EBOOT.elf than the game folder's: run Verify and rebuild (Windows) or ./project-vekta --prepare (Linux). |
 | 77 | `NO_VULKAN` | No Vulkan driver was found: install or update your graphics card's driver. |
 | 78 | `GPU_LOST` | The graphics driver stopped responding (the GPU was lost): update the graphics driver, and attach the support package to a bug report. |
-| 79 | `NO_DATA_KEY` | The game's data archive could not be prepared: the end of work/prepare-data.log and the newest work/logs/firstrun-*.log say why; check that the game is NPUA80856 or NPEA00418 version 01.00, then prepare again (it resumes). |
+| 79 | `NO_DATA_KEY` | The game's data archive could not be prepared: the end of work/prepare-data.log and the newest work/logs/firstrun-*.log say why; check that the game is NPUA80856 version 01.00, then prepare again (it resumes). |
 | 130 | `STOPPED` | Stopped by the player or the time limit: start again, and the build resumes where it stopped. |
 
 Any other code is the game's own (a crash shows as Windows' or the shell's code for it).

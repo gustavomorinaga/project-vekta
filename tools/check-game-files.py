@@ -223,14 +223,24 @@ def main():
             bad = bad or line.startswith("FAIL")
     for label, path, size, digest, magic, required, what in FILES:
         tag = "required" if required else "optional"
+        no_rpcs3 = False
         if not os.path.isfile(path) and label == "data_ps3.psarc" and pending_edat():
-            print("PENDING  data_ps3.psarc: the game's data_ps3.psarc.edat (the disc's package) needs the key the game "
-                  f"passes when it starts; the first run's data step makes {path} with your RPCS3, after the build")
-            continue
+            import kzbuild
+            e = kzbuild.resolve(dict(os.environ, **({"KZ_WORK": opt("--work")} if opt("--work") else {})))
+            if kzbuild.data_rpcs3(e):   # found now, not an hour later after the build
+                print("PENDING  data_ps3.psarc: the game's data_ps3.psarc.edat (the disc's package) needs the key the "
+                      f"game passes when it starts; the first run's data step makes {kzbuild.data_target(e)} with "
+                      "your RPCS3, after the build")
+                continue
+            no_rpcs3 = True
         if not os.path.isfile(path):
             where = folder_note(label, path) if os.path.isdir(path) else \
                 f"nothing at {path}" + moved_note(path, opt("--root"))
-            if label == "data_ps3.psarc" and os.path.isfile(os.path.join(GAME, "USRDIR", "data_ps3.psarc.edat")):
+            if no_rpcs3:
+                where += ("\n         the game's data_ps3.psarc.edat (the disc's package) is decrypted after the build "
+                          "by RPCS3 with the key the game passes, and no RPCS3 was found: install RPCS3 (rpcs3 on PATH "
+                          f"or an AppImage), or {RPCS3_ROUTE}")
+            elif label == "data_ps3.psarc" and os.path.isfile(os.path.join(GAME, "USRDIR", "data_ps3.psarc.edat")):
                 where += f"\n         the game folder has only the encrypted data_ps3.psarc.edat; {RPCS3_ROUTE}"
             print(f"MISSING  {label} ({tag}): {where}\n         expected: {what}")
             bad |= required

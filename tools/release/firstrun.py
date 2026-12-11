@@ -1447,6 +1447,10 @@ def main(argv=None):
     r.emit(f"LOG {log.path}")
     # after the LOG line: whatever happens next, the setup's build page and the launchers have the log (issue #193)
     say_moved(heal_moved_paths(c), r.emit)
+    if a.disc or a.rpcs3 is not None:
+        said = legacy_archive(c)   # before the routes: on Windows they refuse the disc package without this archive
+        if said:
+            r.emit(said)
     if a.disc:
         r.emit(f"PROGRESS step=0/{len(STEPS)} name=disc done=0 total=0 elapsed=0 pct=0.0")
         t0 = time.monotonic()
