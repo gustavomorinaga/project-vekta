@@ -115,7 +115,7 @@ layer.
 | Option | Type | Decision |
 |---|---|---|
 | AMD FSR (Super Resolution) | R/M | Keep, in two steps: spatial FSR 1 first (needs only the image), temporal FSR 3.1 later. Open source, with Vulkan. [GPUOpen](https://gpuopen.com/learn/amd_fsr_3_1_release/) |
-| FSR frame generation | M | Keep, after temporal FSR. Works on any GPU. |
+| FSR frame generation | M | **Dropped** (2026-12-09, decision 14 of the 0.9.0 plan). Was: keep, after temporal FSR. |
 | DLSS Super Resolution, DLAA | M | Keep, with temporal FSR (same inputs). Works on an RTX 3070 Ti. |
 | DLSS frame generation | M | **Postpone.** RTX 40 or newer only, so it cannot be tested on a 3070 Ti; the Vulkan path on Linux still has known problems. [Streamline #127](https://github.com/NVIDIA-RTX/Streamline/issues/127) |
 | DLSS ray reconstruction | N | **Remove.** For ray tracing, which the games do not use. |
@@ -132,7 +132,7 @@ layer.
 | Field of view 70 to 120 | M | Keep, as horizontal FOV at 16:9, the original as default, with its own row for the first-person weapon. A camera override per game (done in Killzone HD: `port/kz1hd/fov.h`). |
 | Film grain, chromatic aberration, depth of field, lens flare | M | Keep, each option shown only for the game that has the effect (Killzone HD has less post-processing than 2 and 3). |
 | Motion blur: off, reduced, original | M | Keep with these names, because "high" is the original. |
-| Shadows (local, cascade, distant) | M | **Merge** into "Shadow resolution: original / high / ultra" and "Shadow distance: original / long". The games do not have that many separate kinds. |
+| Shadows (local, cascade, distant) | M | **Nothing to act on** in Killzone HD (2026-12-11): the frame map found no shadow maps in the five levels captured, so there is no resolution or distance to raise ([frame-map.md](frame-map.md#shadows)). Was: merge into "Shadow resolution" and "Shadow distance". |
 | Volumetric fog and clouds | N | **Replace** with "Full-resolution particles and fog". Killzone 2 draws those effects at reduced resolution; there are no volumetrics. |
 | Maximum dynamic decals | M | Keep, if the engine's limit is found. |
 | Screen-space reflections, subsurface scattering, contact shadows, enhanced facial lighting, mirror quality | N | **Remove.** Not in the games; they would be new effects. May come back as improvements after parity. |
@@ -227,7 +227,8 @@ In every phase, generic fixes go back to ps3recomp as PRs; what is Killzone-only
 
 - The cuts and swaps of section 6 approved.
 - **DLSS:** Super Resolution and DLAA go in natively, on Linux and Windows, through the DLSS SDK in Vulkan (no Proton).
-  Only DLSS frame generation is postponed: it uses the same inputs and comes when an RTX 40 or newer is available.
+  DLSS frame generation is postponed: it uses the same inputs and comes when an RTX 40 or newer is available. FSR
+  frame generation was dropped later (2026-12-09).
 - **Linux without Proton:** the Linux build is a native executable (ELF) with Vulkan. Proton and Wine only test the
   Windows build from Linux.
 - **Multiplayer (phase 10, after the three campaigns):** Killzone HD has no multiplayer (the EBOOT imports only

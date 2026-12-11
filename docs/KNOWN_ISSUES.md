@@ -144,9 +144,11 @@ developers are linked.
   2026-10-28). On a real Windows, a 7-minute session held 140 to 144 fps most of the time with drops to 100 to 120.
 - **No MangoHUD row** on the PC page of the Windows exe (MangoHUD is a Linux Vulkan layer; under Proton use it from
   the Linux side).
-- **The shader cache on Windows is new in 0.8.0 and was run under Wine only (2026-11-27).** The game now keeps its
-  compiled shaders and pipelines in the install's `work\vk-cache`, so a second run does not stutter where the first
-  one compiled them; `play.log` names the folder in a `shader cache:` line. Not yet run on a real Windows.
+- **The shader cache on Windows is new in 0.8.0.** The game keeps its compiled shaders and pipelines in the install's
+  `work\vk-cache`, so a second run does not stutter where the first one compiled them; `play.log` names the folder in
+  a `shader cache:` line. The maintainer ran it under Wine only (2026-11-27); players have run it on real Windows
+  since 0.8.0 (#121, #208). 0.8.2 changed when it is saved, after a crash in Intel's driver (#208); that fix is not
+  yet confirmed by its reporter.
 - **Changing Internal Resolution while playing with NVIDIA DLSS was not run** (2026-11-26; no DLSS on the test
   machine): it takes the path checked with AMD FSR 3.1. Choosing DLSS in a game started without it still needs a
   restart, and its choices say so.
