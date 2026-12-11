@@ -113,6 +113,7 @@ with tempfile.TemporaryDirectory() as tmp:
     flog = tmp / "fake.log"
     os.environ["FAKE_LOG"] = str(flog)
     ri.EBOOT = spec("EBOOT.BIN", "EBOOT.elf")
+    ri.PSARC = spec("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat")
     before = tree_state(rp)
 
     # resolve: found, the HDD game's two disc problems dropped, the program in the folder
@@ -146,31 +147,37 @@ with tempfile.TemporaryDirectory() as tmp:
     work = tmp / "work"
     p = ri.prepare(str(work), str(rp))
     prep = work / "prep"
-    check(p["status"] == "ok" and p["eboot"] == str(prep / "EBOOT.elf") and "libsre" not in p,
-          f"prepare: ok, the EBOOT in work/prep and nothing else: {p}")
-    check((prep / "EBOOT.elf").read_bytes() == b"plain EBOOT.BIN", "prepare: the EBOOT made by RPCS3 is kept")
+    check(p["status"] == "ok" and p["eboot"] == str(prep / "EBOOT.elf") and p["psarc"] == str(prep / "data_ps3.psarc")
+          and "libsre" not in p, f"prepare: ok, the EBOOT and the data archive in work/prep and nothing else: {p}")
+    check((prep / "EBOOT.elf").read_bytes() == b"plain EBOOT.BIN"
+          and (prep / "data_ps3.psarc").read_bytes() == b"plain data_ps3.psarc.edat",
+          "prepare: the EBOOT and the archive made by RPCS3 are kept")
     call = flog.read_text().splitlines()
     cfg = str(prep / "rpcs3")
-    check(len(call) == 1 and call[0].startswith(f"{cfg}/config|{cfg}/cache|''|--decrypt {prep}/in/EBOOT.BIN|"),
-          f"prepare: one RPCS3 run, for the EBOOT only (no firmware file), settings in work/prep, stdin empty: {call}")
+    check(len(call) == 2 and call[0].startswith(f"{cfg}/config|{cfg}/cache|''|--decrypt {prep}/in/EBOOT.BIN|")
+          and call[1].startswith(f"{cfg}/config|{cfg}/cache|''|--decrypt {prep}/in/data_ps3.psarc.edat|"),
+          f"prepare: one RPCS3 run each for the EBOOT and the .edat (patch 4023: the port opens no .edat), no "
+          f"firmware file, settings in work/prep, stdin empty: {call}")
     check(all(c.endswith("|UP9000-NPUA80856_00-NOTAREALLICENCE.rap") for c in call),
           f"RPCS3 sees a copy of this game's licence, and no other, in its redirected settings: {call}")
     check(not (prep / "in").exists() and not (prep / "rpcs3").exists(), "prepare: the copies and settings are removed")
     check(tree_state(rp) == before, "prepare: nothing written into RPCS3's or the game's folders")
     p = ri.prepare(str(work), str(rp))
-    check(p["status"] == "ok" and len(flog.read_text().splitlines()) == 1, "prepare again: the kept file is reused")
+    check(p["status"] == "ok" and len(flog.read_text().splitlines()) == 2, "prepare again: the kept files are reused")
     check((exdata / "UP9000-NPUA80856_00-NOTAREALLICENCE.rap").read_bytes() == b"x" * 16,
           "the player's licence is still there after the clean-up (only the copy was removed)")
 
     # results judged by their hash, not by RPCS3's exit code
     (prep / "EBOOT.elf").unlink()
+    (prep / "data_ps3.psarc").unlink()
     os.environ["FAKE_MODE"] = "bad"
     p = ri.prepare(str(work), str(rp))
-    check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["wrong_file"]
-          and not (prep / "EBOOT.elf").exists(), f"a result with another hash is refused: {p['problems']}")
+    check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["wrong_file"] * 2
+          and not (prep / "EBOOT.elf").exists() and not (prep / "data_ps3.psarc").exists(),
+          f"a result with another hash is refused: {p['problems']}")
     os.environ["FAKE_MODE"] = "none"
     p = ri.prepare(str(work), str(rp))
-    check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["decrypt_failed"],
+    check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["decrypt_failed"] * 2,
           f"no result (exit 0 all the same): decrypt_failed: {p['problems']}")
     os.environ["FAKE_MODE"] = "norap"
     p = ri.prepare(str(work), str(rp))
@@ -178,8 +185,8 @@ with tempfile.TemporaryDirectory() as tmp:
           f"RPCS3 asking for the .rap is named as the missing licence: {p['problems']}")
     os.environ["FAKE_MODE"] = "dllcheck"
     p = ri.prepare(str(work), str(rp))
-    # one RPCS3 run in 0.6.0, for the EBOOT only (0.5.x also decrypted libsre: two problems there)
-    check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["bad_runtime"]
+    # one RPCS3 run each for the EBOOT and the .edat (0.9.0; 0.6.0 to 0.8 ran it for the EBOOT only)
+    check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["bad_runtime"] * 2
           and "MSVCP140.dll" in p["problems"][0]["text"] and "Redistributable" in p["problems"][0]["text"],
           f"RPCS3 stopped by its DLL check (exit 0, issue #94) is named, with the DLL's path: {p['problems']}")
     os.environ["FAKE_MODE"] = "hang"
@@ -208,9 +215,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check(ri.resolve(str(tmp / "nowhere"))["problems"][0]["code"] in ("not_rpcs3", "not_found"),
           "a folder that is not RPCS3 is named so")
 
-    # a PlayStation Store copy: its .edat is licence type 2 (bound to the buyer's .rap), which the port cannot open, so
-    # RPCS3 decrypts a copy of it too and the result is saved as the data archive; licence type 3 (the disc's
-    # package) stays with the port's own reader
+    # the .edat of either licence type goes to RPCS3 (licence type 3: the disc's package; 2: a PlayStation Store copy,
+    # bound to the buyer's .rap) and the result is saved as the data archive
     edat = game / "USRDIR" / "data_ps3.psarc.edat"
     disc_edat = edat.read_bytes()
     check(ri.edat_license(str(tmp / "nothing")) is None and ri.edat_license(str(game / "PARAM.SFO")) is None,
@@ -219,12 +225,15 @@ with tempfile.TemporaryDirectory() as tmp:
     check(ri.edat_license(str(edat)) == 3, "licence type 3 read from the NPD header")
     psn_work = tmp / "work-psn"
     n0 = len(flog.read_text().splitlines())
-    p = ri.prepare(str(psn_work), str(rp))
-    check(p["status"] == "ok" and "psarc" not in p and len(flog.read_text().splitlines()) == n0 + 1,
-          f"licence type 3: only the EBOOT goes to RPCS3: {p}")
+    said = []
+    p = ri.prepare(str(psn_work), str(rp), log=said.append)
+    check(p["status"] == "ok" and p["psarc"] == str(psn_work / "prep" / "data_ps3.psarc")
+          and len(flog.read_text().splitlines()) == n0 + 2 and not any("PSN copy" in x for x in said),
+          f"licence type 3: the EBOOT and the .edat go to RPCS3: {p} {said}")
+    (psn_work / "prep" / "data_ps3.psarc").unlink()
+    n0 += 1
     edat.write_bytes(b"NPD\0" + (4).to_bytes(4, "big") + (2).to_bytes(4, "big") + b" psn copy")
     check(ri.edat_license(str(edat)) == 2, "licence type 2 read from the NPD header")
-    ri.PSARC = spec("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat")
     before = tree_state(rp)
     said, steps = [], []
     p = ri.prepare(str(psn_work), str(rp), log=said.append, step=lambda i, n, name: steps.append((i, n, name)))
@@ -256,13 +265,6 @@ with tempfile.TemporaryDirectory() as tmp:
     check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["no_license"] and "psarc" not in p,
           f"no .rap for the PSN .edat: named as the missing licence: {p['problems']}")
     os.environ["FAKE_MODE"] = "ok"
-    # the first-run check names the PSN .edat and the RPCS3 route instead of "DIFFERENT"
-    env = dict(os.environ, KZ_GAME=str(game), KZ_PSARC=str(tmp / "no.psarc"))
-    out = __import__("subprocess").run([sys.executable, str(ROOT / "tools" / "check-game-files.py")],
-                                       capture_output=True, text=True, env=env).stdout
-    check("WRONG    data_ps3.psarc.edat: " in out and "PlayStation Store copy" in out and "licence type 2" in out
-          and "Use my RPCS3 install" in out and "DIFFERENT data_ps3.psarc.edat" not in out,
-          f"check-game-files on a PSN .edat: {out}")
     edat.write_bytes(disc_edat)
 
     # the command line: --out in UTF-8 with a BOM, exit 0 on ok

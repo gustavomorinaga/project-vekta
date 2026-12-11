@@ -43,6 +43,8 @@ rd.INSTALLED = {k: (len(v), sha(v)) for k, v in FILES.items() if k != "ICON0.PNG
 rd.INSTALLED_FILES, rd.INSTALLED_BYTES = len(FILES), sum(len(v) for v in FILES.values())
 ELF = b"plain EBOOT.BIN"
 ri.EBOOT = ("EBOOT.BIN", "EBOOT.elf", len(ELF), sha(ELF))
+PLAIN = b"plain data_ps3.psarc.edat"
+ri.PSARC = ("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat", len(PLAIN), sha(PLAIN))
 rd.NEED_FREE = 0
 REAL_PIN = dict(rd.PIN)
 rd.GRACE = 1
@@ -60,7 +62,7 @@ def make_pkg(path, cid=rd.CONTENT_ID, body=b"package body"):
 
 
 # A stand-in RPCS3: --headless --installpkg writes FILES under XDG_CONFIG_HOME/rpcs3/dev_hdd0/game/NPUA80856 and a log
-# with a licence line; --decrypt makes EBOOT.elf beside its input. FAKE_MODE: ok, bad (one file differs), hang
+# with a licence line; --decrypt makes EBOOT.elf (or <name>.edat.unedat) beside its input. FAKE_MODE: ok, bad (one file differs), hang
 # (installs nothing, never ends), linger (installs, then stays running).
 FAKE = r'''#!/usr/bin/env python3
 import os, sys, time, json
@@ -92,6 +94,10 @@ if args[:2] == ["--headless", "--installpkg"]:
 for i, a in enumerate(args):
     if a == "--decrypt":
         src = args[i + 1]
+        if src.endswith(".edat"):
+            with open(src + ".unedat", "wb") as f:
+                f.write(b"plain " + os.path.basename(src).encode())
+            continue
         with open(src[: src.rfind(".")] + ".elf", "wb") as f:
             elf = os.environ.get("FAKE_ELF")   # a prepared result (the re-signed copy below)
             f.write(open(elf, "rb").read() if elf else b"plain " + os.path.basename(src).encode())
@@ -168,7 +174,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check(res.get("game") == str(game) and (game / "USRDIR" / "EBOOT.BIN").is_file(), "the game is in work/prep/disc")
     check(res.get("eboot") == str(work / "prep" / "EBOOT.elf") and (work / "prep" / "EBOOT.elf").read_bytes() == ELF,
           "EBOOT.elf decrypted into work/prep")
-    check(res.get("edat", "").endswith("data_ps3.psarc.edat"), "the .edat is the installed one (the port reads it)")
+    check(res.get("edat", "").endswith("data_ps3.psarc.edat") and res.get("psarc") == str(work / "prep" / "data_ps3.psarc")
+          and (work / "prep" / "data_ps3.psarc").read_bytes() == PLAIN,
+          "the installed .edat decrypted by RPCS3 into work/prep/data_ps3.psarc (patch 4023: the port opens no .edat)")
     runs = [__import__("json").loads(x) for x in flog.read_text().splitlines()]
     inst = [r for r in runs if "--installpkg" in r["args"]]
     check(inst and inst[0]["args"] == ["--headless", "--installpkg", pkg], f"exact headless argv: {inst[:1]}")
@@ -293,7 +301,8 @@ with tempfile.TemporaryDirectory() as tmp:
     c = type("C", (), {"work": str(work), "paths": {"psarc": "/old/data_ps3.psarc"}})()
     said = []
     check(firstrun.use_disc(c, str(disc), said.append) == [] and c.paths.get("eboot") == str(work / "prep" / "EBOOT.elf")
-          and c.paths.get("game") == str(game) and "psarc" not in c.paths, f"use_disc: {c.paths}")
+          and c.paths.get("game") == str(game) and c.paths.get("psarc") == str(work / "prep" / "data_ps3.psarc"),
+          f"use_disc: {c.paths}")
     saved = (work / "paths.env").read_text()
     check(str(game) in saved and "EBOOT.elf" in saved, f"use_disc saves the paths: {saved}")
     c3 = type("C", (), {"work": str(weu), "paths": {}})()

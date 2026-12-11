@@ -61,8 +61,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
     check("still encrypted" in cgf.wrong_kind("EBOOT.elf", b"SCE\0") and "--rpcs3" in cgf.wrong_kind("EBOOT.elf",
           b"SCE\0"), "an encrypted EBOOT is named so, with the RPCS3 route")
-    check("Leave data_ps3.psarc unset" in cgf.wrong_kind("data_ps3.psarc", b"NPD\0"),
-          "the .edat given as the decrypted archive: leave it unset")
+    check("encrypted .edat" in cgf.wrong_kind("data_ps3.psarc", b"NPD\0")
+          and "Use my RPCS3 install" in cgf.wrong_kind("data_ps3.psarc", b"NPD\0"),
+          "the .edat given as the decrypted archive: named encrypted, with the RPCS3 route")
 
     # The script: the FAIL lines come first and stop it; firstrun's check step gives them as reasons
     env = dict(os.environ, KZ_GAME=str(tmp / "none"), KZ_EBOOT=str(tmp / "none"), KZ_PSARC=str(tmp / "none"))

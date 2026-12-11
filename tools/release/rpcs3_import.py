@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Use my RPCS3 install: find Killzone HD (NPUA80856, or the EU edition NPEA00418) and the PS3 system software in the player's RPCS3, and make the
-decrypted file the port needs (EBOOT.elf) by asking that same RPCS3 to decrypt a copy of it (`rpcs3 --decrypt`) in a
-folder of the port (work/prep). The data archive of the disc's package needs nothing: the port reads the game's own
-data_ps3.psarc.edat (patch 4014, tools/kzbuild.py data). A PlayStation Store copy's .edat is bound to the buyer's
-licence (licence type 2 in its header), which the port cannot open: RPCS3 then decrypts a copy of it too, into
-work/prep/data_ps3.psarc.
+decrypted files the port needs (EBOOT.elf and data_ps3.psarc) by asking that same RPCS3 to decrypt a copy of each
+(`rpcs3 --decrypt`) in a folder of the port (work/prep). The port opens no encrypted file itself (since 0.9.0, patch
+4023): the game's data_ps3.psarc.edat goes to RPCS3 whatever its licence type (3, free, for the disc's package; 2,
+bound to the buyer's .rap, for a PlayStation Store copy) and comes back as work/prep/data_ps3.psarc.
 
     tools/release/rpcs3_import.py --detect  [--rpcs3 DIR] [--out FILE]
     tools/release/rpcs3_import.py --resolve [--rpcs3 DIR] [--exe PATH] [--out FILE]
@@ -13,9 +12,9 @@ work/prep/data_ps3.psarc.
 Results are `key=value` lines, on stdout or in --out (UTF-8 with a BOM, which Inno Setup reads):
   --detect   status=ok|not_found, root=, source=
   --resolve  status=ok|problems|not_found, root=, title=, game=, edat=, exe=, problem=code|text (one per line)
-  --prepare  the same, then status=ok|failed, eboot=, psarc= (a PSN copy: the decrypted copies in DIR/prep; the
-             European disc's game kept as an installed folder, dev_hdd0/game/BCES01743: its own data_ps3.psarc,
-             where it is), problem=
+  --prepare  the same, then status=ok|failed, eboot=, psarc= (the decrypted copies in DIR/prep; the European
+             disc's game kept as an installed folder, dev_hdd0/game/BCES01743: its own data_ps3.psarc, where it
+             is), problem=
 An EBOOT.elf that is the tested one but for the SDK version word of a copy signed again for an older system software
 is kept with the tested word put back (edition_map.resigned_eboot, which checks the result's SHA-256).
 Exit 0 when status=ok.
@@ -66,9 +65,10 @@ EU_DISC_TITLE = "BCES01743"
 IGNORED = ("missing_disc", "no_decrypted_eboot")
 # The tested files (docs/GETTING-FILES.md, tools/check-game-files.py): (input, output, size, SHA-256)
 EBOOT = ("EBOOT.BIN", "EBOOT.elf", 19706080, "c81aa91e35a76ff7d856095c392cee98bcc4b01879d7f13e5a389c6ee2d903fc")
-# The data archive of a PSN copy: its .edat is bound to the buyer's licence (licence type 2), which the port's own EDAT
-# reader cannot open (patch 4014 opens licence type 3, the disc's package). The player's RPCS3 opens it with their .rap
-# and writes <name>.unedat; the result is the same data_ps3.psarc as the disc copy's (measured 2026-11-19).
+# The data archive: the player's RPCS3 opens the game's .edat (a PSN copy's with the buyer's .rap) and writes
+# <name>.unedat; a PSN copy's result is the same data_ps3.psarc as the disc copy's (measured 2026-11-19).
+# ASSUMPTION: RPCS3's --decrypt also opens the disc package's licence-type-3 .edat with no game running; not measured
+# (the port's own EDAT reader opened it until 0.9.0). A failure is named (decrypt_failed) and judged by SHA-256.
 PSARC = ("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat", 3147174243,
          "341f3c61ee14836047659ebca863ab454fff14f712301ccf8e7f9029deb65d2d")
 PSARC_NAME = "data_ps3.psarc"
@@ -109,8 +109,8 @@ def _problem(code, detail="", **fmt):
 
 
 def edat_license(path):
-    """The licence type in an .edat's NPD header (big-endian word at 0x08): 3 = free (the disc's package, which the
-    port opens itself), 2 = local / 1 = network (a PSN copy, bound to the buyer's .rap); None when not an NPD file."""
+    """The licence type in an .edat's NPD header (big-endian word at 0x08): 3 = free (the disc's package), 2 = local /
+    1 = network (a PSN copy, bound to the buyer's .rap); None when not an NPD file."""
     try:
         with open(path, "rb") as f:
             head = f.read(12)
@@ -527,8 +527,8 @@ def decrypt(exe, sources, prep, watchdog=WATCHDOG, log=None, hdd0=None, step=Non
 
 
 def prepare(work, hint=None, exe=None, log=None, watchdog=WATCHDOG, step=None):
-    """resolve(), then decrypt EBOOT.BIN (and a PSN copy's .edat) into work/prep. The result of resolve() plus "eboot"
-    (and "psarc") and status ok|failed."""
+    """resolve(), then decrypt EBOOT.BIN and the game's .edat into work/prep. The result of resolve() plus "eboot",
+    "psarc" and status ok|failed."""
     log = log or (lambda line: None)
     r = resolve(hint, exe)
     if r["status"] != "ok":
@@ -542,10 +542,11 @@ def prepare(work, hint=None, exe=None, log=None, watchdog=WATCHDOG, step=None):
         [(os.path.join(r["game"], "USRDIR", eboot[0]), eboot)]   # else kept from a last run
     psarc = os.path.join(prep, PSARC_NAME)
     in_game = r.pop("psarc", "")   # the European disc's game as an installed folder: its own data_ps3.psarc
-    psn = bool(r["edat"]) and edat_license(r["edat"]) in (1, 2)
-    if psn and not (os.path.isfile(psarc) and os.path.getsize(psarc) == archive[2] and sha256(psarc) == archive[3]):
-        log("rpcs3: the game's .edat is a PSN copy's (bound to your licence); your RPCS3 opens it too (3 GB, a minute "
-            "or two)")
+    edat = bool(r["edat"])   # every installed copy but the European disc's, which has a plain data_ps3.psarc
+    if edat and not (os.path.isfile(psarc) and os.path.getsize(psarc) == archive[2] and sha256(psarc) == archive[3]):
+        psn = edat_license(r["edat"]) in (1, 2)
+        log("rpcs3: your RPCS3 opens the game's data archive too (3 GB, a minute or two)"
+            + ("; it is a PSN copy's, bound to your licence" if psn else ""))
         want.append((r["edat"], archive))
     d = decrypt(r["exe"], want, prep, watchdog, log, r.get("dev_hdd0"), step, title) if want else \
         {"ok": True, "problems": []}
@@ -555,8 +556,8 @@ def prepare(work, hint=None, exe=None, log=None, watchdog=WATCHDOG, step=None):
     r["status"] = "ok" if d["ok"] else "failed"
     if d["ok"]:
         r["eboot"] = have
-        if psn or in_game:
-            r["psarc"] = psarc if psn else in_game
+        if edat or in_game:
+            r["psarc"] = psarc if edat else in_game
     return r
 
 

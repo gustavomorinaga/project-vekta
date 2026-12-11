@@ -217,60 +217,27 @@ with tempfile.TemporaryDirectory() as tmp:
           "TROPHY.TRP").is_file(), "PARAM.SFO and TROPDIR are copied")
     check((u / "save.dat").read_text() == "mine", "a second run keeps the saves")
 
-    # vfs and data with only the installed game's data_ps3.psarc.edat (patch 4014: the game opens it itself)
+    # only the installed game's encrypted data_ps3.psarc.edat: refused (patch 4023: the port opens no .edat), named
     (game / "USRDIR").mkdir()
     (game / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0" + b"x" * 60)
-    env_edat = dict(env, KZ_PSARC=str(files / "none.psarc"))
-    e = kzbuild.resolve(env_edat, root=str(root))
-    sys.stdout = out = io.StringIO()
-    try:
-        kzbuild.cmd_vfs(e, None)
-    finally:
-        sys.stdout = so
-    check(os.path.samefile(u / "data_ps3.psarc.edat", game / "USRDIR" / "data_ps3.psarc.edat")
-          and not os.path.lexists(u / "data_ps3.psarc"), "edat: the .edat is linked, the old archive link removed")
-    check("kzbuild.py data" in out.getvalue(), f"edat: vfs says the movies come with the data step: {out.getvalue()}")
-    shutil.rmtree(u / "Movies")
-    shutil.rmtree(u / "Menu")
-    fake = tmp / "fake-kz1hd"
-    plain = files / "data_ps3.psarc"
-    fake.write_text("#!/bin/sh\n"
-                    'echo "$KZ_PREPARE_DATA $PS3RECOMP_VK_WINDOW $PWD" >> "$KZ_WORK/fake.log"\n'
-                    'mkdir -p "$KZ_WORK/edat-cache" && cp "$FAKE_PLAIN" "$KZ_WORK/edat-cache/0123456789abcdef.dec"\n'
-                    'echo "[kz] data ready: $KZ_WORK/edat-cache/0123456789abcdef.dec"\n')
-    fake.chmod(0o755)
-    e = kzbuild.resolve(dict(env_edat, KZ_BIN=str(fake), FAKE_PLAIN=str(plain)), root=str(root))
-    size0, sha0 = kzbuild.PSARC_SIZE, kzbuild.PSARC_SHA256
-    kzbuild.PSARC_SIZE, kzbuild.PSARC_SHA256 = plain.stat().st_size, kzbuild.sha256_file(plain)
-    sys.stdout = out = io.StringIO()
-    try:
-        kzbuild.cmd_data(e, None)
-        kzbuild.cmd_data(e, None)
-    finally:
-        sys.stdout = so
-    calls = (root / "work" / "fake.log").read_text().splitlines()
-    check(calls == [f"1 0 {root / 'work' / 'vfs'}"], f"data: one headless run from the run folder: {calls}")
-    check((u / "Movies" / "intro.avi").is_file() and "already prepared" in out.getvalue(),
-          f"data: the movies come out of the opened archive, and a second run does nothing: {out.getvalue()}")
-    (root / "work" / "edat-cache" / "data_ps3.psarc.ok").unlink()
-    kzbuild.PSARC_SHA256 = "0" * 64
-    sys.stdout = io.StringIO()
-    try:
-        kzbuild.cmd_data(e, None)
-        check(False, "data: an archive that is not the tested one is refused")
-    except kzbuild.Fail as err:
-        check("not the tested one" in str(err), str(err))
-    finally:
-        sys.stdout = so
-    kzbuild.PSARC_SIZE, kzbuild.PSARC_SHA256 = size0, sha0
+    (u / "data_ps3.psarc.edat").write_bytes(b"NPD\0")   # placed by an install up to 0.8
+    e = kzbuild.resolve(dict(env, KZ_PSARC=str(files / "none.psarc")), root=str(root))
+    for step in (kzbuild.cmd_vfs, kzbuild.cmd_data):
+        try:
+            step(e, None)
+            check(False, f"{step.__name__}: only the .edat is refused")
+        except kzbuild.Fail as err:
+            check("encrypted" in str(err) and "RPCS3" in str(err), f"{step.__name__}: names the RPCS3 routes: {err}")
     e = kzbuild.resolve(env, root=str(root))
-    sys.stdout = io.StringIO()
+    sys.stdout = out = io.StringIO()
     try:
         kzbuild.cmd_vfs(e, None)
+        kzbuild.cmd_data(e, None)
     finally:
         sys.stdout = so
     check(os.path.lexists(u / "data_ps3.psarc") and not os.path.lexists(u / "data_ps3.psarc.edat"),
-          "a decrypted data_ps3.psarc wins over the .edat (installs up to 0.4.0)")
+          "the decrypted data_ps3.psarc is placed, an .edat left by an older install removed")
+    check("nothing to prepare" in out.getvalue(), f"data: nothing to prepare: {out.getvalue()}")
 
     # build, with stand-ins for CMake and Ninja
     bin_ = tmp / "bin"
@@ -295,18 +262,6 @@ with tempfile.TemporaryDirectory() as tmp:
     check(log[0].startswith("cmake -G Ninja -S ") and "-DKZ_MARCH=x86-64-v3" in log[0] and
           f"-DRECOMP_DIR={root / 'work' / 'lift' / 'gen'}" in log[0], f"cmake configures the port: {log[0]}")
     check(log[1] == f"ninja -C {root / 'work' / 'build'} -j 3", f"ninja builds with KZ_JOBS: {log[1]}")
-
-# data: the archive comes from edat_cache, whatever the game's ANSI-coded path line holds (#130)
-with tempfile.TemporaryDirectory() as td:
-    vfs = os.path.join(td, "A\u00e7\u00e3o e Aventura", "work", "vfs")
-    e = {"KZ_VFS": vfs}
-    want = os.path.join(td, "A\u00e7\u00e3o e Aventura", "work", "edat-cache", "5d50e98fb83bb881.dec")
-    garbled = "C:/Jogos/A\ufffd\ufffdo e Aventura/Vekta/work/vfs/../edat-cache/5d50e98fb83bb881.dec"
-    check(kzbuild.data_archive(e, garbled + "\r") == want, f"data_archive: {kzbuild.data_archive(e, garbled)}")
-    check(kzbuild.data_archive(e, "C:\\x\\edat-cache\\ab.dec") == os.path.join(os.path.dirname(want), "ab.dec"),
-          "data_archive takes a backslash path too")
-    check(kzbuild.data_archive(dict(e, PS3_EDAT_CACHE=td), garbled) == os.path.join(td, "5d50e98fb83bb881.dec"),
-          "data_archive follows PS3_EDAT_CACHE")
 
 # the wrappers run kzbuild.py
 for script, cmd in [("lift.sh", "lift"), ("setup-vfs.sh", "vfs"), ("build.sh", "build"),
