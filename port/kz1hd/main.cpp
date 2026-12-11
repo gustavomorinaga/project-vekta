@@ -710,36 +710,19 @@ static void set_edat_cache()
  * of a pipe that step made (a file descriptor on Linux, a HANDLE on Windows). When the game passes the key of its
  * data_ps3.psarc.edat to sceNpDrmIsAvailable2 (patch 4024's hook), the key goes into that pipe, to the step that
  * started this process, which hands it to the player's own RPCS3 to decrypt the archive; then the game stops. The key
- * is written to no file and no log, and a value that is not a pipe of that step's is refused. The program the pipe
- * goes to is whatever started this one with the variable set (KZ_BIN in the tests), as the same user. */
+ * is written to no file and no log, and a value that is not a pipe (a log file, the console) is refused. The pipe is
+ * whatever the process that set the variable passed: the install step, or any program of the same user that sets it
+ * (KZ_BIN in the tests). Parsing, the check and the record: klic_pipe.h. */
 static intptr_t s_klic_pipe = -1;
 
 static void kz_klic_hook(const char* path, const uint8_t klic[16])
 {
-    if (!kz_klic_wanted(path)) return;
-    const int r = kz_klic_pipe_send(s_klic_pipe, klic);
+    const int r = kz_klic_on_key(s_klic_pipe, path, klic);
+    if (r > 0) return;   /* another file's key: not sent */
     fprintf(stderr, r == 0 ? "[kz] prepare: the data archive's key went to the install step\n"
                            : "[kz] prepare: the data archive's key could not be written to the install step\n");
     fflush(stdout); fflush(stderr);
     _exit(r == 0 ? 0 : KZ_EXIT_NO_DATA_KEY);   /* the game's threads are mid-boot: no destructors, no saves */
-}
-
-/* KZ_KLIC_PIPE, read before the log is set up and before [kz-sys] logs the environment: 1 = prepare mode, 0 = a normal
- * run, -1 = a value that is not such a pipe (main stops with KZ_EXIT_USAGE). The variable is removed either way. */
-static int kz_klic_pipe_take(void)
-{
-    const char* v = getenv("KZ_KLIC_PIPE");
-    if (!v) return 0;
-    intptr_t h = -1;
-    const int ok = kz_klic_pipe_parse(v, &h) && kz_klic_pipe_check(h);
-#ifdef _WIN32
-    _putenv_s("KZ_KLIC_PIPE", "");
-#else
-    unsetenv("KZ_KLIC_PIPE");
-#endif
-    if (!ok) return -1;
-    s_klic_pipe = h;
-    return 1;
 }
 
 /* ---------------------------------------------------------------------------
@@ -906,7 +889,7 @@ int main(int argc, char** argv)
         printf("%s\n", KZ_VERSION_LINE);
         return 0;
     }
-    const int prepare = kz_klic_pipe_take();
+    const int prepare = kz_klic_pipe_take(&s_klic_pipe);   /* klic_pipe.h */
 #ifdef _WIN32
     kz_log_setup();
 #endif

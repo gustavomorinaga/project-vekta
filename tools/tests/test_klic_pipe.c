@@ -88,6 +88,62 @@ int main(void)
     assert(kz_klic_pipe_send(p[1], key) != 0);
 #endif
     assert(memcmp(got, KZ_KLIC_TAG, 4) == 0 && memcmp(got + 4, key, 16) == 0);
+
+    /* kz_klic_pipe_take: no variable is a normal run; a bad value is refused; the variable is gone either way */
+#ifdef _WIN32
+#define SETV(v) assert(_putenv_s("KZ_KLIC_PIPE", v) == 0)
+#else
+#define SETV(v) assert(setenv("KZ_KLIC_PIPE", v, 1) == 0)
+#endif
+    intptr_t t = -7;
+#ifdef _WIN32
+    _putenv_s("KZ_KLIC_PIPE", "");
+#else
+    unsetenv("KZ_KLIC_PIPE");
+#endif
+    assert(kz_klic_pipe_take(&t) == 0 && t == -7);
+    SETV("abc");
+    assert(kz_klic_pipe_take(&t) == -1 && t == -7 && !getenv("KZ_KLIC_PIPE"));
+#ifdef _WIN32
+    f = CreateFileA("klic_pipe_test.tmp", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    assert(f != INVALID_HANDLE_VALUE);
+    snprintf(num, sizeof num, "%llu", (unsigned long long)(uintptr_t)f);
+    SETV(num);
+    assert(kz_klic_pipe_take(&t) == -1 && !getenv("KZ_KLIC_PIPE"));   /* a regular file */
+    CloseHandle(f);
+    assert(CreatePipe(&r, &w, &sa, 0));
+    snprintf(num, sizeof num, "%llu", (unsigned long long)(uintptr_t)w);
+#else
+    char tmpl2[] = "klic_pipe_test_XXXXXX";
+    fd = mkstemp(tmpl2);
+    assert(fd >= 3);
+    unlink(tmpl2);
+    snprintf(num, sizeof num, "%d", fd);
+    SETV(num);
+    assert(kz_klic_pipe_take(&t) == -1 && !getenv("KZ_KLIC_PIPE"));   /* a regular file */
+    close(fd);
+    assert(pipe(p) == 0);
+    w = p[1] < 3 ? fcntl(p[1], F_DUPFD, 3) : p[1];
+    if (w != p[1]) close(p[1]);
+    snprintf(num, sizeof num, "%d", w);
+#endif
+    SETV(num);
+    assert(kz_klic_pipe_take(&t) == 1 && t == (intptr_t)w && !getenv("KZ_KLIC_PIPE"));
+
+    /* kz_klic_on_key: another file's key writes nothing; the archive's goes out, then end of file */
+    assert(kz_klic_on_key(t, "/a/USRDIR/other.edat", key) == 1);
+    assert(kz_klic_on_key(t, "/a/USRDIR/data_ps3.psarc.edat", key) == 0);
+    memset(got, 0, sizeof got);
+#ifdef _WIN32
+    total = 0;
+    while (ReadFile(r, got + total, sizeof got - total, &n, NULL) && n) total += n;
+    CloseHandle(r);
+#else
+    total = 0;
+    while ((n = read(p[0], got + total, sizeof got - total)) > 0) total += (size_t)n;
+    close(p[0]);
+#endif
+    assert(total == KZ_KLIC_RECORD && memcmp(got, KZ_KLIC_TAG, 4) == 0 && memcmp(got + 4, key, 16) == 0);
     printf("ok: klic_pipe.h\n");
     return 0;
 }

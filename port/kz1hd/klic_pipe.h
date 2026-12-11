@@ -11,6 +11,7 @@
 #define KZ_KLIC_PIPE_H
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -98,6 +99,34 @@ static inline int kz_klic_pipe_send(intptr_t h, const uint8_t klic[16])
     volatile uint8_t* v = rec;
     for (size_t i = 0; i < sizeof rec; i++) v[i] = 0;
     return done == sizeof rec ? 0 : -1;
+}
+
+/* KZ_KLIC_PIPE (default unset: a normal run; set only by tools/kzbuild.py data), read once before the log is set up
+ * and before [kz-sys] logs the environment: 1 = prepare mode (*h is
+ * the pipe), 0 = a normal run (no variable), -1 = a value that is not such a pipe (main stops with KZ_EXIT_USAGE). The
+ * variable is removed either way. */
+static inline int kz_klic_pipe_take(intptr_t* h)
+{
+    const char* v = getenv("KZ_KLIC_PIPE");
+    if (!v) return 0;
+    intptr_t x = -1;
+    const int ok = kz_klic_pipe_parse(v, &x) && kz_klic_pipe_check(x);
+#ifdef _WIN32
+    _putenv_s("KZ_KLIC_PIPE", "");
+#else
+    unsetenv("KZ_KLIC_PIPE");
+#endif
+    if (!ok) return -1;
+    *h = x;
+    return 1;
+}
+
+/* Patch 4024's hook in prepare mode, for each key the game passes: 1 when path is not the data archive (nothing is
+ * written), else the record goes to h, which is closed: 0 sent, -1 not. */
+static inline int kz_klic_on_key(intptr_t h, const char* path, const uint8_t klic[16])
+{
+    if (!kz_klic_wanted(path)) return 1;
+    return kz_klic_pipe_send(h, klic);
 }
 
 #endif /* KZ_KLIC_PIPE_H */
