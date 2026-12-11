@@ -61,7 +61,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_JM_TIME` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_VERIFY` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_WATCH` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
-| `KZ_KLIC_PIPE` | [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md) |
+| `KZ_KLIC_PIPE` | [main.cpp](../../port/kz1hd/main.cpp) | [AGENTS.md](../../AGENTS.md), [BUILDING.md](../BUILDING.md) |
 | `KZ_LOG` | [cpu_check.c](../../port/kz1hd/cpu_check.c); [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md), [windows-build.md](windows-build.md) |
 | `KZ_LOOKLOG` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |
 | `KZ_LUA_TRACE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |

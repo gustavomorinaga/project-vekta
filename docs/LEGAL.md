@@ -49,6 +49,16 @@ form, and it does not explain how to decrypt anything. When a step needs a decry
 data archive), the player's own RPCS3, downloaded from RPCS3's official releases, decrypts a copy of the player's own
 files, running as a separate program on the player's computer. The port itself opens no encrypted file.
 
+One copy needs more: the data archive of the Killzone Trilogy disc's package is opened with a key the game itself
+passes to the system when it starts, which RPCS3 does not have on its own. For that copy, and with the player's own
+game, the install starts the port once without a window. When the game passes that key, as it does at every start
+and as a PS3 receives it, the port's runtime hands it through a pipe that only the install step holds to the player's
+RPCS3, which decrypts the archive. The decryption is still RPCS3's, on the player's computer and the player's own
+copy. The port writes that key to no file, log or command line, keeps it only in memory until it is handed over, and
+uses it for nothing else; neither the repository nor any download holds it. Up to 0.8.2 the runtime used the same key
+itself to open the archive (the decision for 0.5.0 in issue #67); handing it to the player's RPCS3 instead was decided
+by the maintainer on 2026-12-11, so that no download carries the format's keys. This works on Linux so far.
+
 The repository holds no key, and since 0.9.0 neither do the downloads. They include ps3recomp (MIT) without the three
 files of it that hold keys: its EDAT reader and SDATA decryptor, which the port no longer builds (patch 4023), and its
 `tools/extract_jobmods.py`, which the port never runs. The release scrub refuses a key-like constant in any file of
