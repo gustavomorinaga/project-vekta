@@ -73,8 +73,11 @@ def main_log(texts):
 
 
 def signatures(texts, table):
+    """[(id, issue, what, [members])]: the rows whose expressions are all found in the texts together, with the
+    members that hold any of them (a support package also holds earlier sessions' logs and reports)."""
     joined = "\n".join(texts.values())
-    return [(i, issue, what) for i, issue, rxs, what in table if all(r.search(joined) for r in rxs)]
+    return [(i, issue, what, [n for n, t in texts.items() if any(r.search(t) for r in rxs)])
+            for i, issue, rxs, what in table if all(r.search(joined) for r in rxs)]
 
 
 def stalls(log):
@@ -97,7 +100,7 @@ def settings(log):
 def limit_over_refresh(log):
     """"" or a note when the frame limit is above every display's refresh rate with V-Sync on (#121, Report 6)."""
     s = settings(log)
-    rates = [int(r) for r in DISPLAY_RX.findall(log)]
+    rates = [int(r) for r in DISPLAY_RX.findall(log) if int(r) > 0]    # SDL gives 0 for an unknown rate
     try:
         fps = int(s.get("fps_limit", ""))
     except ValueError:
@@ -120,19 +123,19 @@ def report(texts, table):
     out.append(f"version: {ver.group(1).strip() if ver else 'unknown'}")
     out.append(f"system: {sysf.get('os', '?')}; cpu: {sysf.get('cpu', '?')}")
     out.append(f"gpu: {gpu.group(1).strip() if gpu else '?'}; driver: {drv.group(1).strip() if drv else '?'}")
-    joined = "\n".join(texts.values())
-    sig = SIG_RX.search(joined)
-    exc = EXC_RX.search(joined)
+    # the last run's ending is in its own log; a support package's older logs and crash/ reports are other sessions
+    sig = SIG_RX.search(log)
+    exc = EXC_RX.search(log)
     if sig:
         out.append(f"ended: {sig.group(1)} report, signature {sig.group(2)}" + (f" ({exc.group(1).strip()})" if exc else ""))
-    elif "[kz-hang] begin" in joined:
+    elif "[kz-hang] begin" in log:
         out.append("ended: hang report (no signature)")
     else:
         out.append("ended: no crash or hang report")
     found = signatures(texts, table)
     out.append(f"known problems: {len(found)}")
-    for i, issue, what in found:
-        out.append(f"  {i} ({issue}): {what}")
+    for i, issue, what, members in found:
+        out.append(f"  {i} ({issue}): {what} [in {', '.join(members)}]")
     st = stalls(log)
     if st["frames"]:
         causes = ", ".join(f"{c} {n} ({ms:.0f} ms)" for c, (n, ms) in
@@ -141,7 +144,7 @@ def report(texts, table):
         for ms, t, frame, cause in st["worst"]:
             out.append(f"  {ms:.1f} ms at {t:.3f} s (frame {frame}): {cause}")
     else:
-        out.append("long frames: none logged" + ("" if "[kz-stall]" in joined else " (no [kz-stall] lines: a build before 0.9.0?)"))
+        out.append("long frames: none logged" + ("" if "[kz-stall]" in log else " (no [kz-stall] lines: a build before 0.9.0?)"))
     if st["waits"]:
         ms, t, kind, how = st["waits"][0]
         out.append(f"shader waits: {len(st['waits'])}, longest {kind} {ms:.1f} ms at {t:.3f} s ({how})")

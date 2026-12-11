@@ -25,7 +25,7 @@ def check(cond, what):
 
 
 def ids(texts):
-    return [i for i, _, _ in triage.signatures(texts, TABLE)]
+    return [r[0] for r in triage.signatures(texts, TABLE)]
 
 
 HEADER = """[kz] Project Vekta 0.0.0 (commit 0000000, patch set 0123456789abcdef)
@@ -61,8 +61,23 @@ with tempfile.TemporaryDirectory() as t:
     check("ended: crash report, signature KZ-0000-0001 (0xC0000005 EXCEPTION_ACCESS_VIOLATION)" in lines,
           f"#129 ending: {lines}")
     check("gpu: ?; driver: Example driver 1.0 (driver id 1, conformance 1.3.0.0)" in lines, "driver line")
+    check(any(x.startswith("  mlaa-amd-compile (#129): ") and x.endswith(
+        "[in play.log, crash/crash-20260101-000000-named.txt]") for x in lines), f"#129 members: {lines}")
     # the play.log alone, without the named copy: the driver crash, not the MLAA one
     check(ids({"play.log": crash129}) == ["amd-driver-crash"], "#129 play.log alone")
+
+# a support package whose last run ended cleanly, with an earlier session's crash and its report: the ending is the
+# last run's, and the old crash's row names the files it came from
+with tempfile.TemporaryDirectory() as t:
+    z = os.path.join(t, "support.zip")
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("play.log", HEADER)
+        f.writestr("logs/play-20261201-000000.log", crash129)
+        f.writestr("crash/crash-20261201-000000.txt", crash129)
+    lines, found = triage.report(triage.read_source(z), TABLE)
+    check("ended: no crash or hang report" in lines, f"old session's crash is not the last run's ending: {lines}")
+    check([r[3] for r in found] == [["logs/play-20261201-000000.log", "crash/crash-20261201-000000.txt"]],
+          f"old crash's members: {found}")
 
 # #129, after 0.7.0: the compile did not return last time, MLAA left out
 check(ids({"play.log": HEADER + "[RSX vulkan] the MLAA pass: its compile did not return on this driver last time "
@@ -104,6 +119,8 @@ check(any(x.startswith("note: frame limit 144 above the display's 120 Hz with V-
 for s in ("fps_limit=144 vsync=off", "fps_limit=0 vsync=on", "fps_limit=120 vsync=on"):
     log = HEADER.replace("fps_limit=60 vsync=on", s).replace("@60Hz", "@120Hz")
     check(not triage.limit_over_refresh(log), f"no note for {s} at 120 Hz")
+# SDL reports 0 Hz when it does not know the rate: no note
+check(not triage.limit_over_refresh(HEADER.replace("@60Hz", "@0Hz")), "no note for a 0 Hz display")
 
 # #121 Reports 4 and 8: long frames between loads, a texture burst, a pipeline built mid-frame (the stall log's lines)
 stall = HEADER + """[kz-stall] 812.345 s, frame 48211: 73.4 ms, cause pipeline; program 1 in 3.2 ms, pipeline 2 in 61.0 ms, unaccounted 9.2 ms

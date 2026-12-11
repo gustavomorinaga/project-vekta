@@ -121,8 +121,9 @@ says `[kz] hang watch: frames again after N s`.
 ## Triage
 
 `python3 tools/triage.py <play.log or support zip>` gives a first look at a report: the version, system, GPU and
-driver from the session header, how the run ended (the crash or hang report and its signature), the known problems of
-`tools/crash-signatures.tsv` the log matches, the stall log's summary ([measuring.md](measuring.md), "Stall log") and
+driver from the session header, how the last run ended (the crash or hang report and its signature in `play.log`
+only: a support package's older logs and `crash/` reports are earlier sessions), the known problems of
+`tools/crash-signatures.tsv` the log matches with the files each was found in, the stall log's summary ([measuring.md](measuring.md), "Stall log") and
 a frame limit above the display's refresh rate with V-Sync on. A support package is read without unpacking it, its
 text files only. A row of the table is an id, the issue, regular expressions that must all match somewhere in the
 log, and one line on what it is; a new row comes with a made-up case in `tools/tests/test_triage.py` (never a
