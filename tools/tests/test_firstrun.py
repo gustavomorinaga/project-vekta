@@ -606,6 +606,35 @@ try:
 finally:
     em.EDITIONS["US"] = real_us
 
+# An install up to 0.8.x (the disc or the disc package) left KZ_PSARC unset and used the plaintext the port had
+# decrypted and checked in work/edat-cache. Since 0.9.0 the port decrypts nothing (patch 4023): the first run checks
+# that plaintext again and moves it to work/prep/data_ps3.psarc. A stand-in archive; the US size and hash swapped.
+fake_psarc = b"PSAR" + bytes(range(60))
+real_us = dict(em.EDITIONS["US"])
+em.EDITIONS["US"]["psarc"] = (len(fake_psarc), hashlib.sha256(fake_psarc).hexdigest())
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = pathlib.Path(tmp)
+        root, game = fake_tree(tmp)
+        (game / "data_ps3.psarc").unlink(missing_ok=True)
+        cache = root / "work" / "edat-cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        dec = cache / "0123456789abcdef.dec"
+        dec.write_bytes(fake_psarc[:-1] + b"X")
+        (cache / "data_ps3.psarc.ok").write_text(f"{dec}\n")
+        c = ctx(root, game)
+        check(firstrun.before_check(c) is None and dec.is_file() and c.paths["psarc"] == str(game / "data_ps3.psarc"),
+              "an earlier plaintext that is not the tested archive is left where it is")
+        dec.write_bytes(fake_psarc)
+        c = ctx(root, game)
+        said = firstrun.before_check(c)
+        made = root / "work" / "prep" / "data_ps3.psarc"
+        check(said and "earlier version" in said and c.paths["psarc"] == str(made) and made.read_bytes() == fake_psarc
+              and not dec.exists(), f"an upgrade takes the checked plaintext of work/edat-cache: {said} {c.paths}")
+        check(firstrun.before_check(c) is None, "and leaves a given data_ps3.psarc alone")
+finally:
+    em.EDITIONS["US"] = real_us
+
 # issue #193 (second report): on Windows os.replace fails while the setup reads the status file; the RESULT line
 # must still arrive (it was lost with the two lines before it, and the setup's page waited for ever)
 with tempfile.TemporaryDirectory() as tmp:

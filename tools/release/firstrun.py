@@ -45,7 +45,8 @@ the lift, that what it made is still there as it left it (the sources' count and
             below the x86-64 level the build is made for, which ends --interactive without asking again). Before
             it, an EBOOT.elf that is the tested one but for the SDK version word of a copy signed again for an older
             system software is made into the tested file in work/prep/EBOOT.elf, which is used instead
-            (before_check; tools/edition_map.py resigned_eboot)
+            (before_check; tools/edition_map.py resigned_eboot). With no data_ps3.psarc given, the archive an
+            earlier version prepared in work/edat-cache is checked by SHA-256 and moved to work/prep (legacy_archive)
   venv      work/venv with CMake, Ninja and ps3recomp's Python packages (pip: the one step that downloads; Linux
             with the system's compilers only: not on Windows nor with KZ_LINUX_TOOLCHAIN=pinned)
   patch     work/ps3recomp-patched: ps3recomp at its pinned commit with port/patches (a release folder ships it)
@@ -482,7 +483,45 @@ def before_check(c):
     older system software (edition_map.resigned_eboot): the tested file is made from it in work/prep/EBOOT.elf and
     used instead, so the check, the lift and the game all get the file the port was made from. The player's file is
     only read. The RPCS3 and disc routes do the same when RPCS3 has made the file (rpcs3_import.decrypt). Never
-    raises: any other file is left for the check to name."""
+    raises: any other file is left for the check to name. Also takes an earlier version's prepared archive
+    (legacy_archive)."""
+    said = [s for s in (legacy_archive(c), resigned_eboot(c)) if s]
+    return ". ".join(said) or None
+
+
+def legacy_archive(c):
+    """Up to 0.8.x the port decrypted the game's data_ps3.psarc.edat itself into work/edat-cache, checked it by SHA-256
+    and named the result in work/edat-cache/data_ps3.psarc.ok (the `data` step). Since 0.9.0 the port opens no
+    encrypted file (patch 4023): when no data_ps3.psarc is given, that plaintext, checked again by size and SHA-256
+    against the game's edition, is moved to work/prep/data_ps3.psarc and used, so an upgrade decrypts nothing again.
+    Never raises: anything else is left for the check to name."""
+    if os.path.isfile(c.paths.get("psarc", "")):
+        return None
+    try:
+        with open(c.w("edat-cache", "data_ps3.psarc.ok"), encoding="utf-8") as f:
+            dec = f.read().strip()
+        m = edition_map()
+        title = m.sfo_title(os.path.join(c.paths.get("game", ""), "PARAM.SFO"))
+        size, digest = m.EDITIONS[m.edition_of(title) if title else "US"]["psarc"]
+        if not os.path.isfile(dec) or os.path.getsize(dec) != size:
+            return None
+        h = hashlib.sha256()
+        with open(dec, "rb") as f:
+            for block in iter(lambda: f.read(1 << 22), b""):
+                h.update(block)
+        if h.hexdigest() != digest:
+            return None
+        dst = c.w("prep", "data_ps3.psarc")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        os.replace(dec, dst)
+    except (OSError, ValueError, KeyError):
+        return None
+    c.paths["psarc"] = dst
+    c.cache.pop("files", None)
+    return f"data_ps3.psarc: the archive an earlier version prepared ({dec}) was checked and moved to {dst}"
+
+
+def resigned_eboot(c):
     try:
         m = edition_map()
         src = c.paths.get("eboot", "")

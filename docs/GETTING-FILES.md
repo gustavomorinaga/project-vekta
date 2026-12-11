@@ -23,8 +23,13 @@ longer read.
 4023). The installed game's `USRDIR/data_ps3.psarc.edat` goes to your RPCS3 with the `EBOOT.BIN`, by "Use my RPCS3
 install" or the disc route below, and comes back as `work/prep/data_ps3.psarc`, checked against the `data_ps3.psarc`
 row below (about 3.1 GB more in `work`). The game folder is only read. Neither this repository nor the downloads hold
-a key. An install up to 0.8.2 kept the archive the port had opened in `work/edat-cache`; it is no longer read and can
-be deleted.
+a key. An install up to 0.8.2 kept the archive the port had opened in `work/edat-cache`; the first run checks it by
+SHA-256 and moves it to `work/prep/data_ps3.psarc`, so an upgrade decrypts nothing again. **Not working yet:** the
+disc package's `.edat` (licence type 3) is opened with a key the game itself passes when it runs, and RPCS3's
+`--decrypt` with no game running does not have it: on 2026-12-11 RPCS3 0.0.43-20623 asked for that key on its input
+and made no file, so the disc routes stop with "RPCS3 did not make the file" for a new install from the US disc
+([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Store copies (licence type 2, with the `.rap`) and the European disc (its
+archive is not encrypted) do not depend on it.
 
 **From your RPCS3.** `tools/install.sh`, the release folders' `Project Vekta.exe` and `./project-vekta` (with no question), `scripts\run.cmd` and
 `scripts/run.sh` (or `tools/release/firstrun.py --rpcs3 [DIR]`) find

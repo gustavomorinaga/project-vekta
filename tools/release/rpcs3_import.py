@@ -67,8 +67,10 @@ IGNORED = ("missing_disc", "no_decrypted_eboot")
 EBOOT = ("EBOOT.BIN", "EBOOT.elf", 19706080, "c81aa91e35a76ff7d856095c392cee98bcc4b01879d7f13e5a389c6ee2d903fc")
 # The data archive: the player's RPCS3 opens the game's .edat (a PSN copy's with the buyer's .rap) and writes
 # <name>.unedat; a PSN copy's result is the same data_ps3.psarc as the disc copy's (measured 2026-11-19).
-# ASSUMPTION: RPCS3's --decrypt also opens the disc package's licence-type-3 .edat with no game running; not measured
-# (the port's own EDAT reader opened it until 0.9.0). A failure is named (decrypt_failed) and judged by SHA-256.
+# Measured 2026-12-11 (RPCS3 0.0.43-20623, this module's decrypt() on the US disc package's installed .edat, licence
+# type 3): with no game running RPCS3 has not the key the game passes at run time, asks for it on its input ("Enter
+# KLIC"), gets end of file and exits 0 with no file. So the disc package's .edat ends as decrypt_failed here; an
+# install up to 0.8.x keeps its archive (firstrun.legacy_archive). Results are judged by SHA-256.
 PSARC = ("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat", 3147174243,
          "341f3c61ee14836047659ebca863ab454fff14f712301ccf8e7f9029deb65d2d")
 PSARC_NAME = "data_ps3.psarc"

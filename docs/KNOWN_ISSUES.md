@@ -3,6 +3,15 @@
 Last checked 2026-11-27, for 0.8.0. Each item says what happens, where, and what to do about it today. Details for
 developers are linked.
 
+## Install
+
+- **A new install from the US disc stops at the data archive (2026-12-11, not released).** Since the port no longer
+  opens encrypted files, the disc package's `data_ps3.psarc.edat` goes to RPCS3's `--decrypt`. That file (licence
+  type 3) needs the key the game itself passes when it runs; with no game running RPCS3 0.0.43-20623 asked for it on
+  its input and made no file, so "From my disc" and "Use my RPCS3 install" with the disc package stop with "RPCS3 did
+  not make the file". Store copies (with the `.rap`), the European disc and upgrades from 0.8.x (their checked archive
+  in `work/edat-cache` is reused) are not affected. A fix is being designed; the port will not ship the key.
+
 ## Game
 
 - **Frame-rate limits of 120, 165, 240 and Unlimited are experimental (2026-11-26).** They run the game clock at the
