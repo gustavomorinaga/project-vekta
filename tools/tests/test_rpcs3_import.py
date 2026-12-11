@@ -46,7 +46,7 @@ mode = os.environ.get("FAKE_MODE", "ok")
 with open(os.environ["FAKE_LOG"], "a") as f:
     ex = os.path.join(os.environ.get("XDG_CONFIG_HOME", ""), "rpcs3", "dev_hdd0", "home", "00000001", "exdata")
     f.write("|".join([os.environ.get("XDG_CONFIG_HOME", ""), os.environ.get("XDG_CACHE_HOME", ""),
-                      repr(sys.stdin.read()), " ".join(sys.argv[1:]),
+                      repr(sys.stdin.read()) if mode != "klic" else "-", " ".join(sys.argv[1:]),
                       ",".join(sorted(os.listdir(ex))) if os.path.isdir(ex) else "-"]) + "\n")
 if mode == "norap":
     print("RPCS3: SELF: Failed to locate the game license file: x/exdata/UP9000-NPUA80856_00-X.rap.")
@@ -59,6 +59,12 @@ if mode == "dllcheck":
         f.write("E SYS: Found incorrectly installed module: 'msvcp140.dll' (path='D:\\Profile\\AppData\\Local\\"
                 "Other\\runtime\\bin\\MSVCP140.dll', windows='C:\\Windows')\n")
     sys.exit(0)
+if mode == "klic":   # asks for the key on its input as RPCS3 0.0.43 does, and says what it read (RPCS3 does not)
+    print("Enter KLIC of data_ps3.psarc.edat", flush=True)
+    tok = sys.stdin.readline().strip()
+    print("read " + tok.lower() + " and " + tok.upper(), flush=True)
+    if tok.upper() != os.environ["FAKE_KEY"].upper():
+        sys.exit(0)
 args = sys.argv[1:]
 for i, a in enumerate(args):
     if a == "--decrypt" and mode not in ("none", "norap"):
@@ -196,6 +202,27 @@ with tempfile.TemporaryDirectory() as tmp:
     os.environ["FAKE_MODE"] = "ok"
     check(tree_state(rp) == before, "after the failures too, nothing written into RPCS3's or the game's folders")
 
+    # decrypt(key=): the key's hex goes on RPCS3's input; what RPCS3 prints reaches rpcs3-decrypt.log without it, and no
+    # file under work/ holds it (made at run time: no key value is written in this test)
+    key = os.urandom(16).hex().upper()
+    os.environ.update(FAKE_MODE="klic", FAKE_KEY=key)
+    kwork = tmp / "work-key"
+    src = tmp / "key-src.edat"
+    src.write_bytes(b"NPD\0 key test")
+    d = ri.decrypt([str(exe)], [(str(src), ri.PSARC)], str(kwork / "prep"), key=key)
+    check(d["ok"] and (kwork / "prep" / ri.PSARC[1]).is_file(), f"decrypt(key=): RPCS3 read the key and made the file: {d}")
+    logtext = (kwork / "prep" / "rpcs3-decrypt.log").read_text()
+    check("read <key> and <key>" in logtext, f"RPCS3's output is kept with the key taken out: {logtext!r}")
+    d = ri.decrypt([str(exe)], [(str(src), ri.PSARC)], str(kwork / "prep"), key="0" * 32)
+    check(not d["ok"] and d["problems"][0]["code"] == "decrypt_failed", f"a wrong key: decrypt_failed: {d}")
+    for f in kwork.rglob("*"):
+        if f.is_file():
+            b = f.read_bytes()
+            check(key.encode() not in b.upper() and bytes.fromhex(key) not in b, f"no copy of the key in {f}")
+    check(not (kwork / "prep" / "in").exists() and not (kwork / "prep" / "rpcs3").exists(),
+          "the copies and RPCS3's settings are removed")
+    os.environ["FAKE_MODE"] = "ok"
+
     # issue #94: on Windows RPCS3 gets only the Windows folders on PATH, never the PATH the setup was started with
     e = ri.rpcs3_env("C:\\vk\\work\\prep\\rpcs3", {"PATH": "C:\\Other\\runtime\\bin;C:\\Windows\\System32",
                                                     "Path": "C:\\Other\\runtime\\bin", "SYSTEMROOT": "C:\\Windows",
@@ -215,23 +242,30 @@ with tempfile.TemporaryDirectory() as tmp:
     check(ri.resolve(str(tmp / "nowhere"))["problems"][0]["code"] in ("not_rpcs3", "not_found"),
           "a folder that is not RPCS3 is named so")
 
-    # the .edat of either licence type goes to RPCS3 (licence type 3: the disc's package; 2: a PlayStation Store copy,
-    # bound to the buyer's .rap) and the result is saved as the data archive
+    # licence type 3 (the disc's package): RPCS3 has not the key, which the game passes when it starts, so only the EBOOT
+    # is decrypted here and the archive is left to the data step after the build (pending=key); on Windows, where RPCS3
+    # reads that key from its console, the copy is refused before anything runs. Licence type 2 (a PlayStation Store
+    # copy, bound to the buyer's .rap) goes to RPCS3 and the result is saved as the data archive.
     edat = game / "USRDIR" / "data_ps3.psarc.edat"
     disc_edat = edat.read_bytes()
     check(ri.edat_license(str(tmp / "nothing")) is None and ri.edat_license(str(game / "PARAM.SFO")) is None,
           "no file, or a file that is not NPD: no licence type")
     edat.write_bytes(b"NPD\0" + (4).to_bytes(4, "big") + (3).to_bytes(4, "big") + b" disc package")
-    check(ri.edat_license(str(edat)) == 3, "licence type 3 read from the NPD header")
+    check(ri.edat_license(str(edat)) == 3 and ri.needs_game_key(str(edat)), "licence type 3 read from the NPD header")
     psn_work = tmp / "work-psn"
     n0 = len(flog.read_text().splitlines())
+    ri.WINDOWS = True
+    p = ri.prepare(str(psn_work), str(rp))
+    ri.WINDOWS = False
+    check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["game_key_windows"]
+          and len(flog.read_text().splitlines()) == n0, f"licence type 3 on Windows: refused, no RPCS3 run: {p}")
     said = []
     p = ri.prepare(str(psn_work), str(rp), log=said.append)
-    check(p["status"] == "ok" and p["psarc"] == str(psn_work / "prep" / "data_ps3.psarc")
-          and len(flog.read_text().splitlines()) == n0 + 2 and not any("PSN copy" in x for x in said),
-          f"licence type 3: the EBOOT and the .edat go to RPCS3: {p} {said}")
-    (psn_work / "prep" / "data_ps3.psarc").unlink()
-    n0 += 1
+    check(p["status"] == "ok" and p["psarc"] == str(psn_work / "prep" / "data_ps3.psarc") and p.get("pending") == "key"
+          and "pending=key" in ri.lines(p) and not (psn_work / "prep" / "data_ps3.psarc").exists()
+          and len(flog.read_text().splitlines()) == n0 + 1 and "--decrypt" in flog.read_text().splitlines()[-1]
+          and "EBOOT.BIN" in flog.read_text().splitlines()[-1],
+          f"licence type 3: only the EBOOT goes to RPCS3, the archive is pending: {p} {said}")
     edat.write_bytes(b"NPD\0" + (4).to_bytes(4, "big") + (2).to_bytes(4, "big") + b" psn copy")
     check(ri.edat_license(str(edat)) == 2, "licence type 2 read from the NPD header")
     before = tree_state(rp)

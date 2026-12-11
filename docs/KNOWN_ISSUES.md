@@ -5,12 +5,13 @@ developers are linked.
 
 ## Install
 
-- **A new install from the US disc stops at the data archive (2026-12-11, not released).** Since the port no longer
-  opens encrypted files, the disc package's `data_ps3.psarc.edat` goes to RPCS3's `--decrypt`. That file (licence
-  type 3) needs the key the game itself passes when it runs; with no game running RPCS3 0.0.43-20623 asked for it on
-  its input and made no file, so "From my disc" and "Use my RPCS3 install" with the disc package stop with "RPCS3 did
-  not make the file". Store copies (with the `.rap`), the European disc and upgrades from 0.8.x (their checked archive
-  in `work/edat-cache` is reused) are not affected. A fix is being designed; the port will not ship the key.
+- **On Windows, a new install from the Killzone Trilogy disc's package is refused (2026-12-11, not released).** That
+  package's `data_ps3.psarc.edat` (licence type 3) is decrypted by RPCS3 with the key the game passes when it starts.
+  On Linux the first run gets that key from one start of the game and gives it to RPCS3 on its input (measured
+  2026-12-11). On Windows RPCS3's `--decrypt` reads the key from its console instead, so the setup's "From my disc"
+  and "Use my RPCS3 install" stop on that package with a message before anything is downloaded. Store copies (with
+  the `.rap`), the European disc and upgrades from 0.8.x are not affected; on Windows, give the decrypted
+  `data_ps3.psarc` yourself. The Flatpak RPCS3 on Linux has not been tried yet. The port will not ship the key.
 
 ## Game
 

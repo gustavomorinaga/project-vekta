@@ -202,6 +202,7 @@ def started_by(root, environ):
 def plan(root, environ=None, fullscreen=False):
     """(argv, cwd, env, log path); ValueError names the missing step. cwd is data_dir's folder."""
     e = kzbuild.resolve(environ, root=root)
+    e.pop("KZ_KLIC_PIPE", None)   # only the install's data step starts the game in its prepare mode (kzbuild.py data)
     w = e["KZ_WORK"]
     exe = e.get("KZ_BIN") or (os.path.join(w, "build-win", "KZ1HD.exe") if kzbuild.WINDOWS
                               else os.path.join(w, "build", "KZ1HD"))
@@ -704,6 +705,8 @@ def classify(step, reasons, rc, timed_out=False):
         return EXIT_CPU
     if any(rpcs3_import.HELP[k][:40] in text for k in ("not_found", "not_rpcs3", "no_exe")):
         return NO_RPCS3
+    if step == "data":
+        return EXIT["NO_DATA_KEY"][0]
     if "DIFFERENT" in text or rpcs3_import.HELP["wrong_file"][:40] in text or \
             any(rpcs3_disc.HELP[k][:40] in text for k in ("not_pkg", "psn_pkg", "bad_pkg", "eu_pkg")):
         return WRONG_EDITION

@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-242 switches: 102 read in `port/kz1hd/`, 145 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+242 switches: 102 read in `port/kz1hd/`, 145 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -61,7 +61,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_JM_TIME` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_VERIFY` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_WATCH` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
-| `KZ_KLIC_PIPE` | [main.cpp](../../port/kz1hd/main.cpp) |  |
+| `KZ_KLIC_PIPE` | [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md) |
 | `KZ_LOG` | [cpu_check.c](../../port/kz1hd/cpu_check.c); [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md), [windows-build.md](windows-build.md) |
 | `KZ_LOOKLOG` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |
 | `KZ_LUA_TRACE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |

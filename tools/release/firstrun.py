@@ -28,14 +28,15 @@ exports (a variable set in the environment still wins).
 --rpcs3 [DIR] (tools/release/rpcs3_import.py): the installed game folder and its data_ps3.psarc.edat
 are taken from the player's RPCS3 (DIR, else the usual places), and that RPCS3 decrypts a copy of EBOOT.BIN and of the
 .edat into work/prep (checked by SHA-256; the port opens no encrypted file itself since 0.9.0, patch 4023); those
-paths are then saved like any others. --interactive offers it
+paths are then saved like any others. The disc package's .edat (licence type 3) needs the key the game passes when it
+starts: its archive is made in the data step, after the build (Linux only so far). --interactive offers it
 when an RPCS3 with the game is found and no paths were saved before. A copy of the European disc kept as an installed
 folder (dev_hdd0/game/BCES01743) is taken too, with its own data_ps3.psarc read where it is.
 
 --disc PATH (tools/release/rpcs3_disc.py): the Killzone Trilogy disc's folder or its PS3_EXTRA package, with no RPCS3
 installed: the official RPCS3, downloaded at a pinned version and SHA-256 into work/toolchain-cache/rpcs3, installs
-the package into work/prep/disc and decrypts a copy of its EBOOT.BIN and data_ps3.psarc.edat into work/prep; the
-paths are saved like --rpcs3's.
+the package into work/prep/disc and decrypts a copy of its EBOOT.BIN into work/prep; its data_ps3.psarc.edat is
+decrypted by the same RPCS3 in the data step, after the build (Linux only so far); the paths are saved like --rpcs3's.
 A folder copy of the European Killzone disc (BCES-01743) needs no install: only its EBOOT.BIN is decrypted, and its
 data_ps3.psarc is used where it is.
 
@@ -64,8 +65,11 @@ the lift, that what it made is still there as it left it (the sources' count and
             install over an earlier release), the build folder in work/ is emptied first and everything is
             compiled again: the release files all carry one fixed date, older than the objects an earlier build
             left, so Ninja would take those objects as up to date (outside work/ only CMakeCache.txt is removed)
-  data      nothing since 0.9.0 (kzbuild.py data: the decrypted data_ps3.psarc is used as it is; the step is kept
-            so that a run resumed from an earlier version's markers finds it)
+  data      kzbuild.py data (every run). With the decrypted data_ps3.psarc already there: nothing. For the disc
+            package's .edat (licence type 3, the archive still to make): the built game runs once without a window,
+            hands the key it passes at start to this step over a pipe (KZ_KLIC_PIPE), and the player's RPCS3 (or the
+            disc route's pinned one) decrypts the archive with it into work/prep, checked by SHA-256; the movies are
+            then taken out (Linux only so far)
   stamp     work/build-stamp.json: the version, the patch set and the inputs this build was made from
 
 After a build, --desktop (or a yes to --interactive's question) writes the applications-menu entry
@@ -209,6 +213,10 @@ class Ctx:
             elif key == "patch":
                 v = tree_hash(r, ["port/patches", "third_party/ps3recomp.pin", "tools/kzbuild.py"]) + \
                     self.pin()
+            elif key == "game":   # "files" without the archive, which the data step makes after the lift
+                ids = {n: file_id(self.paths.get(n, "")) for n in ("game", "eboot")}
+                ids["sfo"] = file_id(os.path.join(self.paths.get("game", ""), "PARAM.SFO"))
+                v = _h16(json.dumps(ids, sort_keys=True))
             elif key == "lift":
                 v = tree_hash(r, ["tools/kzbuild.py", "tools/extract_spu_modules.py", "re/function_seeds.txt", "re/eu",
                                   "tools/edition_map.py",
@@ -535,6 +543,7 @@ def resigned_eboot(c):
         return None
     c.paths["eboot"] = dst
     c.cache.pop("files", None)   # the steps' markers follow the file that is used
+    c.cache.pop("game", None)
     return f"EBOOT.elf: {src} is {m.resigned_note(word)}. The tested file was made from it in {dst} and is used instead"
 
 
@@ -589,13 +598,15 @@ STEPS = [
          before=before_check),
     Step("venv", "Installing the build tools", 6, cmd_venv, keys=("venv",)),
     Step("patch", "Patching ps3recomp", 5, cmd_patch, keys=("patch",), outputs=patch_outputs),
-    Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("files", "patch", "lift"),
+    Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("game", "patch", "lift"),
          outputs=lift_outputs),
     Step("vfs", "Preparing the game folder", 15, kzbuild("vfs"), keys=("files", "vfs")),
     Step("dlss", "Downloading NVIDIA DLSS", 3, cmd_dlss, keys=("dlss",), always=True),
     Step("compile", "Compiling", 51, kzbuild("build"), always=True, ninja=True, before=before_compile),
-    # Nothing since 0.9.0: the archive comes decrypted (kzbuild.py data returns at once).
-    Step("data", "Preparing the game's data", 8, kzbuild("data"), always=True),
+    # Nothing when the archive came decrypted; for the disc package's, the game's key and RPCS3 (kzbuild.py data). The
+    # archive it makes changes the files' identity: the stamp takes the new one.
+    Step("data", "Preparing the game's data", 8, kzbuild("data"), always=True,
+         after=lambda c: c.cache.pop("files", None)),
     Step("stamp", "Finishing", 1, lambda c: [], always=True, after=after_stamp),
 ]
 
@@ -1140,9 +1151,10 @@ def use_rpcs3(c, hint=None, say=print, step=None):
     c.paths["psarc"] = r["psarc"]
     write_paths(c.work, c.paths, getattr(c, "root", None))
     in_prep = r.get("psarc") and same_dir(os.path.dirname(r["psarc"]), os.path.dirname(r["eboot"]))
-    made = "EBOOT.elf and data_ps3.psarc" if in_prep else "EBOOT.elf"
+    made = "EBOOT.elf and data_ps3.psarc" if in_prep and not r.get("pending") else "EBOOT.elf"
     say(f"From RPCS3: the game in {r['game']}; {made} made by "
-        f"your RPCS3 in {os.path.dirname(r['eboot'])}")
+        f"your RPCS3 in {os.path.dirname(r['eboot'])}"
+        + ("; data_ps3.psarc is made after the build, with the key the game passes" if r.get("pending") else ""))
     return []
 
 
@@ -1162,7 +1174,8 @@ def use_disc(c, disc, say=print, step=None):
     c.paths["psarc"] = r["psarc"]   # RPCS3's copy in work/prep, or the European disc's data_ps3.psarc where it is
     write_paths(c.work, c.paths, getattr(c, "root", None))
     say(f"From the disc: the game {'in' if r.get('psarc') else 'installed in'} {r['game']}; EBOOT.elf made in "
-        f"{os.path.dirname(r['eboot'])}")
+        f"{os.path.dirname(r['eboot'])}"
+        + ("; data_ps3.psarc is made after the build, with the key the game passes" if r.get("pending") else ""))
     return []
 
 

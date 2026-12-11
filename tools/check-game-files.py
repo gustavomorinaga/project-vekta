@@ -4,7 +4,8 @@
     tools/check-game-files.py [--quick] [--root DIR] [--work DIR]
 
 Reads the paths from the same environment variables as tools/env.sh (KZ_GAME, KZ_EBOOT, KZ_PSARC),
-with the same defaults under Game/. Each file is checked by size and SHA-256 (--quick: size and
+with the same defaults under Game/. A missing data_ps3.psarc whose game folder holds the disc package's .edat (licence
+type 3) is PENDING, not missing: the first run's data step makes it after the build (Linux). Each file is checked by size and SHA-256 (--quick: size and
 magic only, skipping the 3 GB archive's hash). Prints one line per file and what to do about a mismatch; exits 1
 if a required file is missing or different. Standard library only; reads, never writes.
 
@@ -195,6 +196,17 @@ def moved_note(path, root):
             f"files again ({how}), and the saved paths are written anew")
 
 
+def pending_edat():
+    """The game's .edat is the disc package's (licence type 3), whose archive the first run's data step makes after
+    the build (tools/kzbuild.py data; Linux only so far)."""
+    try:
+        with open(os.path.join(GAME, "USRDIR", "data_ps3.psarc.edat"), "rb") as f:
+            head = f.read(12)
+    except OSError:
+        return False
+    return os.name != "nt" and head[:4] == b"NPD\0" and int.from_bytes(head[8:12], "big") == 3
+
+
 def main():
     args = sys.argv[1:]
     quick = "--quick" in args
@@ -211,6 +223,10 @@ def main():
             bad = bad or line.startswith("FAIL")
     for label, path, size, digest, magic, required, what in FILES:
         tag = "required" if required else "optional"
+        if not os.path.isfile(path) and label == "data_ps3.psarc" and pending_edat():
+            print("PENDING  data_ps3.psarc: the game's data_ps3.psarc.edat (the disc's package) needs the key the game "
+                  f"passes when it starts; the first run's data step makes {path} with your RPCS3, after the build")
+            continue
         if not os.path.isfile(path):
             where = folder_note(label, path) if os.path.isdir(path) else \
                 f"nothing at {path}" + moved_note(path, opt("--root"))

@@ -175,8 +175,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check(res.get("eboot") == str(work / "prep" / "EBOOT.elf") and (work / "prep" / "EBOOT.elf").read_bytes() == ELF,
           "EBOOT.elf decrypted into work/prep")
     check(res.get("edat", "").endswith("data_ps3.psarc.edat") and res.get("psarc") == str(work / "prep" / "data_ps3.psarc")
-          and (work / "prep" / "data_ps3.psarc").read_bytes() == PLAIN,
-          "the installed .edat decrypted by RPCS3 into work/prep/data_ps3.psarc (patch 4023: the port opens no .edat)")
+          and res.get("pending") == "key" and "pending=key" in rd.lines(res)
+          and not (work / "prep" / "data_ps3.psarc").exists()
+          and not any("data_ps3.psarc.edat" in a for x in flog.read_text().splitlines()
+                      for a in __import__("json").loads(x)["args"]),
+          "the package's .edat (licence type 3) is left for the data step after the build: no RPCS3 run on it")
     runs = [__import__("json").loads(x) for x in flog.read_text().splitlines()]
     inst = [r for r in runs if "--installpkg" in r["args"]]
     check(inst and inst[0]["args"] == ["--headless", "--installpkg", pkg], f"exact headless argv: {inst[:1]}")
@@ -193,6 +196,15 @@ with tempfile.TemporaryDirectory() as tmp:
     n = len(flog.read_text().splitlines())
     res = rd.prepare(str(work), str(disc), exe=[str(fake)])
     check(res["status"] == "ok" and len(flog.read_text().splitlines()) == n, "a second run reuses install and EBOOT")
+
+    # on Windows the package's archive cannot be made yet (RPCS3 reads the key from its console): refused before any
+    # download or install
+    rd.WINDOWS = True
+    wwin = tmp / "w-win"
+    res = rd.prepare(str(wwin), str(disc), exe=[str(fake)])
+    rd.WINDOWS = False
+    check(res["status"] == "problems" and [p["code"] for p in res["problems"]] == ["game_key_windows"]
+          and not (wwin / "prep" / "disc").exists(), f"Windows: the disc package is refused up front: {res}")
 
     # ---- failures
     for mode, want in (("bad", "install_failed"), ("hang", "install_timeout")):
@@ -318,6 +330,9 @@ with tempfile.TemporaryDirectory() as tmp:
     args = launch.firstrun_args(str(tmp), a, environ={})
     check(args == ["--disc", str(disc), "--jobs", "4"], f"the launcher passes --disc on, over --rpcs3: {args}")
     check(launch.classify("disc", [rd.HELP["psn_pkg"]], 1) == launch.WRONG_EDITION, "the Store package: edition code")
+    check(launch.classify("data", ["the game did not pass the key of its data archive within 300 s"], 1)
+          == launch.EXIT["NO_DATA_KEY"][0] and launch.classify("data", [], 130) == launch.STOPPED,
+          "a failed data step: its own code (79), a stop still a stop")
     check(launch.classify("disc", [rd.HELP["no_pkg"]], 1) == launch.FILE_MISSING, "no package: the missing-file code")
     check(launch.classify("disc", [rd.HELP["eu_pkg"]], 1) == launch.WRONG_EDITION, "the EU package: edition code")
     check("--disc" in launch.parser().format_help(), "the launcher takes --disc")

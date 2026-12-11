@@ -86,6 +86,8 @@ with tempfile.TemporaryDirectory() as tmp:
           launch.started_by(str(root), {"QUIVER_APP": "x"}) == "quiver" and
           launch.plan(str(root), dict(env0, KZ_STARTED_BY="source"))[2]["KZ_STARTED_BY"] == "source",
           "RecompLauncher's and Quiver's variables are recognised, and a KZ_STARTED_BY given wins")
+    check("KZ_KLIC_PIPE" not in launch.plan(str(root), dict(env0, KZ_KLIC_PIPE="5"))[2],
+          "a game started to play never carries KZ_KLIC_PIPE (the install's data step sets it for its own run only)")
     (root / ".git").write_text("gitdir: x\n")
     check(launch.started_by(str(root), {}) == "source", "a Git checkout: source")
     (root / launch.INSTALL_INI).write_text("[install]\nportable=1\n")

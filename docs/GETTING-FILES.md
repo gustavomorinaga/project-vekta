@@ -24,18 +24,26 @@ longer read.
 install" or the disc route below, and comes back as `work/prep/data_ps3.psarc`, checked against the `data_ps3.psarc`
 row below (about 3.1 GB more in `work`). The game folder is only read. Neither this repository nor the downloads hold
 a key. An install up to 0.8.2 kept the archive the port had opened in `work/edat-cache`; the first run checks it by
-SHA-256 and moves it to `work/prep/data_ps3.psarc`, so an upgrade decrypts nothing again. **Not working yet:** the
-disc package's `.edat` (licence type 3) is opened with a key the game itself passes when it runs, and RPCS3's
-`--decrypt` with no game running does not have it: on 2026-12-11 RPCS3 0.0.43-20623 asked for that key on its input
-and made no file, so the disc routes stop with "RPCS3 did not make the file" for a new install from the US disc
+SHA-256 and moves it to `work/prep/data_ps3.psarc`, so an upgrade decrypts nothing again.
+
+**The disc package's archive.** The `.edat` the Killzone Trilogy disc's package installs (licence type 3) is opened
+with a key the game itself passes when it starts, which RPCS3's `--decrypt` does not have (RPCS3 0.0.43 asks for it on
+its input). So for that copy the first run decrypts only the `EBOOT.BIN` before the build, and makes the archive in its
+last step, "Preparing the game's data" (`tools/kzbuild.py data`): it starts the built game once, without a window;
+when the game passes that key, as it does at every start, the port hands it over a pipe to the install step, which
+gives it to your RPCS3 (or the disc route's) on its input, and RPCS3 decrypts a copy of the `.edat` into
+`work/prep/data_ps3.psarc`, checked by SHA-256. The key is written to no file, log or command line. Measured on
+2026-12-11 on Linux with the US disc package and RPCS3 0.0.43-20284: the key came 2 s after the start, the whole step
+took 22 s, the archive matched, and no file in `work` held the key. **Linux only so far:** on Windows RPCS3 reads that
+key from its console, not from a pipe, so the setup refuses the disc's package with a message
 ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Store copies (licence type 2, with the `.rap`) and the European disc (its
-archive is not encrypted) do not depend on it.
+archive is not encrypted) do not need it.
 
 **From your RPCS3.** `tools/install.sh`, the release folders' `Project Vekta.exe` and `./project-vekta` (with no question), `scripts\run.cmd` and
 `scripts/run.sh` (or `tools/release/firstrun.py --rpcs3 [DIR]`) find
 RPCS3 in its usual places, take the installed game folder, its `.edat` from it, and ask your RPCS3 to
 decrypt a copy of `USRDIR/EBOOT.BIN` and of `USRDIR/data_ps3.psarc.edat` into `work/prep`
-(`tools/release/rpcs3_import.py`). The results must match the `EBOOT.elf` and `data_ps3.psarc` rows below. RPCS3's
+(`tools/release/rpcs3_import.py`; the disc package's `.edat` after the build, as above). The results must match the `EBOOT.elf` and `data_ps3.psarc` rows below. RPCS3's
 settings for that run go to `work/prep` too; your game and RPCS3 folders are only read.
 
 **The PlayStation Store copy.** The Store sells the same Killzone HD (NPUA80856, content ID

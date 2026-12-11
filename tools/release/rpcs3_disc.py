@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """The game straight from the disc, with no RPCS3 installed: the official RPCS3, downloaded at a pinned version and
 checked by SHA-256, installs the Killzone HD package of the player's own Killzone Trilogy disc (PS3_EXTRA) into a
-folder of the port with no window, then decrypts a copy of its EBOOT and of its data_ps3.psarc.edat
-(rpcs3_import.decrypt), as "Use my RPCS3 install" does with the player's own RPCS3.
+folder of the port with no window, then decrypts a copy of its EBOOT (rpcs3_import.decrypt), as "Use my RPCS3 install"
+does with the player's own RPCS3. The package's data_ps3.psarc.edat (licence type 3) needs the key the game passes
+when it starts: it is decrypted by the same RPCS3 in the install's data step, after the build (tools/kzbuild.py data;
+`pending=key`). Linux only so far: on Windows that copy is refused before anything is downloaded (game_key_windows,
+rpcs3_import.py's docstring says why).
 
     tools/release/rpcs3_disc.py --find    --disc PATH [--out FILE]
     tools/release/rpcs3_disc.py --prepare --disc PATH --work DIR [--rpcs3-exe EXE] [--out FILE]
@@ -15,7 +18,7 @@ and a copy whose EBOOT.BIN was signed again for an older system software: its EB
 the SDK version word, which is put back in the copy kept (rpcs3_import.decrypt, edition_map.resigned_eboot).
 Results are `key=value` lines, as rpcs3_import.py's (UTF-8 with a BOM in --out):
   --find     status=ok|problems, pkg=, problem=code|text
-  --prepare  status=ok|problems|failed, pkg=, game=, edat=, eboot=, psarc=, exe=, problem=code|text
+  --prepare  status=ok|problems|failed, pkg=, game=, edat=, eboot=, psarc=, pending=, exe=, problem=code|text
              (problems: the package or the free space was refused before anything was downloaded or written)
 Exit 0 when status=ok.
 
@@ -544,6 +547,9 @@ def prepare(work, disc, exe=None, log=None, step=None):
         return res
     res["pkg"] = pkg
     prep = os.path.join(work, "prep")
+    if WINDOWS and not os.path.isfile(os.path.join(prep, imp.PSARC_NAME)):
+        res["problems"].append(imp._problem("game_key_windows"))
+        return res
     game = os.path.join(prep, "disc", TITLE)
     ready = os.path.isdir(game) and not check_installed(game)   # installed by an earlier run
     if not ready:
@@ -575,8 +581,8 @@ def prepare(work, disc, exe=None, log=None, step=None):
     eboot, psarc = os.path.join(prep, imp.EBOOT[1]), os.path.join(prep, imp.PSARC_NAME)
     want = [] if os.path.isfile(eboot) and imp.sha256(eboot) == imp.EBOOT[3] else \
         [(os.path.join(game, "USRDIR", imp.EBOOT[0]), imp.EBOOT)]
-    if not (os.path.isfile(psarc) and os.path.getsize(psarc) == imp.PSARC[2] and imp.sha256(psarc) == imp.PSARC[3]):
-        want.append((res["edat"], imp.PSARC))   # the port opens no .edat itself (patch 4023): RPCS3 does
+    # The package's .edat (licence type 3) needs the key the game passes when it starts: made in the data step
+    pending = not os.path.isfile(psarc)
     if want:
         try:   # the step lines name each file RPCS3 decrypts, after the install
             d = imp.decrypt(exe, want, prep, log=log, step=step and (lambda i, n, name: step(1 + i, 1 + n, name)))
@@ -585,18 +591,19 @@ def prepare(work, disc, exe=None, log=None, step=None):
                 os.remove(os.path.join(prep, "rpcs3-decrypt.log"))
             except OSError:
                 pass
-        if imp.PSARC[1] in d.get("files", {}):
-            os.replace(d["files"][imp.PSARC[1]], psarc)
         if not d["ok"]:
             res["problems"] = d["problems"]
             return res
     res["eboot"], res["psarc"], res["status"] = eboot, psarc, "ok"
+    if pending:
+        res["pending"] = "key"
+        log("rpcs3: the game's data archive needs the key the game passes when it starts: it is made after the build")
     return res
 
 
 def lines(res):
     out = [f"status={res['status']}"]
-    for k in ("pkg", "game", "edat", "eboot", "psarc"):
+    for k in ("pkg", "game", "edat", "eboot", "psarc", "pending"):
         if res.get(k):
             out.append(f"{k}={res[k]}")
     if res.get("exe"):

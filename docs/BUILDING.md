@@ -100,8 +100,18 @@ tools/ps3recomp-patched.sh   # work/ps3recomp-patched: ps3recomp v0.19.0 + port/
 tools/lift.sh                # work/lift (the game's code as C++); a few minutes
 tools/setup-vfs.sh           # work/vfs: the folder the game runs from, with the movies taken out of the archive
 tools/build.sh               # work/build/KZ1HD
+python3 tools/kzbuild.py data   # only for the disc package's .edat: the data archive, after the build (below)
 ```
 
+- The Killzone Trilogy disc's package installs a `data_ps3.psarc.edat` of licence type 3, which RPCS3 decrypts only
+  with the key the game itself passes when it starts. With such a game folder and no `data_ps3.psarc` yet,
+  `check-game-files.py` says `PENDING`, `setup-vfs.sh` places the `.edat`, and `kzbuild.py data` (after the build)
+  starts the built game once without a window: the game hands that key to the step over a pipe (`KZ_KLIC_PIPE`, set
+  by the step only), the step gives it to your RPCS3's `--decrypt` on its input, keeps the result as `KZ_PSARC`
+  (which must be inside `work/`) once its SHA-256 matches, and takes the movies out. Its RPCS3 is the disc route's
+  pinned one, else the one in the RPCS3 folder the game is in, else `rpcs3` on `PATH`, an AppImage or the Flatpak.
+  `KZ_DATA_TIMEOUT` (default 300 s) is how long it waits for the key; the game's log is `work/prepare-data.log`.
+  Linux only so far. The first run (`tools/install.sh`) does all this by itself.
 - `tools/lift.sh` translates with all your cores; the build has about 220 steps, and the lifted PPU code takes
   most of the time and memory. On a machine with little memory, build with fewer jobs: `ninja -C work/build -j N`
   after `tools/build.sh` has configured it.

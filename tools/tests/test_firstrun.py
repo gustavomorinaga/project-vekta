@@ -657,5 +657,22 @@ with tempfile.TemporaryDirectory() as tmp:
     check(open(st).read().splitlines()[:2] == ["LOG x.log", "RESULT ok=1 step=- elapsed=202"],
           f"the RESULT line survives a status file held open for a while: {open(st).read()!r}")
 
+# The disc package's archive is made by the data step, after the lift and the build: its appearing must not make the
+# next run lift again (the lift's marker follows the game and the EBOOT only), and the stamp takes the new archive.
+names = [st.name for st in firstrun.STEPS]
+check(names.index("data") > names.index("compile"), f"data runs after the build: {names}")
+check([st.keys for st in firstrun.STEPS if st.name == "lift"][0][0] == "game", "the lift's marker leaves the archive out")
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t)
+    (t / "g").mkdir()
+    (t / "EBOOT.elf").write_bytes(b"elf")
+    c = firstrun.Ctx(root=str(ROOT), paths={"game": str(t / "g"), "eboot": str(t / "EBOOT.elf"),
+                                            "psarc": str(t / "data_ps3.psarc")}, work=str(t / "work"))
+    g0, f0 = c.part("game"), c.part("files")
+    (t / "data_ps3.psarc").write_bytes(b"PSAR")
+    [st for st in firstrun.STEPS if st.name == "data"][0].after(c)
+    check(c.part("files") != f0 and firstrun.Ctx(root=str(ROOT), paths=dict(c.paths), work=c.work).part("game") == g0,
+          "after the data step the files' hash is taken again, and the lift's stays the same")
+
 print("test_firstrun:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

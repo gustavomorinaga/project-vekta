@@ -239,6 +239,110 @@ with tempfile.TemporaryDirectory() as tmp:
           "the decrypted data_ps3.psarc is placed, an .edat left by an older install removed")
     check("nothing to prepare" in out.getvalue(), f"data: nothing to prepare: {out.getvalue()}")
 
+    # the disc package's .edat (licence type 3) with no archive yet: vfs places the .edat; data starts the built game
+    # (a stand-in) in its prepare mode, reads the key it sends over the pipe, gives it to RPCS3 (a stand-in) on its
+    # input, keeps the archive RPCS3 made and places it with its movies. The key is made at run time and no file
+    # under work/, nor the step's output, may hold it.
+    sys.path.insert(0, str(ROOT / "tools" / "release"))
+    import rpcs3_import   # noqa: E402
+    (game / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0" + (4).to_bytes(4, "big") + (3).to_bytes(4, "big")
+                                                         + b"x" * 60)
+    plain = tmp / "plain.psarc"
+    make_psarc(plain, {"/Movies/intro.avi": b"AVI1" * 100, "/levels/l1.core": b"core"})
+    import hashlib
+    real_psarc, real_rpcs3 = rpcs3_import.PSARC, kzbuild.data_rpcs3
+    rpcs3_import.PSARC = ("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat", plain.stat().st_size,
+                          hashlib.sha256(plain.read_bytes()).hexdigest())
+    side = tmp / "side"   # outside work/: what the stand-ins were told and saw
+    side.mkdir()
+    fake_game = side / "KZ1HD"
+    fake_game.write_text(f"""#!{sys.executable}
+import os, sys, time
+mode = os.environ["FAKE_GAME"]
+fd = int(os.environ["KZ_KLIC_PIPE"])
+def is_open(n):
+    try:
+        os.fstat(n)
+        return True
+    except OSError:
+        return False
+others = [n for n in range(3, 1024) if n != fd and is_open(n)]
+open({str(side / "game.txt")!r}, "w").write(repr(others) + " " + repr(sorted(k for k in os.environ
+                                                    if k in ("KZ_PTRACER", "PS3_TRACE_X", "RSX_DUMP"))))
+key = bytes.fromhex(open({str(side / "key")!r}).read())
+print("[kz] prepare: waiting", flush=True)
+if mode == "hang":
+    time.sleep(60)
+rec = {{"ok": b"KZK1" + key, "short": (b"KZK1" + key)[:19], "long": b"KZK1" + key + b"!", "tag": b"KZK2" + key,
+       "zero": b"KZK1" + bytes(16), "none": b""}}[mode]
+os.write(fd, rec)
+sys.exit(0 if mode == "ok" else 79)
+""")
+    fake_game.chmod(0o755)
+    fake_rpcs3 = side / "rpcs3"
+    fake_rpcs3.write_text(f"""#!{sys.executable}
+import shutil, sys
+print("Enter KLIC of data_ps3.psarc.edat", flush=True)
+tok = sys.stdin.readline().strip()
+print("read " + tok, flush=True)
+open({str(side / "rpcs3.txt")!r}, "a").write("run\\n")
+if tok == open({str(side / "key")!r}).read().upper():
+    shutil.copyfile({str(plain)!r}, sys.argv[-1] + ".unedat")
+""")
+    fake_rpcs3.chmod(0o755)
+    kzbuild.data_rpcs3 = lambda e: [str(fake_rpcs3)]
+    prep_psarc = root / "work" / "prep" / "data_ps3.psarc"
+    denv = dict(env, KZ_PSARC=str(prep_psarc), KZ_BIN=str(fake_game), KZ_DATA_TIMEOUT="3", KZ_PTRACER="1",
+                PS3_TRACE_X="1", RSX_DUMP="1")
+
+    def data_run(mode, key=None):
+        key = key or os.urandom(16).hex()
+        (side / "key").write_text(key)
+        if (side / "rpcs3.txt").exists():
+            (side / "rpcs3.txt").unlink()
+        e = kzbuild.resolve(dict(denv, FAKE_GAME=mode), root=str(root))
+        sys.stdout = out = io.StringIO()
+        err = None
+        try:
+            kzbuild.cmd_vfs(e, None)
+            kzbuild.cmd_data(e, None)
+        except kzbuild.Fail as x:
+            err = str(x)
+        finally:
+            sys.stdout = so
+        text = out.getvalue() + (err or "")
+        leaks = [str(f) for f in (root / "work").rglob("*") if f.is_file() and not f.is_symlink()
+                 and (key.encode() in f.read_bytes().lower() or bytes.fromhex(key) in f.read_bytes())]
+        check(not leaks and key not in text.lower(), f"{mode}: no copy of the key under work/ or in the output: {leaks}")
+        return err, text, (side / "rpcs3.txt").exists()
+
+    for mode in ("none", "short", "long", "tag", "zero", "hang"):
+        err, text, ran = data_run(mode)
+        check(err and ("did not pass the key" in err if mode == "hang" else "without passing the key" in err)
+              and not ran and not prep_psarc.exists(), f"{mode}: refused, RPCS3 never started: {err}")
+    check(os.path.lexists(u / "data_ps3.psarc.edat") and not os.path.lexists(u / "data_ps3.psarc"),
+          "while the archive is pending, vfs places the .edat (the game passes its key when it opens it)")
+    seen = (side / "game.txt").read_text()
+    check(seen == "[] []", f"the game inherits only the pipe's write end, and none of the trace or debug switches: {seen}")
+    kzbuild.data_rpcs3 = lambda e: [str(side / "wrong-rpcs3")]
+    (side / "wrong-rpcs3").write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.read()\n")
+    (side / "wrong-rpcs3").chmod(0o755)
+    err, text, ran = data_run("ok")
+    check(err and "did not make the data archive" in err and not prep_psarc.exists(), f"RPCS3 refuses the key: {err}")
+    kzbuild.data_rpcs3 = lambda e: [str(fake_rpcs3)]
+    err, text, ran = data_run("ok")
+    check(err is None and ran and prep_psarc.read_bytes() == plain.read_bytes(), f"the archive made: {err} {text}")
+    check(os.path.samefile(u / "data_ps3.psarc", prep_psarc) and not os.path.lexists(u / "data_ps3.psarc.edat")
+          and (u / "Movies" / "intro.avi").is_file(), "then placed in work/vfs with its movies, the .edat link removed")
+    check(not (root / "work" / "prep" / "in").exists(), "the copy RPCS3 read is removed")
+    check("read <key>" in (root / "work" / "prep" / "rpcs3-decrypt.log").read_text(),
+          "RPCS3's output is kept, with the key taken out")
+    err, text, ran = data_run("ok")
+    check(err is None and not ran and "nothing to prepare" in text, f"with the archive made: nothing to prepare: {text}")
+    prep_psarc.unlink()
+    rpcs3_import.PSARC, kzbuild.data_rpcs3 = real_psarc, real_rpcs3
+    (game / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0" + b"x" * 60)
+
     # build, with stand-ins for CMake and Ninja
     bin_ = tmp / "bin"
     bin_.mkdir()
