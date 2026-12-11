@@ -60,6 +60,32 @@ keeps the executable's name, the name `pgrep -x` and `pkill -x` look for; on Win
 `tools/perf/route_play.sh` run also leaves `<prefix>.run.json` (`tools/perf/run_manifest.py`): the commit and whether
 the tree was dirty, the binary's sha256, the GPU and driver, and the `[kz-sys]` session header.
 
+### Windows: PresentMon
+
+The `[perf]` lines and `KZ_PERF_OUT` work on Windows too; they time each frame where the port hands it to the
+backend. [PresentMon](https://github.com/GameTechDev/PresentMon) (Intel, MIT) times the presents from outside the
+game, through the system's event tracing. Download its console program from its
+[releases page](https://github.com/GameTechDev/PresentMon/releases) (`PresentMon-<version>-x64.exe`); it is not part
+of the port. In a terminal started as administrator (or let it ask with `--restart_as_admin`), start the game, then:
+
+```bat
+PresentMon-2.6.1-x64.exe --process_name KZ1HD.exe --output_file kz.csv --timed 60 --terminate_after_timed
+```
+
+and on a machine with Python 3, in the repository:
+
+```bash
+python3 tools/perf/presentmon_csv.py kz.csv -o kz-presentmon.txt --app KZ1HD.exe
+python3 tools/perf/frametimes.py show kz-presentmon.txt
+```
+
+`presentmon_csv.py` keeps the swap chain with the most frames and writes its intervals between presents in the
+`KZ_PERF_OUT` format: the `MsBetweenPresents` column of PresentMon 2.4 and later (its column names checked against the
+2.6.1 README on 2026-12-11), `FrameTime` of 2.0 to 2.3, `msBetweenPresents` of 1.x and `--v1_metrics`.
+`--displayed` takes the time between frames that reached the screen instead (`MsBetweenDisplayChange`, not in 2.0 to
+2.3). A `KZ_PERF_OUT` file of the same run and the PresentMon one side by side, `frametimes.py show a.txt b.txt`, show
+what the swap chain adds to the port's own intervals.
+
 ## Soak tests
 
 `KZ_ROUTE_LOOP=<n>` replays the route n times in a row in one process (always loose, as `KZ_ROUTE_LOOSE=1`, in God
