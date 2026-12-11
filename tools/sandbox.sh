@@ -38,4 +38,8 @@ else
   args+=(--dev /dev)
 fi
 (( NET )) || args+=(--unshare-net)
+# Wine keeps its server socket in /run/user/<uid>/wine when that folder exists (any earlier Wine run on a desktop
+# session); read-only, wineserver fails ("mkdir ...: Read-only file system"), so the sandbox gets an empty, private one
+run_wine="/run/user/$(id -u)/wine"
+[[ -d "$run_wine" ]] && args+=(--perms 0700 --tmpfs "$run_wine")
 exec bwrap "${args[@]}" -- "$@"
