@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
-Date: Fri, 11 Dec 2026 00:26:23 -0300
+Date: Fri, 11 Dec 2026 00:54:46 -0300
 Subject: [PATCH] Vulkan: pipelines.list is cleaned at start, and unused SPIR-V
  files are removed
 
@@ -27,7 +27,9 @@ Fix (rsx_vk_disk_cache.h, so a host test can reach it):
   that is not this build's starts it over. When that changed anything the list
   is written back whole through vk_cache_write (a temporary file, then
   replaced), and only then opened for appending. A clean list is not
-  rewritten.
+  rewritten. If that rewrite fails (the folder is read-only, another process
+  holds the file), the list is not opened at all and this run records
+  nothing, so no record lands after a torn tail or another build's header.
 - every key in the file is put in the run's "appended" set before the records
   this run skips, so nothing in the file is appended again; that set is sized
   for the list plus 4096 new keys as before.
@@ -35,18 +37,22 @@ Fix (rsx_vk_disk_cache.h, so a host test can reach it):
   no listed pipeline names and not written for 30 days are removed. Other
   files are never touched. A program translated but not listed is translated
   again when next needed. ASSUMPTION: 30 days (RSX_VK_SPV_MAX_AGE); the files
-  are a cache either way.
+  are a cache either way. Only when $PS3RECOMP_VK_CACHE names the folder:
+  every unlisted file is taken as this build's leftover, and the default
+  folder (~/.cache/ps3recomp-vk, %LOCALAPPDATA%\ps3recomp-vk) may be shared
+  with other builds and other ps3recomp programs, so it is never swept. The
+  port sets the variable on Windows only (work\vk-cache).
 The log says what was dropped ("pipeline list: kept N records, dropped B
 bytes ...") and removed ("shader cache: removed N SPIR-V files ...").
 
 Not game-specific; a candidate for ps3recomp.
 ---
- libs/video/rsx_vk_disk_cache.h  | 154 ++++++++++++++++++++++++++++++++
- libs/video/rsx_vulkan_backend.c |  62 +++++++++----
- 2 files changed, 200 insertions(+), 16 deletions(-)
+ libs/video/rsx_vk_disk_cache.h  | 157 ++++++++++++++++++++++++++++++++
+ libs/video/rsx_vulkan_backend.c |  69 ++++++++++----
+ 2 files changed, 210 insertions(+), 16 deletions(-)
 
 diff --git a/libs/video/rsx_vk_disk_cache.h b/libs/video/rsx_vk_disk_cache.h
-index 536af82..c170cf3 100644
+index 536af82..2f533df 100644
 --- a/libs/video/rsx_vk_disk_cache.h
 +++ b/libs/video/rsx_vk_disk_cache.h
 @@ -6,7 +6,11 @@
@@ -61,7 +67,7 @@ index 536af82..c170cf3 100644
  #ifdef _WIN32
  #ifndef WIN32_LEAN_AND_MEAN
  #define WIN32_LEAN_AND_MEAN
-@@ -61,4 +65,154 @@ static inline int rsx_vk_pcache_header_ok(const void* data, size_t size, uint32_
+@@ -61,4 +65,157 @@ static inline int rsx_vk_pcache_header_ok(const void* data, size_t size, uint32_
      return len >= 32 && len <= size && ver == 1 && ven == vendor && dev == device && memcmp(p + 16, uuid, 16) == 0;
  }
  
@@ -189,6 +195,9 @@ index 536af82..c170cf3 100644
 + * build never reads; before this nothing in the folder was ever removed. A
 + * program translated but never listed (its pipeline was not built) is made
 + * again when it is next needed.
++ * Only for a folder one program owns: every unlisted file is taken as this
++ * build's leftover, so a folder shared with other builds or programs (the
++ * default ~/.cache/ps3recomp-vk) is never swept (the caller checks).
 + * ASSUMPTION: 30 days (RSX_VK_SPV_MAX_AGE) is long enough that a file another
 + * build still uses is not taken; the files are a cache either way. */
 +#define RSX_VK_SPV_MAX_AGE (30 * 86400)
@@ -217,10 +226,10 @@ index 536af82..c170cf3 100644
 +
  #endif
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index cabe61f..1b940c7 100644
+index cabe61f..664cd03 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
-@@ -7016,24 +7016,57 @@ static void vk_plist_start(void)
+@@ -7016,24 +7016,64 @@ static void vk_plist_start(void)
      if (!dir) return;
      char path[600];
      snprintf(path, sizeof path, "%s/pipelines.list", dir);
@@ -245,17 +254,24 @@ index cabe61f..1b940c7 100644
 +    size_t nspv = 0;
 +    rsx_vk_spv_file* spv = rsx_vk_spv_list(dir, &nspv);
 +    const int was_ok = size >= 16 && !memcmp(buf, want, 16);
-+    int changed = 0;
++    int changed = 0, append = 1;
 +    const size_t clean = rsx_vk_plist_clean(buf, (size_t)size, want, spv, nspv, &changed);
 +    const u32 cap = (u32)((clean - 16) / sizeof(vk_plist_rec));
 +    if (changed) {
 +        if (was_ok)
 +            VK_LOG("pipeline list: kept %u records, dropped %ld bytes (a torn end, another version, a repeat "
 +                   "or a missing shader)\n", cap, size - (long)clean);
-+        if (!vk_cache_write(path, buf, clean)) VK_LOG("pipeline list: could not rewrite %s\n", path);
++        /* not appended to after a torn tail or another build's header: nothing is recorded this run */
++        if (!vk_cache_write(path, buf, clean)) {
++            VK_LOG("pipeline list: could not rewrite %s; nothing is added to it this run\n", path);
++            append = 0;
++        }
 +    }
-+    /* the SPIR-V files no listed pipeline uses, once the list is this build's */
-+    if (was_ok) {
++    /* the SPIR-V files no listed pipeline uses, once the list is this build's,
++     * and only in a folder the program chose ($PS3RECOMP_VK_CACHE): the default
++     * one (~/.cache/ps3recomp-vk) may be shared with other builds and programs */
++    const char* own = getenv("PS3RECOMP_VK_CACHE");
++    if (was_ok && own && *own) {
 +        const unsigned gone = rsx_vk_spv_sweep(dir, spv, nspv, buf, clean, sizeof(vk_plist_rec),
 +                                               (int64_t)time(NULL), RSX_VK_SPV_MAX_AGE);
 +        if (gone) VK_LOG("shader cache: removed %u SPIR-V files no listed pipeline uses\n", gone);
@@ -287,7 +303,7 @@ index cabe61f..1b940c7 100644
              /* a velocity pipeline from a run with an upscaler: none in this one */
              if (!rsx_vk_plist_rec_wanted(r.pad, rsx_vk_vel_on(s_tm.want, vk_tv_on(), s_vk.indep_blend_ok))) continue;
              /* everything it needs that only the RSX thread may create */
-@@ -7046,11 +7079,8 @@ static void vk_plist_start(void)
+@@ -7046,11 +7086,8 @@ static void vk_plist_start(void)
              s_pl.index[i] = s_pl.n;
          }
      }
@@ -297,11 +313,11 @@ index cabe61f..1b940c7 100644
 -    s_pl.out = fopen(path, ok ? "ab" : "wb");
 -    if (s_pl.out && !ok) fwrite(want, 4, 4, s_pl.out);
 +    free(buf);
-+    s_pl.out = fopen(path, "ab");
++    s_pl.out = append ? fopen(path, "ab") : NULL;
      if (s_pl.out) fflush(s_pl.out);
  
      const char* e = getenv("PS3RECOMP_VK_PREWARM");
-@@ -7079,8 +7109,8 @@ static void vk_plist_start(void)
+@@ -7079,8 +7116,8 @@ static void vk_plist_start(void)
      }
  }
  

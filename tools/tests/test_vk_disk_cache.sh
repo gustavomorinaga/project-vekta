@@ -7,7 +7,9 @@
 # folder; the port gives Windows its own folder (work/vk-cache) and the uninstaller removes it.
 # Since 2113 (2026-12-11), the pipeline list: a torn tail cut and the list rewritten whole before anything is
 # appended (a run on 2026-12-09 lost every record appended after 100 torn bytes), every key read counted as written
-# (velocity records were appended again each run), the SPIR-V files no listed pipeline uses removed after 30 days.
+# (velocity records were appended again each run), the SPIR-V files no listed pipeline uses removed after 30 days
+# (only in a folder $PS3RECOMP_VK_CACHE names: the default one may be shared), and nothing appended this run when the
+# rewrite fails.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KZ_ROOT="$ROOT"; . "$ROOT/tools/env.sh"
@@ -43,6 +45,10 @@ else:
         fails.append('pipelines.list is not cleaned and rewritten before it is appended to')
     if '"wb"' in body or 'fopen(path, "ab")' not in body: fails.append('pipelines.list is opened other than for appending')
     if 'rsx_vk_spv_sweep(' not in body: fails.append('the unused SPIR-V files are never removed')
+    if not re.search(r'getenv\("PS3RECOMP_VK_CACHE"\);\n\s*if \(was_ok && own && \*own\) \{', body):
+        fails.append('the SPIR-V files are swept in the default folder, which other builds and programs share')
+    if 'append = 0;' not in body or 's_pl.out = append ? fopen(path, "ab") : NULL;' not in body:
+        fails.append('a list that could not be rewritten is still appended to (after a torn tail or another header)')
     seed, skip = body.find('s_pl.added[a] = key'), body.find('rsx_vk_plist_rec_wanted(')
     if seed < 0 or skip < 0 or seed > skip:
         fails.append('a list record skipped at start (velocity) is not counted as written, so it is appended again')
