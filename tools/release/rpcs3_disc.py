@@ -4,8 +4,7 @@ checked by SHA-256, installs the Killzone HD package of the player's own Killzon
 folder of the port with no window, then decrypts a copy of its EBOOT (rpcs3_import.decrypt), as "Use my RPCS3 install"
 does with the player's own RPCS3. The package's data_ps3.psarc.edat (licence type 3) needs the key the game passes
 when it starts: it is decrypted by the same RPCS3 in the install's data step, after the build (tools/kzbuild.py data;
-`pending=key`). Linux only so far: on Windows that copy is refused before anything is downloaded (game_key_windows,
-rpcs3_import.py's docstring says why).
+`pending=key`; on Windows the key is typed into RPCS3's console, rpcs3_import.py's docstring says how).
 
     tools/release/rpcs3_disc.py --find    --disc PATH [--out FILE]
     tools/release/rpcs3_disc.py --prepare --disc PATH --work DIR [--rpcs3-exe EXE] [--out FILE]
@@ -547,9 +546,6 @@ def prepare(work, disc, exe=None, log=None, step=None):
         return res
     res["pkg"] = pkg
     prep = os.path.join(work, "prep")
-    if WINDOWS and not os.path.isfile(os.path.join(prep, imp.PSARC_NAME)):
-        res["problems"].append(imp._problem("game_key_windows"))
-        return res
     game = os.path.join(prep, "disc", TITLE)
     ready = os.path.isdir(game) and not check_installed(game)   # installed by an earlier run
     if not ready:

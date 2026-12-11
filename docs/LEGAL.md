@@ -57,7 +57,8 @@ it to the player's RPCS3, which decrypts the archive. The decryption is still RP
 copy. The port writes that key to no file, log or command line, keeps it only in memory until it is handed over, and
 uses it for nothing else; neither the repository nor any download holds it. Up to 0.8.2 the runtime used the same key
 itself to open the archive (the decision for 0.5.0 in issue #67); handing it to the player's RPCS3 instead was decided
-by the maintainer on 2026-12-11, so that no download carries the format's keys. This works on Linux so far.
+by the maintainer on 2026-12-11, so that no download carries the format's keys. On Windows, where RPCS3 reads the key from a console, the install
+step types it into a hidden console that only that RPCS3 run uses.
 
 The repository holds no key, and since 0.9.0 neither do the downloads. They include ps3recomp (MIT) without the three
 files of it that hold keys: its EDAT reader and SDATA decryptor, which the port no longer builds (patch 4023), and its

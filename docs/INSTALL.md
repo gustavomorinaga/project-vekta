@@ -30,7 +30,8 @@ You need these files from your own game. No PS3 system software (firmware) is ne
   into `work\prep` (3.1 GB more disk there; an install up to 0.8.2 kept its copy in `work\edat-cache`, which the
   first run checks and moves there). For the Killzone Trilogy disc's package, RPCS3 needs the key the game passes
   when it starts: the first run makes the archive in its last step, starting the game once without a window
-  ([GETTING-FILES.md](GETTING-FILES.md)). That works on Linux only so far: see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+  ([GETTING-FILES.md](GETTING-FILES.md)). On Windows that is not yet tried with the real RPCS3: see
+  [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 **Already playing it in RPCS3?** When RPCS3 has Killzone HD installed, the Linux folder's
 `./project-vekta` and the zip's `Project Vekta.exe` find them and use them without a question (the

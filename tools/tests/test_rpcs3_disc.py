@@ -197,15 +197,6 @@ with tempfile.TemporaryDirectory() as tmp:
     res = rd.prepare(str(work), str(disc), exe=[str(fake)])
     check(res["status"] == "ok" and len(flog.read_text().splitlines()) == n, "a second run reuses install and EBOOT")
 
-    # on Windows the package's archive cannot be made yet (RPCS3 reads the key from its console): refused before any
-    # download or install
-    rd.WINDOWS = True
-    wwin = tmp / "w-win"
-    res = rd.prepare(str(wwin), str(disc), exe=[str(fake)])
-    rd.WINDOWS = False
-    check(res["status"] == "problems" and [p["code"] for p in res["problems"]] == ["game_key_windows"]
-          and not (wwin / "prep" / "disc").exists(), f"Windows: the disc package is refused up front: {res}")
-
     # ---- failures
     for mode, want in (("bad", "install_failed"), ("hang", "install_timeout")):
         os.environ["FAKE_MODE"] = mode

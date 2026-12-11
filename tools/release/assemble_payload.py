@@ -9,7 +9,7 @@ The payload keeps the repository's own layout, so tools/kzbuild.py and tools/rel
 run in a clone (the player's files, the lift and the build go to its work/ like in a clone):
 
   tools/          kzbuild.py, check-game-files.py, edition_map.py, psarc_ls.py, extract_spu_modules.py and, in tools/release/,
-                  firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, version_check.py, support.py, sessions.py,
+                  firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, console_feed.py, version_check.py, support.py, sessions.py,
                   symbols.py, fetch_toolchain.py,
                   build_win_deps.py, toolchain.json
   re/             function_seeds.txt (the lift's seeds), eu/address_map.tsv (the EU edition's addresses)
@@ -92,6 +92,7 @@ RULES = [
     ("tools/release/rpcs3_import.py", "tools/release/rpcs3_import.py", "file", {}),
     ("tools/release/rpcs3_locate.py", "tools/release/rpcs3_locate.py", "file", {}),
     ("tools/release/rpcs3_disc.py", "tools/release/rpcs3_disc.py", "file", {}),
+    ("tools/release/console_feed.py", "tools/release/console_feed.py", "file", {}),
     ("tools/release/version_check.py", "tools/release/version_check.py", "file", {}),
     ("tools/release/support.py", "tools/release/support.py", "file", {}),
     ("tools/release/sessions.py", "tools/release/sessions.py", "file", {}),

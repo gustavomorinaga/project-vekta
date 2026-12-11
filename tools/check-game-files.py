@@ -198,7 +198,7 @@ def moved_note(path, root):
 
 def pending_edat():
     """The game's .edat is the disc package's (licence type 3), whose archive the first run's data step makes after
-    the build (tools/kzbuild.py data; Linux only so far)."""
+    the build (tools/kzbuild.py data)."""
     try:
         with open(os.path.join(GAME, "USRDIR", "data_ps3.psarc.edat"), "rb") as f:
             head = f.read(12)

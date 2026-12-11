@@ -662,9 +662,7 @@ begin
     'right-click it, Open with, Windows Explorer, and pick the drive it opens as; or extract it with 7-Zip and pick ' +
     'the folder with PS3_GAME. Setup only reads it. The build downloads the official RPCS3 (37 MB, from its GitHub ' +
     'releases), which installs or decrypts the game''s files into the install folder: about 7 GB more disk. Your ' +
-    '7-Zip unpacks it on Windows 10, or 7-Zip''s own 7zr.exe (0.6 MB), downloaded too. Not yet on Windows: the ' +
-    'Killzone Trilogy disc''s own package (its data archive needs the key the game passes, which reaches RPCS3 only ' +
-    'on Linux so far); a copy of the European disc works.', False, '');
+    '7-Zip unpacks it on Windows 10, or 7-Zip''s own 7zr.exe (0.6 MB), downloaded too.', False, '');
   DiscPage.Add('Disc folder (with PS3_GAME in it):');
   GamePage := CreateInputDirPage(DiscPage.ID, 'Your game',
     'Killzone HD as RPCS3 installed it ({#TitleId}, or NPEA00418 in Europe), with the decrypted files you made.',

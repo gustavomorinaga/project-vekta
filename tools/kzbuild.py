@@ -515,24 +515,46 @@ DATA_DROP = ("KZ_PTRACER", "LD_RECORD", "KZ_CRASH_TEST", "KZ_KLIC_PIPE")
 
 def klic_from_game(argv, cwd, env, log, secs):
     """Starts the game in its prepare mode (main.cpp, KZ_KLIC_PIPE) with the write end of a new pipe, and reads what
-    it sends: (record bytes, exit code or None, timed out). The game gets only that end (pass_fds); this process
-    keeps none of it. The game is stopped after secs without a record, and 10 s after one."""
-    import fcntl
+    it sends: (record bytes, exit code or None, timed out). The game gets only that end (pass_fds on Linux; on
+    Windows the pipe's HANDLE, inheritable and named alone in the start-up handle list); this process keeps none of
+    it. The game is stopped after secs without a record, and 10 s after one. On Windows it is in a job that ends it
+    when this process ends, even when the setup's stop button ends this process outright."""
     import signal
     import threading
     r, w = os.pipe()
-    if w < 3:   # the game refuses 0 to 2 (the standard streams)
-        w2 = fcntl.fcntl(w, fcntl.F_DUPFD_CLOEXEC, 3)
-        os.close(w)
-        w = w2
     env = {k: v for k, v in env.items() if k not in DATA_DROP and "_DUMP" not in k and "_TRACE" not in k}
-    env["KZ_KLIC_PIPE"] = str(w)
+    job = None
+    if WINDOWS:
+        import msvcrt
+        sys.path.insert(0, os.path.join(ROOT, "tools", "release"))
+        import console_feed   # noqa: E402
+        h = msvcrt.get_osfhandle(w)
+        os.set_handle_inheritable(h, True)
+        si = subprocess.STARTUPINFO()
+        si.lpAttributeList = {"handle_list": [h]}
+        kw = {"startupinfo": si, "close_fds": True, "creationflags": 0x08000000}   # CREATE_NO_WINDOW
+        env["KZ_KLIC_PIPE"] = str(h)
+    else:
+        import fcntl
+        if w < 3:   # the game refuses 0 to 2 (the standard streams)
+            w2 = fcntl.fcntl(w, fcntl.F_DUPFD_CLOEXEC, 3)
+            os.close(w)
+            w = w2
+        kw = {"pass_fds": (w,), "start_new_session": True}
+        env["KZ_KLIC_PIPE"] = str(w)
     try:
         with open(log, "w", encoding="utf-8", errors="replace") as f:
             p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
-                                 pass_fds=(w,), start_new_session=True)
+                                 **kw)
     finally:
         os.close(w)
+    if WINDOWS:
+        try:
+            job = console_feed.kill_on_close(p._handle)
+        except OSError:
+            p.kill()
+            os.close(r)
+            raise
     got = bytearray()
 
     def read():
@@ -544,7 +566,7 @@ def klic_from_game(argv, cwd, env, log, secs):
 
     def kill():
         try:
-            os.killpg(p.pid, signal.SIGKILL)
+            p.kill() if WINDOWS else os.killpg(p.pid, signal.SIGKILL)
         except OSError:
             pass
         p.wait()
@@ -560,6 +582,9 @@ def klic_from_game(argv, cwd, env, log, secs):
         kill()
         os.close(r)
         raise
+    finally:
+        if job:
+            console_feed.close(job)
     t.join(5)
     os.close(r)
     return got, (None if timed_out else p.returncode), timed_out
@@ -606,16 +631,13 @@ def cmd_data(e, a):
     work/vfs without a window and hands the key it passes for its data archive to this step over a pipe (main.cpp's
     prepare mode, patch 4024); the player's RPCS3 decrypts the archive with it into KZ_PSARC (rpcs3_import.decrypt
     with key=), checked by size and SHA-256; then work/vfs gets the archive and its movies (cmd_vfs). The key goes to
-    no file, log or command line; the game's log is work/prepare-data.log. Linux only so far: on Windows RPCS3 reads
-    the key from its console, not from a pipe."""
+    no file, log or command line; the game's log is work/prepare-data.log. On Windows RPCS3 reads the key from a
+    console, not from its input: rpcs3_import types it into a hidden console of its own (console_feed.py)."""
     edat = pending_edat(e)
     if not edat:
         archive(e)
         print("data: the decrypted data_ps3.psarc is used as it is; nothing to prepare", flush=True)
         return
-    if WINDOWS:
-        raise Fail("this copy's data archive (the disc's package) needs the key the game passes, which reaches RPCS3 "
-                   "only on Linux so far: give the decrypted data_ps3.psarc (KZ_PSARC; docs/GETTING-FILES.md)")
     w = os.path.abspath(e["KZ_WORK"])
     dst = data_target(e)
     exe = data_rpcs3(e)

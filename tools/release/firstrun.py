@@ -29,14 +29,14 @@ exports (a variable set in the environment still wins).
 are taken from the player's RPCS3 (DIR, else the usual places), and that RPCS3 decrypts a copy of EBOOT.BIN and of the
 .edat into work/prep (checked by SHA-256; the port opens no encrypted file itself since 0.9.0, patch 4023); those
 paths are then saved like any others. The disc package's .edat (licence type 3) needs the key the game passes when it
-starts: its archive is made in the data step, after the build (Linux only so far). --interactive offers it
+starts: its archive is made in the data step, after the build. --interactive offers it
 when an RPCS3 with the game is found and no paths were saved before. A copy of the European disc kept as an installed
 folder (dev_hdd0/game/BCES01743) is taken too, with its own data_ps3.psarc read where it is.
 
 --disc PATH (tools/release/rpcs3_disc.py): the Killzone Trilogy disc's folder or its PS3_EXTRA package, with no RPCS3
 installed: the official RPCS3, downloaded at a pinned version and SHA-256 into work/toolchain-cache/rpcs3, installs
 the package into work/prep/disc and decrypts a copy of its EBOOT.BIN into work/prep; its data_ps3.psarc.edat is
-decrypted by the same RPCS3 in the data step, after the build (Linux only so far); the paths are saved like --rpcs3's.
+decrypted by the same RPCS3 in the data step, after the build; the paths are saved like --rpcs3's.
 A folder copy of the European Killzone disc (BCES-01743) needs no install: only its EBOOT.BIN is decrypted, and its
 data_ps3.psarc is used where it is.
 
@@ -69,7 +69,7 @@ the lift, that what it made is still there as it left it (the sources' count and
             package's .edat (licence type 3, the archive still to make): the built game runs once without a window,
             hands the key it passes at start to this step over a pipe (KZ_KLIC_PIPE), and the player's RPCS3 (or the
             disc route's pinned one) decrypts the archive with it into work/prep, checked by SHA-256; the movies are
-            then taken out (Linux only so far)
+            then taken out (on Windows the key is typed into RPCS3's hidden console: console_feed.py)
   stamp     work/build-stamp.json: the version, the patch set and the inputs this build was made from
 
 After a build, --desktop (or a yes to --interactive's question) writes the applications-menu entry
@@ -1448,7 +1448,7 @@ def main(argv=None):
     # after the LOG line: whatever happens next, the setup's build page and the launchers have the log (issue #193)
     say_moved(heal_moved_paths(c), r.emit)
     if a.disc or a.rpcs3 is not None:
-        said = legacy_archive(c)   # before the routes: on Windows they refuse the disc package without this archive
+        said = legacy_archive(c)   # before the routes: with this archive they decrypt only the EBOOT
         if said:
             r.emit(said)
     if a.disc:

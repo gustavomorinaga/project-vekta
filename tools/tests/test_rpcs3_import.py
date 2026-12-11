@@ -254,11 +254,6 @@ with tempfile.TemporaryDirectory() as tmp:
     check(ri.edat_license(str(edat)) == 3 and ri.needs_game_key(str(edat)), "licence type 3 read from the NPD header")
     psn_work = tmp / "work-psn"
     n0 = len(flog.read_text().splitlines())
-    ri.WINDOWS = True
-    p = ri.prepare(str(psn_work), str(rp))
-    ri.WINDOWS = False
-    check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["game_key_windows"]
-          and len(flog.read_text().splitlines()) == n0, f"licence type 3 on Windows: refused, no RPCS3 run: {p}")
     said = []
     p = ri.prepare(str(psn_work), str(rp), log=said.append)
     check(p["status"] == "ok" and p["psarc"] == str(psn_work / "prep" / "data_ps3.psarc") and p.get("pending") == "key"
