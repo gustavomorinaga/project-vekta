@@ -293,7 +293,7 @@ cores 0-3, on AC; Battlefields, Team Deathmatch, the menu's maximum bots, `fps_l
 
 The first run matches the two runs of 2026-12-10 without a manifest (110.6 and 112.5 fps). The second is about 12 % lower,
 with more long frames and fewer draws on screen. The run itself does not say why (the main thread is at 96 % in both; the
-desktop was in use during the runs). Treat this map's number as a range of 100 to 114 fps until more pairs are taken.
+desktop was not checked for other activity during the runs). Treat this map's number as a range of 100 to 114 fps until more pairs are taken.
 
 Not measured here: the `prof1` spot with 13 bots and Level 7.
 
