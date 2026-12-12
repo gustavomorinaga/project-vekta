@@ -33,6 +33,7 @@ the processes you started yourself.
 | Question | Tool | Read |
 |---|---|---|
 | Do the host tests pass (what CI runs)? | `tools/run-host-tests.sh`, `tools/lint.sh` (no game) | [AGENTS.md](../../AGENTS.md) |
+| Do the host tests overrun memory or hit undefined behaviour? | `CC=clang CXX=clang++ KZ_SANITIZE=address,undefined tools/run-host-tests.sh` (CI's sanitizers job; its `--except` list says which tests cannot run so) | [ci.yml](../../.github/workflows/ci.yml) |
 | Does the Windows side of the runtime still work? | `tools/wine-host-tests.sh` (no game), `tools/wine-test.sh` (the game under Wine) | [windows-build.md](windows-build.md) |
 | Does the game still boot and reach a level? | `PS3RECOMP_VK_WINDOW=0 tools/run.sh <s> <log>` with `PAD_SCRIPT` | [testing.md](testing.md) |
 | Do the frame-rate limits and the game clock hold? | `tools/tests/ingame_fps_limits.py` | its docstring |

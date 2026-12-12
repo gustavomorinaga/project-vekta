@@ -32,7 +32,8 @@ if [ "${KZ_WIN_TOOLCHAIN:-pinned}" = system ]; then
     cmake -G Ninja -S "$HERE" -B "$B" -DCMAKE_TOOLCHAIN_FILE="$KZ_ROOT/port/cmake/clang-mingw.cmake" \
         -DCMAKE_BUILD_TYPE=Release $LIFT -DPS3RECOMP_RSX_VULKAN=ON -DPS3RECOMP_VULKAN_INCLUDE_DIR="$H" \
         -DKZ_FFMPEG_INCLUDE_DIR="$H" -DPS3RECOMP_DLSS_SDK="${KZ_DLSS_SDK:-}" > /dev/null
-    ninja -C "$B" ${KZ_JOBS:+-j "$KZ_JOBS"}
+    # KZ_JOBS, else kzbuild.jobs(): firstrun.py's cap, not Ninja's default of every thread (#209)
+    ninja -C "$B" -j "${KZ_JOBS:-$(cd "$KZ_ROOT/tools" && python3 -c 'import kzbuild; print(kzbuild.jobs({}))')}"
     M=/usr/x86_64-w64-mingw32/bin
     for d in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll libssp-0.dll SDL2.dll zlib1.dll glslang.dll \
              libglslang-default-resource-limits.dll; do

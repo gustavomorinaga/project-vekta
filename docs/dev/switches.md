@@ -50,7 +50,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_JM_CAPTURE` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_JM_CAPTURE_MODULES` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_JM_DUMPIMG` | [native/jm.c](../../port/kz1hd/native/jm.c) | [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [wws-jm-post.md](wws-jm-post.md) |
-| `KZ_JM_GFX_SYNC_US` | [native/jm.c](../../port/kz1hd/native/jm.c) | [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md) |
+| `KZ_JM_GFX_SYNC_US` | [native/jm.c](../../port/kz1hd/native/jm.c) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md) |
 | `KZ_JM_HLE` | [native/jm.c](../../port/kz1hd/native/jm.c) | [port-journal.md](port-journal.md), [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_JM_HLE_PM` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_IDLE` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |

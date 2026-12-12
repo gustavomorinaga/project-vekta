@@ -150,6 +150,7 @@ if d:
     check(d["ok"] == (rc == 0), "check-deps: ok matches the exit code")
     names = [x["name"] for x in d["items"]]
     check("CMake" in names and "gdb" in names, "check-deps: a required item and a --dev item")
+    check("glslang development files" in names, "check-deps: glslang's CMake package (the black-screen build)")
     check(all(x["status"] in ("ok", "MISSING", "optional") for x in d["items"]), "check-deps: statuses")
     text = subprocess.run(["bash", cd, "--dev"], capture_output=True, text=True).stdout
     check(sum(1 for line in text.splitlines() if not line.startswith("check-deps:")) == len(d["items"]),
