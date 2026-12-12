@@ -18,6 +18,11 @@ program and folder that build it. Until a release that calls itself playable
   that code behind: it is written beside the old one and moved in only when complete, after it is safely on the
   disk. `tools/lift.sh` and `tools/build.sh` run by hand now take as many jobs as the first build does (from free
   memory and physical cores) instead of every thread; `KZ_JOBS` still sets the number.
+- Progress is loaded back on Windows (#219: with the European edition, every start began again at Level 1). The
+  game's autosaves were written straight into `savedata` with an empty name instead of its own folder
+  (`savedata/NPEA00418`), where the game never looked for them: the port read the folder's name twice, and on a PC
+  where Windows placed the game's memory low the second read found nothing (patch 3042). Saves already written
+  there can be moved into the game's folder by hand.
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 
