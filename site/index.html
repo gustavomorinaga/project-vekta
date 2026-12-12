@@ -271,6 +271,7 @@
 <li><span class="kind">Added</span><code>play.log</code> now has a <code>[kz-stall]</code> line for every frame of 50 ms or more, saying what the game was doing meanwhile: building a shader program or a pipeline, creating textures, a movie, a menu or loading screen, or none of those. A long wait for one shader gets its own <code>[rsx stall]</code> line. A stutter report then shows whether it came from the shader cache, a burst of new textures or something else. <code>KZ_STALL_MS</code> changes the limits or turns the lines off (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/measuring.md">docs/dev/measuring.md</a>).</li>
 <li><span class="kind">Changed</span>The roadmap no longer plans FSR Frame Generation, and its shadows item is gone: the levels captured draw no shadow maps whose resolution or distance could be raised (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/frame-map.md">docs/dev/frame-map.md</a>). The known issues are brought up to 0.8.2, with the first-person weapon shaking at 60 fps reported on a slower PC (#121) and the Intel crash fix still waiting for its reporter (#208).</li>
 <li><span class="kind">Fixed</span>A build stopped or cut by a crash or a power failure while it translates the game&#x27;s code no longer leaves half of that code behind: it is written beside the old one and moved in only when complete, after it is safely on the disk. <code>tools/lift.sh</code> and <code>tools/build.sh</code> run by hand now take as many jobs as the first build does (from free memory and physical cores) instead of every thread; <code>KZ_JOBS</code> still sets the number.</li>
+<li><span class="kind">Fixed</span>The shader cache no longer loses pipelines or grows without end (patch 2113). A pipeline list cut short, by a run that ended while it was writing, lost every pipeline added after it, so those were compiled again in every later run; some pipelines were also added again on every run. The list is now cleaned when the game starts. On Windows, compiled shaders no listed pipeline uses (left behind by an update, for example) are removed after 30 days; Linux keeps them, because its cache folder (<code>~/.cache/ps3recomp-vk</code>) may be shared with other builds.</li>
 </ul>
 </article>
 <article class="rel">
@@ -314,11 +315,11 @@
 <li><time>next</time><span><b>Unreleased</b> play.log now has a [kz-stall] line for every frame of 50 ms or more, saying what the game was doing meanwhile...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The roadmap no longer plans FSR Frame Generation, and its shadows item is gone: the levels captured draw no shadow...</span></li>
 <li><time>next</time><span><b>Unreleased</b> A build stopped or cut by a crash or a power failure while it translates the game&#x27;s code no longer leaves half of that...</span></li>
+<li><time>next</time><span><b>Unreleased</b> The shader cache no longer loses pipelines or grows without end (patch 2113). A pipeline list cut short, by a run that...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped). The...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> A copy of the European disc (BCES-01743) whose EBOOT.BIN was signed again for an older system software is taken. The...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> &quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> Steam Deck (SteamOS, Linux): the game no longer closes a moment after it starts (#209). Its screen offers more than 64...</span></li>
-<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> Windows with an Intel GPU: the game no longer crashes inside Intel&#x27;s Vulkan driver a short while into a level (#208)....</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -426,8 +427,8 @@ tools/install.sh</pre>
 <section id="about" class="sec" aria-labelledby="h-about">
 <h2 id="h-about">About</h2>
 <p class="lede">Built on ps3recomp v0.19.0: PPU and SPU code lifted to C++, the RSX command stream replayed on Vulkan.</p>
-<p class="meta">how it works · ps3recomp v0.19.0 · 192 patches</p>
-<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.19.0 with 192 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
+<p class="meta">how it works · ps3recomp v0.19.0 · 193 patches</p>
+<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.19.0 with 193 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
 <p>It follows <a href="https://github.com/undecuple/project-helghast">Project Helghast</a> and <a href="https://github.com/undecuple/project-pyrrhus">Project Pyrrhus</a>, the same method applied to Killzone 3 and Killzone 2, and reuses their general runtime work. About <strong>65 %</strong> of Killzone HD is done, and 43 % of the whole trilogy plan; what comes next: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/ROADMAP.md">the roadmap</a>.</p>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/HOW-IT-WORKS.md">The technical overview<span aria-hidden="true"> &gt;</span></a></p>
 </section>

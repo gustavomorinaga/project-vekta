@@ -173,7 +173,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_ANISO_LOG` | patch 2032 |  |
 | `PS3RECOMP_VK_ASPECT` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); patch 2068 |  |
 | `PS3RECOMP_VK_BREADCRUMBS` | patch 2084 | [testing.md](testing.md) |
-| `PS3RECOMP_VK_CACHE` | patch 2010, 2099 | [port-journal.md](port-journal.md) |
+| `PS3RECOMP_VK_CACHE` | patch 2010, 2099, 2113 | [port-journal.md](port-journal.md) |
 | `PS3RECOMP_VK_DISPLAY` | patch 0001 |  |
 | `PS3RECOMP_VK_DUMP_BURST` | patch 2028 |  |
 | `PS3RECOMP_VK_DUMP_MS` | patch 0001 | [SCREENSHOTS.md](../SCREENSHOTS.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |

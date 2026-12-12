@@ -25,6 +25,11 @@ program and folder that build it. Until a release that calls itself playable
   that code behind: it is written beside the old one and moved in only when complete, after it is safely on the
   disk. `tools/lift.sh` and `tools/build.sh` run by hand now take as many jobs as the first build does (from free
   memory and physical cores) instead of every thread; `KZ_JOBS` still sets the number.
+- The shader cache no longer loses pipelines or grows without end (patch 2113). A pipeline list cut short, by a run
+  that ended while it was writing, lost every pipeline added after it, so those were compiled again in every later
+  run; some pipelines were also added again on every run. The list is now cleaned when the game starts. On Windows,
+  compiled shaders no listed pipeline uses (left behind by an update, for example) are removed after 30 days; Linux
+  keeps them, because its cache folder (`~/.cache/ps3recomp-vk`) may be shared with other builds.
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 
