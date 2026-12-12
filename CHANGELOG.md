@@ -30,6 +30,14 @@ program and folder that build it. Until a release that calls itself playable
   run; some pipelines were also added again on every run. The list is now cleaned when the game starts. On Windows,
   compiled shaders no listed pipeline uses (left behind by an update, for example) are removed after 30 days; Linux
   keeps them, because its cache folder (`~/.cache/ps3recomp-vk`) may be shared with other builds.
+- A probable cause of the first-person weapon shaking or showing another frame's pose on a slow or busy processor is
+  addressed; the weapon was not yet checked frame by frame. The game wrote the next frame's bone matrices while the
+  previous frame's skinning jobs could still be waiting, at 60 fps too (similar to report 5 in #121). Each frame now
+  waits for those jobs before its first bone-matrix write (at most 10 ms, `KZ_SKIN_SYNC_US`). In the chapter 9 yard
+  with the game on two cores, the frames simulated with skinning still pending fell from about 7,500 to 3 to 7 in a
+  13,745-frame replay at 60 fps, with the same frame rate as 0.8.2; at 144 Hz, where two cores are the limit, it
+  ran about 1 % slower than 0.8.2, less than the spread between runs (2026-12-11). The old
+  `KZ_JM_GFX_SYNC_US` experiment, which never waited, is removed.
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 

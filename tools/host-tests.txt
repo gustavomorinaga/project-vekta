@@ -58,6 +58,7 @@ tools/tests/test_route_accept.py
 tools/tests/test_route_refuse.sh
 tools/tests/test_store_journal.sh
 tools/tests/test_frame_wait.sh
+tools/tests/test_skin_sync.sh
 tools/tests/test_lua_states.sh
 tools/tests/test_debug_give.sh
 tools/tests/test_debug_god.sh

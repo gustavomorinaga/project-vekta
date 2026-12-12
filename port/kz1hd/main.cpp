@@ -60,6 +60,7 @@
 #include "fios_cache.h"   /* a cut-short FIOS cache.dat is removed before the game reads it */
 #include "sys_info.h"     /* [kz-sys], the session header */
 #include "trophies.h"     /* kz_trophies_pump */
+#include "native/skin_sync.h" /* kz_skin_stats: the [kz-stats] line's skin counts */
 #if __has_include("eboot_id.h")
 #include "eboot_id.h"    /* KZ_EBOOT_SHA256, KZ_EBOOT_SIZE: written into the lift's gen/ by tools/kzbuild.py */
 #if defined(KZ_EBOOT_EDITION_EU) != KZ_EDITION_EU
@@ -110,6 +111,7 @@ extern "C" int vm_inline_ok;
 extern "C" void cellGame_init_from_paramsfo(const char* sfo_path);   /* cellGame.c */
 extern "C" void kz_pc_settings_env(void);   /* pcoptions.cpp */
 extern "C" void kz_players_sync(void);      /* pcoptions.cpp: 1 or 2 local players to cellPad */
+extern "C" const kz_skin_stats* kz_skin_stats_get(void) __attribute__((weak));   /* native/jm.c, built with the SPU lift */
 extern "C" void kz_pc_settings_line(char* out, unsigned long cap);   /* pcoptions.cpp: [kz-sys] settings */
 extern "C" void kz_view_update(void);       /* pcoptions.cpp */
 extern "C" {
@@ -622,10 +624,16 @@ static DWORD WINAPI frame_clock(LPVOID)
             uint32_t ticks = 0;
             { uint32_t p; memcpy(&p, vm_base + 0x828734u, 4); p = __builtin_bswap32(p);
               if (p && p < 0xF0000000u) { memcpy(&ticks, vm_base + p + 0x6C, 4); ticks = __builtin_bswap32(ticks); } }
-            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u\n", (unsigned long long)(now / 1000),
+            /* skin, since the start (native/skin_sync.h): frames that started with last frame's jm_gfx jobs left
+             * (busy), with skinning jobs among them (late), and simulated before those finished (stale); the time
+             * waited and the longest wait */
+            static const kz_skin_stats none{};
+            const kz_skin_stats* sk = kz_skin_stats_get ? kz_skin_stats_get() : &none;
+            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u skin busy=%lu late=%lu stale=%lu wait=%llums maxwait=%uus\n",
+                    (unsigned long long)(now / 1000),
                     cellGcm_flip_request_count(),
                     (int)(cellGcm_flip_written_count() - cellGcm_flip_request_count()),
-                    s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks);
+                    s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks, sk->busy, sk->late, sk->stale, (unsigned long long)(sk->wait_us_total / 1000), sk->wait_us_max);
             s_present_gap_max_us = 0; s_present_n = 0;
             next_stats = now + 2000;
         }
