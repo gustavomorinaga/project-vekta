@@ -36,8 +36,9 @@ measured from the first frame after the load to the end:
   refresh rate.
 - **CPU per thread**: each thread's CPU time over the window's wall time; 100 % is a thread that never waited. The
   main PPU thread near 100 % is the limit. Linux reads `/proc/self/task`; Windows takes the process's threads from a
-  Toolhelp32 snapshot and their kernel and user time from `GetThreadTimes`, which counts in scheduler ticks (about
-  15.6 ms), so a window of a few seconds is coarse to about a percent (`port/kz1hd/perf_threads.h`).
+  Toolhelp32 snapshot and their kernel and user time from `GetThreadTimes`, which counts in scheduler ticks, so a window
+  of a few seconds is coarse to about a percent (`port/kz1hd/perf_threads.h`). ASSUMPTION: the tick is the default
+  15.6 ms, finer while a timer resolution is raised (`timeBeginPeriod`); not measured on Windows.
 - **Memory**: RSS, its peak, threads and open file descriptors. On Windows RSS is the working set and its peak
   (`GetProcessMemoryInfo`), and `fds` counts the open handles (`GetProcessHandleCount`), a larger number than the
   Linux descriptors.
@@ -45,8 +46,8 @@ measured from the first frame after the load to the end:
 Threads have names: `frame clock` in the port, and `ppu <name>`, `spu <group>:<n>`, `spurs pm`, `spurs kernel`,
 `lv2 timer`, ... in the runtime (patch 3029: `prctl` on Linux, `SetThreadDescription` on Windows, read back with
 `GetThreadDescription`, Windows 10 1607 and later). On Linux the first thread of the process, the main PPU thread,
-keeps the executable's name, the name `pgrep -x` and `pkill -x` look for; on Windows a thread with no name shows as
-`thread`.
+keeps the executable's name, the name `pgrep -x` and `pkill -x` look for; on Windows the runtime names it `ppu main`
+(`ppu_thread_register_main`), and a thread with no name shows as `thread`.
 
 | Variable | What it does |
 |---|---|

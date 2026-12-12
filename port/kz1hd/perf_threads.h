@@ -12,8 +12,10 @@
  *            with SetThreadDescription, patch 3029); the working set and its
  *            peak (GetProcessMemoryInfo) for RSS, and open handles
  *            (GetProcessHandleCount) in place of descriptors. GetThreadTimes
- *            counts in scheduler ticks (about 15.6 ms), so a window of a few
- *            seconds is coarse to a percent or so.
+ *            counts in scheduler ticks, so a window of a few seconds is coarse
+ *            to a percent or so. ASSUMPTION: the tick is the default 15.6 ms,
+ *            finer while a timer resolution is raised (timeBeginPeriod); not
+ *            measured on Windows.
  */
 #ifndef KZ_PERF_THREADS_H
 #define KZ_PERF_THREADS_H
@@ -144,30 +146,34 @@ inline double filetime_secs(const FILETIME& t)
     return (double)(((unsigned long long)t.dwHighDateTime << 32) | t.dwLowDateTime) * 1e-7;
 }
 
-/* the threads of this process; *count also counts those that could not be opened */
-inline std::vector<Cpu> thread_cpu(long* count = nullptr)
+/* calls f(thread id) for each thread of this process in a Toolhelp32 snapshot */
+template <class F> inline void each_thread(F f)
 {
-    std::vector<Cpu> v;
-    if (count) *count = 0;
     HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (s == INVALID_HANDLE_VALUE) return v;
+    if (s == INVALID_HANDLE_VALUE) return;
     const DWORD pid = GetCurrentProcessId();
     THREADENTRY32 e;
     e.dwSize = sizeof e;
-    for (BOOL ok = Thread32First(s, &e); ok; e.dwSize = sizeof e, ok = Thread32Next(s, &e)) {
-        if (e.dwSize < offsetof(THREADENTRY32, th32OwnerProcessID) + sizeof e.th32OwnerProcessID ||
-            e.th32OwnerProcessID != pid) continue;
-        if (count) (*count)++;
-        HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, e.th32ThreadID);
-        if (!h) continue;
+    for (BOOL ok = Thread32First(s, &e); ok; e.dwSize = sizeof e, ok = Thread32Next(s, &e))
+        if (e.dwSize >= offsetof(THREADENTRY32, th32OwnerProcessID) + sizeof e.th32OwnerProcessID &&
+            e.th32OwnerProcessID == pid) f(e.th32ThreadID);
+    CloseHandle(s);
+}
+
+/* the threads of this process */
+inline std::vector<Cpu> thread_cpu()
+{
+    std::vector<Cpu> v;
+    each_thread([&](DWORD id) {
+        HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, id);
+        if (!h) return;   /* it exited after the snapshot */
         FILETIME c, x, k, u;
         if (GetThreadTimes(h, &c, &x, &k, &u)) {
             std::string name = win_thread_name(h);
-            v.push_back({(int)e.th32ThreadID, name.empty() ? "thread" : name, filetime_secs(k) + filetime_secs(u)});
+            v.push_back({(int)id, name.empty() ? "thread" : name, filetime_secs(k) + filetime_secs(u)});
         }
         CloseHandle(h);
-    }
-    CloseHandle(s);
+    });
     return v;
 }
 
@@ -180,7 +186,7 @@ inline void mem(long* rss, long* hwm, long* threads, long* fds)
         *rss = (long)(pm.WorkingSetSize / 1024);
         *hwm = (long)(pm.PeakWorkingSetSize / 1024);
     }
-    thread_cpu(threads);
+    each_thread([&](DWORD) { (*threads)++; });   /* a count only: no OpenThread per thread */
     DWORD hc = 0;
     if (GetProcessHandleCount(GetCurrentProcess(), &hc)) *fds = (long)hc;
 }
