@@ -479,7 +479,8 @@ def _feed(proc, key, logf):
 def _run_one(exe, cfg, src, out, prep, logf, watchdog, key=None):
     """One RPCS3 --decrypt run on one copy (RPCS3 stops a batch at its first failure). -> (exit code, timed out)."""
     argv = _argv(exe, cfg, [src])
-    kw: dict = {"creationflags": 0x08000000} if WINDOWS else {"start_new_session": True}   # CREATE_NO_WINDOW
+    # CREATE_NO_WINDOW: on Windows console_feed gets a console of its own with no window, never one in Windows Terminal
+    kw: dict = {"creationflags": 0x08000000} if WINDOWS else {"start_new_session": True}
     if key:
         kw.update(stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     else:
@@ -487,7 +488,6 @@ def _run_one(exe, cfg, src, out, prep, logf, watchdog, key=None):
     if key and WINDOWS:   # RPCS3 reads the key from a console, not from its input: console_feed types it there
         import console_feed   # here: the setup's own copy of this module (vekta.iss, {tmp}\rp) has no console_feed
         argv = [console_feed.python_exe(), os.path.join(HERE, "console_feed.py"), "--"] + argv
-        kw.update(console_feed.hidden_console())
     proc = subprocess.Popen(argv, cwd=prep, env=rpcs3_env(cfg), stderr=subprocess.STDOUT, **kw)
     try:
         job = console_feed.kill_on_close(proc._handle) if key and WINDOWS else None   # RPCS3 under it ends with it

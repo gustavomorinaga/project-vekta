@@ -6,6 +6,7 @@
   - rpcs3_import._run_one(key=) gets that key to an RPCS3 that reads it from a console, not from its input
     (fake_rpcs3_console.exe, a GUI program that attaches to its parent's console and reads CONIN$, as rpcs3.exe
     --decrypt does): through console_feed.py's hidden console. Without that feed the fake never gets the key;
+  - a line of RPCS3's wider than the console comes out on one line of the log (the wrapped rows joined);
   - the key is not on the console's screen (echo off), so not in the kept log;
   - a word that is not a key is followed by end of file (Ctrl+Z), so RPCS3 stops at once instead of at the watchdog;
   - the watchdog's stop also ends the RPCS3 under console_feed (its job).
@@ -84,8 +85,8 @@ def main(rpcs3, game):
         except OSError:
             got = ""
         check(not timed_out and got == key, f"the key reached RPCS3's console input (exit {rc}, {secs:.1f} s)")
-        check("Enter KLIC of data_ps3.psarc.edat" in text and "Decrypted" in text,
-              "RPCS3's console text is in the kept log")
+        check("Enter KLIC of data_ps3.psarc.edat" in text and f"Decrypted {src} -> {src}.unedat" in text,
+              "RPCS3's console text is in the kept log, a line wider than the console on one line")
         check(key.lower() not in text.lower() and "<key>" not in text, "the key is not on the console or in the log")
         check(gone(src + ".pid"), "RPCS3 has ended")
 

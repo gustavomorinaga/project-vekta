@@ -9,12 +9,14 @@ time; an empty read (end of file) ends the run. Read for behaviour only in RPCS3
 branch) and rpcs3/util/console.cpp (attach_console), commit 1808e241d7b1bfb1c521e392b4c51a7d5494e9ca, the pinned
 0.0.43-20640 build of tools/release/rpcs3_disc.py; RPCS3 is GPL-2.0 and nothing of it is copied here.
 
-How: rpcs3_import._run_one starts this script with a new console that is never shown (CREATE_NEW_CONSOLE, SW_HIDE).
+How: rpcs3_import._run_one starts this script with CREATE_NO_WINDOW: a console of its own with no window, so none is
+shown and none is handed to Windows Terminal.
 It reads the line from its standard input, turns the console's echo off, puts the line, Enter, then Ctrl+Z and Enter
 (end of file: RPCS3 asks again after a wrong key) into the console's input buffer (WriteConsoleInputW), and starts
 the program, which attaches to this console as its parent's and reads those keys. When the program ends, the text it
 wrote on the console goes to standard output and this script exits with its code. The line goes to no file, command
-line or environment, and with the echo off not to the console's screen either. Standard library only.
+line or environment, and with the echo off not to the console's screen either (the script refuses to type it when
+the echo cannot be turned off). Standard library only.
 
 kill_on_close(handle): the caller's own guard (rpcs3_import, tools/kzbuild.py): a process put in a job that ends it,
 and every process it starts, when the job's handle is closed or the caller ends, even by TerminateProcess.
@@ -36,6 +38,11 @@ if sys.platform == "win32":
         getattr(K, _f).restype = W.BOOL
     K.CloseHandle.argtypes = [W.HANDLE]
     K.AssignProcessToJobObject.argtypes = [W.HANDLE, W.HANDLE]
+    K.SetInformationJobObject.argtypes = [W.HANDLE, ctypes.c_int, W.LPVOID, W.DWORD]
+    K.GetConsoleMode.argtypes = [W.HANDLE, W.LPDWORD]
+    K.SetConsoleMode.argtypes = [W.HANDLE, W.DWORD]
+    K.WriteConsoleInputW.argtypes = [W.HANDLE, W.LPVOID, W.DWORD, W.LPDWORD]
+    K.GetConsoleScreenBufferInfo.argtypes = [W.HANDLE, W.LPVOID]
 
     class KEY_EVENT_RECORD(ctypes.Structure):
         _fields_ = [("bKeyDown", W.BOOL), ("wRepeatCount", W.WORD), ("wVirtualKeyCode", W.WORD),
@@ -46,6 +53,8 @@ if sys.platform == "win32":
 
     class COORD(ctypes.Structure):
         _fields_ = [("X", W.SHORT), ("Y", W.SHORT)]
+
+    K.ReadConsoleOutputCharacterW.argtypes = [W.HANDLE, W.LPWSTR, W.DWORD, COORD, W.LPDWORD]
 
     class CONSOLE_SCREEN_BUFFER_INFO(ctypes.Structure):
         _fields_ = [("dwSize", COORD), ("dwCursorPosition", COORD), ("wAttributes", W.WORD),
@@ -60,18 +69,9 @@ if sys.platform == "win32":
                     ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
                     ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
-CREATE_NEW_CONSOLE = 0x00000010
 GENERIC_RW, SHARE_RW, OPEN_EXISTING = 0xC0000000, 3, 3
 ENABLE_ECHO_INPUT = 0x0004
 KEY_EVENT, VK_RETURN, VK_Z, LEFT_CTRL_PRESSED = 1, 0x0D, 0x5A, 0x0008
-
-
-def hidden_console():
-    """Popen's keywords for a child with a new console that is never shown."""
-    si = subprocess.STARTUPINFO()
-    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    si.wShowWindow = 0   # SW_HIDE
-    return {"creationflags": CREATE_NEW_CONSOLE, "startupinfo": si}
 
 
 def python_exe():
@@ -117,8 +117,9 @@ def _type(line):
         raise OSError(ctypes.get_last_error(), "no console input (CONIN$)")
     try:
         mode = W.DWORD()
-        if K.GetConsoleMode(con, ctypes.byref(mode)):
-            K.SetConsoleMode(con, mode.value & ~ENABLE_ECHO_INPUT)   # the line is never drawn on the console
+        if not K.GetConsoleMode(con, ctypes.byref(mode)) or \
+                not K.SetConsoleMode(con, mode.value & ~ENABLE_ECHO_INPUT):   # the line is never drawn on the console
+            raise OSError(ctypes.get_last_error(), "the console's echo could not be turned off")
         recs = _keys(line + "\r\x1a\r")
         n = W.DWORD()
         if not K.WriteConsoleInputW(con, recs, len(recs), ctypes.byref(n)) or n.value != len(recs):
@@ -129,7 +130,8 @@ def _type(line):
 
 
 def _screen():
-    """What is on this console's screen, line by line, trailing blanks cut (the program's output)."""
+    """What is on this console's screen, line by line, trailing blanks cut (the program's output). A row filled to
+    the last column is taken as wrapped and joined to the next one (a line exactly that long is joined too)."""
     out = K.CreateFileW("CONOUT$", GENERIC_RW, SHARE_RW, None, OPEN_EXISTING, 0, None)
     if out in (None, W.HANDLE(-1).value):
         return ""
@@ -137,11 +139,16 @@ def _screen():
         info = CONSOLE_SCREEN_BUFFER_INFO()
         if not K.GetConsoleScreenBufferInfo(out, ctypes.byref(info)):
             return ""
-        width, lines = info.dwSize.X, []
+        width, lines, wrapped = info.dwSize.X, [], False
         buf, n = ctypes.create_unicode_buffer(width), W.DWORD()
         for y in range(info.dwCursorPosition.Y + 1):
             if K.ReadConsoleOutputCharacterW(out, buf, width, COORD(0, y), ctypes.byref(n)):
-                lines.append(buf[:n.value].rstrip())
+                row = buf[:n.value].rstrip()
+                if wrapped:
+                    lines[-1] += row
+                else:
+                    lines.append(row)
+                wrapped = len(row) == width
         return "\n".join(lines).strip("\n")
     finally:
         K.CloseHandle(out)
@@ -151,9 +158,12 @@ def main(argv):
     if sys.platform != "win32" or len(argv) < 2 or argv[0] != "--":
         print("usage (Windows): console_feed.py -- PROGRAM [ARGS...] < line", file=sys.stderr)
         return 2
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # the pump reads UTF-8; paths may be in any script
     line = sys.stdin.readline().strip()
     _type(line)
     del line
+    # shortcut: the watchdog or a stop kills this script here, so a hung RPCS3's console text is not in the log;
+    # give this script its own deadline below the watchdog if a hang on Windows needs that text.
     rc = subprocess.call(argv[1:], stdin=subprocess.DEVNULL)   # attaches to this console (rpcs3.cpp, see above)
     text = _screen()
     if text:
