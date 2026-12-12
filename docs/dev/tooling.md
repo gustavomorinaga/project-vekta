@@ -33,6 +33,7 @@ the processes you started yourself.
 | Question | Tool | Read |
 |---|---|---|
 | Do the host tests pass (what CI runs)? | `tools/run-host-tests.sh`, `tools/lint.sh` (no game) | [AGENTS.md](../../AGENTS.md) |
+| Do the host tests overrun memory or hit undefined behaviour? | `CC=clang CXX=clang++ KZ_SANITIZE=address,undefined tools/run-host-tests.sh` (CI's sanitizers job; its `--except` list says which tests cannot run so) | [ci.yml](../../.github/workflows/ci.yml) |
 | Does the Windows side of the runtime still work? | `tools/wine-host-tests.sh` (no game), `tools/wine-test.sh` (the game under Wine) | [windows-build.md](windows-build.md) |
 | Does the game still boot and reach a level? | `PS3RECOMP_VK_WINDOW=0 tools/run.sh <s> <log>` with `PAD_SCRIPT` | [testing.md](testing.md) |
 | Do the frame-rate limits and the game clock hold? | `tools/tests/ingame_fps_limits.py` | its docstring |
@@ -44,6 +45,7 @@ the processes you started yourself.
 
 | Question | Tool | Read |
 |---|---|---|
+| Why did a frame stutter (shaders, textures, a load)? | the `[kz-stall]` and `[rsx stall]` lines, `KZ_STALL_MS` (always on) | [measuring.md](measuring.md), "Stall log" |
 | Frame times and CPU per thread of one run | `KZ_ROUTE_PLAY` (a recorded route), the `[perf]` lines, `KZ_PERF_OUT`, `KZ_PERF_EVERY` | [measuring.md](measuring.md) |
 | Is build B faster than build A, beyond noise? | `tools/perf/ab.sh`, then `tools/perf/ab_report.py [--json]` | [perf-bench.md](perf-bench.md) |
 | Compare two frame-time files | `tools/perf/frametimes.py show [--json]` | [measuring.md](measuring.md) |
@@ -68,6 +70,7 @@ exactly what differs.
 
 | Question | Tool | Read |
 |---|---|---|
+| Is a player's report a known problem? | `tools/triage.py <play.log or support zip>`, `tools/crash-signatures.tsv` | [crash-reports.md](crash-reports.md), "Triage" |
 | What happened at a crash or a hang? | the `[kz-crash]`/`[kz-hang]` report, `KZ_CRASH_DIR`; `KZ_CRASH_TEST` to make one | [crash-reports.md](crash-reports.md) |
 | On which machine and settings did it run? | the `[kz-sys]` session header at the top of every log | [crash-reports.md](crash-reports.md), "The session header" |
 | GPU hang or lost device | the device-lost report | [testing.md](testing.md), "GPU hangs and lost devices" |

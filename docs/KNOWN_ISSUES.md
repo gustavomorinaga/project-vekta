@@ -1,6 +1,6 @@
 # Known issues
 
-Last checked 2026-11-27, for 0.8.0. Each item says what happens, where, and what to do about it today. Details for
+Last checked 2026-12-11, for 0.8.2. Each item says what happens, where, and what to do about it today. Details for
 developers are linked.
 
 ## Game
@@ -35,6 +35,12 @@ developers are linked.
   previous pose, so it is not the ghosting above; with motion blur a large step looks doubled. Seen with the main
   branch's build too, and the same with `PS3_SPURS_WANTED=0` and with `KZ_FRAME_WAIT_SPIN=1`: not caused by the SPURS
   default or the frame clock wait. Cause not known yet.
+- **First-person weapon shaking at 60 fps on a slower PC (reported 2026-12-03).** A player with a Xeon E5-2690 v3
+  and a GTX 1660 SUPER on Windows sees the first-person weapon shake and jump while walking at the 30 and 60 fps
+  limits; turning in place is smooth ([#121](https://github.com/gustavomorinaga/project-vekta/issues/121), Report 9).
+  Not yet checked on the maintainer's machines. The player's own test build that held the job manager longer
+  (`KZ_JM_SKIP_US=50`) had no shake but ran at about 29 fps in busy scenes (their numbers). The skinning wait
+  described in the "ghosting" entry above is the planned fix; the player has not tried it yet.
 - **Uneven frames at the 30 fps limit (2026-11-26).** In Level 1 with the frame-rate limit at 30, frames are shown
   17, 33 or 50 ms apart instead of an even 33 (p99 50.0 ms, 1 % low 20 fps, V-Sync off, headless; the same on the
   release branch before and after the 60 fps latency work; again on 2026-11-27, where about a quarter of the
@@ -109,6 +115,9 @@ developers are linked.
   on the same card with the MLAA on; since 0.7.0 that form is used on AMD's Windows driver. If a driver still
   closes the game in that compile, the next start leaves the MLAA out on it (the glow and motion blur stay). If it
   still happens to you, attach the support package to #129.
+- **Windows with an Intel GPU: the 0.8.2 fix for the crash a short while into a level is not yet confirmed** by the
+  player who reported it ([#208](https://github.com/gustavomorinaga/project-vekta/issues/208), checked 2026-12-11).
+  If it still happens to you, attach the support package there.
 - **The game's `.edat` on another drive is copied** (not tried on Windows yet, 2026-11-15): without a decrypted
   `data_ps3.psarc` the run folder links the game's `data_ps3.psarc.edat`; where Windows can make neither a symbolic
   nor a hard link (the game on another drive than the port, without Developer Mode) it copies the 3.15 GB file into
@@ -137,9 +146,11 @@ developers are linked.
   2026-10-28). On a real Windows, a 7-minute session held 140 to 144 fps most of the time with drops to 100 to 120.
 - **No MangoHUD row** on the PC page of the Windows exe (MangoHUD is a Linux Vulkan layer; under Proton use it from
   the Linux side).
-- **The shader cache on Windows is new in 0.8.0 and was run under Wine only (2026-11-27).** The game now keeps its
-  compiled shaders and pipelines in the install's `work\vk-cache`, so a second run does not stutter where the first
-  one compiled them; `play.log` names the folder in a `shader cache:` line. Not yet run on a real Windows.
+- **The shader cache on Windows is new in 0.8.0.** The game keeps its compiled shaders and pipelines in the install's
+  `work\vk-cache`, so a second run does not stutter where the first one compiled them; `play.log` names the folder in
+  a `shader cache:` line. The maintainer ran it under Wine only (2026-11-27); players have run it on real Windows
+  since 0.8.0 (#121, #208). 0.8.2 changed when it is saved, after a crash in Intel's driver (#208); that fix is not
+  yet confirmed by its reporter.
 - **Changing Internal Resolution while playing with NVIDIA DLSS was not run** (2026-11-26; no DLSS on the test
   machine): it takes the path checked with AMD FSR 3.1. Choosing DLSS in a game started without it still needs a
   restart, and its choices say so.
