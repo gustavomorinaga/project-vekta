@@ -118,6 +118,17 @@ gets a real-time signal (`SIGRTMIN+6`) whose handler unwinds its own stack; a th
 is listed without frames. A copy goes to `$KZ_CRASH_DIR/hang-YYYYmmdd-HHMMSS.txt`. When frames come again the log
 says `[kz] hang watch: frames again after N s`.
 
+## Triage
+
+`python3 tools/triage.py <play.log or support zip>` gives a first look at a report: the version, system, GPU and
+driver from the session header, how the last run ended (the crash or hang report and its signature in `play.log`
+only: a support package's older logs and `crash/` reports are earlier sessions), the known problems of
+`tools/crash-signatures.tsv` the log matches with the files each was found in, the stall log's summary ([measuring.md](measuring.md), "Stall log") and
+a frame limit above the display's refresh rate with V-Sync on. A support package is read without unpacking it, its
+text files only. A row of the table is an id, the issue, regular expressions that must all match somewhere in the
+log, and one line on what it is; a new row comes with a made-up case in `tools/tests/test_triage.py` (never a
+player's log).
+
 ## Testing them
 
 - `KZ_CRASH_TEST=<kind>` (default unset) makes the game fail on purpose, `KZ_CRASH_TEST_DELAY` seconds (default 5)
