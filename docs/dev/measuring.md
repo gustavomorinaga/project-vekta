@@ -82,10 +82,11 @@ python3 tools/perf/frametimes.py show kz-presentmon.txt
 
 `presentmon_csv.py` keeps the swap chain with the most frames and writes its intervals between presents in the
 `KZ_PERF_OUT` format: the `MsBetweenPresents` column of PresentMon 2.4 and later (its column names checked against the
-2.6.1 README on 2026-12-11), `FrameTime` of 2.0 to 2.3, `msBetweenPresents` of 1.x and `--v1_metrics`.
-`--displayed` takes the time between frames that reached the screen instead (`MsBetweenDisplayChange`, not in 2.0 to
-2.3). A `KZ_PERF_OUT` file of the same run and the PresentMon one side by side, `frametimes.py show a.txt b.txt`, show
-what the swap chain adds to the port's own intervals.
+2.6.1 README on 2026-12-11), `FrameTime` of 2.0 to 2.3 and `--v2_metrics` (the time between CPU frame starts, not
+strictly between presents), `msBetweenPresents` of 1.x and `--v1_metrics`. `--displayed` takes the time between frames
+that reached the screen instead (`MsBetweenDisplayChange`, or `DisplayedTime` in 2.0 to 2.3 and `--v2_metrics`: how
+long each frame stayed on screen). A `KZ_PERF_OUT` file of the same run and the PresentMon one side by side,
+`frametimes.py show a.txt b.txt`, show what the swap chain adds to the port's own intervals.
 
 ## Soak tests
 

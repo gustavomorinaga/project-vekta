@@ -7,18 +7,20 @@ Writes the present intervals of one swap chain, in ms, one per line after a "# p
 line: the format KZ_PERF_OUT writes (port/kz1hd/perf.cpp), to stdout or appended to -o. The swap chain is the one
 with the most frames, of --app (the Application column, any case) if given; the others are listed on stderr.
 
-The interval is the column PresentMon names for the time between this Present() and the previous one:
-MsBetweenPresents (PresentMon 2.4 and later, checked against 2.6.1's README), FrameTime (2.0 to 2.3, checked against
-2.3.0's) or msBetweenPresents (1.x and --v1_metrics, checked against 1.9.2's). --displayed takes the time between
-displayed frames instead (MsBetweenDisplayChange, or msBetweenDisplayChange in 1.x; 2.0 to 2.3 have no such column).
-Rows whose value is not a number (NA) are left out. Recipe: docs/dev/measuring.md.
+The interval is the first of these columns the CSV has: MsBetweenPresents (PresentMon 2.4 and later, the time between
+this Present() and the previous one, checked against 2.6.1's README), FrameTime (2.0 to 2.3, and later versions run
+with --v2_metrics: the time between CPU frame starts, checked against 2.3.0's README and PresentMon's CsvOutput.cpp)
+or msBetweenPresents (1.x and --v1_metrics, checked against 1.9.2's README). --displayed takes the time between
+displayed frames instead: MsBetweenDisplayChange, or msBetweenDisplayChange in 1.x, or else DisplayedTime (2.0 to 2.3
+and --v2_metrics: how long each frame stayed on screen, the same intervals one frame later). Rows whose value is not a
+number (NA) are left out. Recipe: docs/dev/measuring.md.
 """
 import argparse
 import csv
 import sys
 
 PRESENTS = ('MsBetweenPresents', 'FrameTime', 'msBetweenPresents')
-DISPLAYED = ('MsBetweenDisplayChange', 'msBetweenDisplayChange')
+DISPLAYED = ('MsBetweenDisplayChange', 'msBetweenDisplayChange', 'DisplayedTime')
 
 
 def convert(f, app=None, displayed=False):

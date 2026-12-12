@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Host test for tools/perf/presentmon_csv.py: synthetic PresentMon CSVs, their headers the column names of the
-console application's README (2.6.1, 2.3.0 and 1.9.2, checked 2026-12-11), turned into a frames file that
-tools/perf/frametimes.py reads. Two swap chains (the busiest is kept), an NA row (left out), --app, --displayed."""
+console application's README (2.6.1, 2.3.0 and 1.9.2, checked 2026-12-11; the tool writes them in another order,
+which does not matter as columns are looked up by name), turned into a frames file that tools/perf/frametimes.py
+reads. Two swap chains (the busiest is kept), an NA row (left out), --app, --displayed."""
 import json
 import os
 import subprocess
@@ -61,7 +62,7 @@ def run(*args):
 
 with tempfile.TemporaryDirectory() as t:
     for name, header, col, disp in (('2.6.1', V261, 'MsBetweenPresents', 'MsBetweenDisplayChange'),
-                                    ('2.3.0', V230, 'FrameTime', None),
+                                    ('2.3.0', V230, 'FrameTime', 'DisplayedTime'),
                                     ('1.9.2', V192, 'msBetweenPresents', 'msBetweenDisplayChange')):
         csv_path = os.path.join(t, name + '.csv')
         write_csv(csv_path, header, col, disp)
@@ -81,11 +82,13 @@ with tempfile.TemporaryDirectory() as t:
         r = run(csv_path)
         check(r.stdout.startswith('# presentmon dwm.exe 88 ') and r.stdout.count('\n') == 9, '%s: busiest' % name)
         r = run(csv_path, '--app', 'KZ1HD.exe', '--displayed')
-        if disp:
-            check(r.returncode == 0 and r.stdout.splitlines()[1:] == ['16.667'] * 6, '%s: --displayed' % name)
-        else:
-            check(r.returncode == 1 and 'no MsBetweenDisplayChange or msBetweenDisplayChange column' in r.stderr,
-                  '%s: --displayed refused without the column: %s' % (name, r.stderr))
+        check(r.returncode == 0 and r.stdout.splitlines()[1:] == ['16.667'] * 6, '%s: --displayed' % name)
+    # a CSV with no displayed-frame column: --displayed refuses it
+    bare = os.path.join(t, 'bare.csv')
+    write_csv(bare, 'Application,ProcessID,SwapChainAddress,MsBetweenPresents', 'MsBetweenPresents')
+    r = run(bare, '--displayed')
+    check(r.returncode == 1 and 'no MsBetweenDisplayChange or msBetweenDisplayChange or DisplayedTime column'
+          in r.stderr, '--displayed refused without the column: %s' % r.stderr)
     r = run(os.path.join(t, '2.6.1.csv'), '--app', 'game.exe')
     check(r.returncode == 1 and 'no frames of game.exe' in r.stderr, 'an absent --app fails: %s' % r.stderr)
 
