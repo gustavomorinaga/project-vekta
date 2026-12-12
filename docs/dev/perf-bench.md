@@ -38,6 +38,46 @@ translation, a fix in the runtime that changes timing the game reacts to) can ma
 (`position differs`, `random state differs`). Rebase again on the new base when that is intended. A change that
 should not alter the game (a faster PSGL path) must keep 0 differences: the route is also a check.
 
+## The route registry
+
+`tools/perf/routes.tsv` names the routes the measuring tools know: for each name the level and the part of it the
+route plays, the tick rate it was recorded at, whether it is rebased, what it serves (`ab`, `soak`, `visual`, or
+`source`, a played recording kept only to rebase from), the frames and route events a full replay gives, the replay
+outcomes accepted and where the signatures were seen. The routes themselves are the player's recordings of the game
+and never enter git: each lives in `work/routes/<name>.route` (`KZ_ROUTES` names another folder), recorded with
+`KZ_ROUTE_REC=<file>` and rebased as above, with the start save beside it as `<name>.route.profile` (a savedata folder;
+`ROUTE_SAVE` overrides it; the registry's `save` column names it when it is another route's, and then `ROUTE_SAVE` must
+be set) and the `kz1hd_pc.ini` it was recorded with as `<name>.route.ini` (copy it into the test VFS yourself). `tools/perf/route_play.sh` and `tools/perf/ab.sh` take a registered name in place of a route file, and
+run the game clock at the route's own rate (its `H tick_hz` line).
+
+A rebased route does not always replay exactly: some runs fork on a frame where work from other threads lands (see
+above). A signature names only the first difference: runs with the same signature can still split later (2026-12-11,
+Level 1: `rng@2804` runs ended with 1182 or with 2399 position differences, and later forks land on varying frames).
+The registry lists the outcomes accepted per route, as the first difference from the route (the lowest route line in
+the `[route] ... differs` lines), and a bound on what follows (`posdiff`: the most position differences and the
+largest offset seen in its accepted replays):
+
+| Signature | Meaning |
+|---|---|
+| `none` | no difference from the route; passes on every route that accepts anything, listed or not |
+| `rng@<line>=<now>` | the global random generator `0x012D8018` first differs at route line `<line>`, with value `<now>` |
+| `rng2@<line>=<now>` | the second random state first differs at `<line>`, with value `<now>` |
+| `pos@<line>` | the player's position first differs at `<line>` |
+| `rng0x<address>@<line>=<now>` | another generator first differs; no route accepts it |
+| `-` | nothing accepted (a `source` route) |
+
+`tools/perf/routes.py check <name> <log>...` judges replay logs, and `tools/perf/ab_report.py` judges every run of an
+A/B: a run passes only when it replayed to the end (`replay ended`, every event, no desync, not loose), with the
+registered frame and event counts, position differences within the bound and an accepted outcome; a route not in the
+registry accepts only `none`, and a soak log (`[route] loop N`) is not judged. Any other run is reported as `FAIL` with
+the reason, its pair is left out of the differences and the report (and `ab.sh`) exits 1; a restarted `ab.sh` moves a
+rejected run to `<out dir>/rejected/` and runs it again. Perf numbers are only ever compared within pairs; two accepted
+outcomes can still differ late in the route (the Level 1 forks change the position from about frame 10112 of 15305),
+which the frames and position differences columns show. The bound catches a run that strays further than any accepted
+replay did, not a smaller change: acceptance shows that the replay ran to the end and stayed within what earlier
+replays did, not that A and B played the same scene. A new outcome seen in a run is added to the registry only after
+it repeats, with the date and runs.
+
 ## A/B runs
 
 ```bash

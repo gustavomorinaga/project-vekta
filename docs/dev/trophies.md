@@ -31,8 +31,11 @@ platinum link from `TROPCONF.SFM`. Disassembly with `llvm-objdump --triple=power
 
 Brouhaha (`func_001C04C8`) keeps the times of the last 30 kills and unlocks when the newest minus the oldest is
 under 60.0 (float at `0x1C04C4`); 4 X 4 X 4 (`func_001C0620`, Chimera kills only) keeps 4 and compares with 4.0
-(`0x1C0618`). Both take the time from `func_002160A0`, the float at `0x130CF24`. ASSUMPTION: that float is the
-game clock's time in seconds. `KZ_TICK_HZ` (`port/kz1hd/main.cpp`, `kz_tick_rate`) changes the ticks per second
+(`0x1C0618`). Both take the time from `func_002160A0`, the float at `0x130CF24`: the game clock's time in seconds.
+Every frame (`func_0021AB28`, at `0x21AB7C`..`0x21AC0C`) adds the frame's ticks x seconds per tick (`+0x54`) x the
+time scale (`+0x58`) to the game time (`+0x5C`) and copies it to `0x130CF24`; in play the two are equal in four
+guest-memory snapshots (re-kb notes 01 and 06, read 2026-12-11). Only a menu script's frame (`0x270B30`) writes its
+own stopwatch there. `KZ_TICK_HZ` (`port/kz1hd/main.cpp`, `kz_tick_rate`) changes the ticks per second
 and the seconds per tick together, so a second of game time stays a second and the windows do not change at 60
 or 144 Hz. Brouhaha and 4 X 4 X 4 were both unlocked on the maintainer's machine (2026-11-08, 30 Hz clock).
 

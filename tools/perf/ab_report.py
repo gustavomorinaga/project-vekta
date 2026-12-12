@@ -11,8 +11,15 @@ recorded path (position differences).
 
 Pairs are the runs in order (A then B, or B then A, as ab.sh ran them); the difference B - A of each pair cancels the
 slow drift of a session. The interval is mean +- t(0.975, n-1) * sd / sqrt(n) of the paired differences (Student's t),
-an approximation that assumes the pair differences are independent and roughly normal."""
+an approximation that assumes the pair differences are independent and roughly normal.
+
+Acceptance (tools/perf/routes.py): each run must have replayed the route fully with an outcome the route registry
+(tools/perf/routes.tsv) accepts for the route named on setup.txt's "route" line (its file name without .route); a route
+not in the registry accepts only an exact replay. A pair counts in the differences only when both its runs pass (pairs
+are runs 1-2, 3-4, ... as ab.sh numbered them); any run that fails is listed as FAIL and the exit status is 1."""
 import glob, json, math, os, re, statistics, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import routes  # noqa: E402
 
 T975 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23, 12: 2.18,
         15: 2.13, 20: 2.09, 30: 2.04}
@@ -81,19 +88,26 @@ if len(args) != 1:
     sys.exit("usage: ab_report.py [--json] <out dir>")
 d = args[0]
 setup = open(os.path.join(d, "setup.txt")).read() if os.path.exists(os.path.join(d, "setup.txt")) else ""
-runs = []
+m = re.search(r"^route (.+?)(?: level \d+ pairs|$)", setup, re.M)   # ab.sh: "route <route> level <n> pairs ..."
+route = os.path.basename(m[1])[:-len(".route")] if m and m[1].endswith(".route") else m[1] if m else None
+row = routes.load().get(route) if route else None
+runs, verdict = [], {}
 for log in sorted(glob.glob(os.path.join(d, "[0-9][0-9]-[AB].log"))):
     tag = os.path.basename(log)[:-4]
     r = parse(log)
     runs.append((tag, r))
+    verdict[tag] = routes.accept(open(log, errors="replace").read(), row)
 ok = [(t, r) for t, r in runs if r]
+failed = [(t, why) for t, (good, why) in verdict.items() if not good]
 warnings = []
 if len({(r["frames"], r["posdiff"]) for _, r in ok}) > 1:
     warnings.append("the runs did not all replay the same frames (frames/position differences differ): not the same scene")
-pairs = []
-for i in range(0, len(ok) - 1, 2):
-    (t1, r1), (t2, r2) = ok[i], ok[i + 1]
-    if t1[-1] == t2[-1]: continue
+pairs = []   # runs 2k-1 and 2k of ab.sh, one A and one B, both accepted
+byno = {int(t[:2]): (t, r) for t, r in runs}
+for k in range(1, max(byno, default=0) + 1, 2):
+    if k not in byno or k + 1 not in byno: continue
+    (t1, r1), (t2, r2) = byno[k], byno[k + 1]
+    if t1[-1] == t2[-1] or not (verdict[t1][0] and verdict[t2][0]): continue
     a, b = (r1, r2) if t1.endswith("A") else (r2, r1)
     pairs.append((a, b))
 diffs_out = []
@@ -114,12 +128,14 @@ if as_json:
     def clean(v):
         return None if isinstance(v, float) and math.isnan(v) else v
     doc = {"schema_version": 1, "report": "ab", "dir": os.path.abspath(d), "setup": setup.rstrip().splitlines(),
-           "runs": [dict({"run": t, "side": t[-1], "finished": bool(r)},
+           "route": route, "registered": row is not None, "accepted": not failed,
+           "runs": [dict({"run": t, "side": t[-1], "finished": bool(r), "accepted": verdict[t][0],
+                          ("outcome" if verdict[t][0] else "reject"): verdict[t][1]},
                          **({k: clean(v) for k, v in r.items()} if r else {})) for t, r in runs],
            "warnings": warnings, "pairs": len(pairs), "differences": diffs_out}
     json.dump(doc, sys.stdout, indent=1, sort_keys=True)
     print()
-    sys.exit(0)
+    sys.exit(1 if failed else 0)
 
 print(setup.rstrip())
 print("(CPU ms/frame below: whole process and main / RSX / SPURS+SPU / rest, from route_play.sh's per-second /proc samples)")
@@ -139,3 +155,9 @@ for x in diffs_out:
     ci = f"[{x['ci95'][0]:+.3f}, {x['ci95'][1]:+.3f}]" if x["ci95"] else "(one pair: no interval)"
     pct = f"{x['percent']:+.2f} %" if x["percent"] is not None else "n/a"
     print(f"  {x['label']:26} A mean {x['a_mean']:9.3f}   B - A {x['b_minus_a']:+8.3f} ({pct})  {ci}")
+print(f"\nroute {route or '(none on the setup line)'}: " + ("in the registry" if row else "not in the registry, only an exact replay passes"))
+for t, (good, why) in verdict.items():
+    print(f"  {'pass' if good else 'FAIL'} {t}: {why}")
+if failed:
+    print(f"FAIL: {len(failed)} run(s) not accepted; their pairs are left out of the differences above")
+    sys.exit(1)

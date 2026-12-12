@@ -87,6 +87,39 @@ jobs:
           path: ${{ runner.temp }}/upstream-suite.passed
           key: ${{ steps.suite.outputs.key }}
 
+  sanitizers:
+    # The host tests built with AddressSanitizer and UndefinedBehaviorSanitizer (KZ_SANITIZE in
+    # tools/run-host-tests.sh): an overrun or undefined behaviour in the port's C and C++ fails the test that reached
+    # it (leaks are not checked here: detect_leaks=0, they are for a KZ_ASAN=ON game run). Left out: ps3recomp's own suite (the checks job runs it), and three tests that cannot run under
+    # ASan: test_crash_report.sh crashes on purpose and ASan takes the signals first, test_heap_bytes.sh counts
+    # glibc's malloc and ASan has its own, and test_rl_bridge.sh builds the vendored rcheevos, whose RC_ALLOC sizes
+    # a parse through a null pointer (rc_runtime.c:225, undefined behaviour UBSan stops on; code the port never runs).
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Patches apply to the pinned ps3recomp
+        run: bash tools/ps3recomp-patched.sh
+      - name: bubblewrap, SDL2 and qemu-user, as in the checks job
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap libsdl2-dev qemu-user >/dev/null
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: The pinned Zig (the CPU check's baseline program)
+        run: python3 tools/release/fetch_toolchain.py --only zig --cache "$RUNNER_TEMP/toolchain-cache"
+      - name: Host tests with ASan and UBSan (clang)
+        env:
+          CC: clang
+          CXX: clang++
+          KZ_SANITIZE: address,undefined
+          KZ_ZIG: ${{ runner.temp }}/toolchain-cache/zig/zig
+        run: |
+          bash tools/run-host-tests.sh --gh -j "$(nproc)" --except tools/tests/test_upstream_suite.sh \
+            --except tools/tests/test_crash_report.sh --except tools/tests/test_heap_bytes.sh \
+            --except tools/tests/test_rl_bridge.sh
+
   windows-host:
     # The host tests that also build for Windows, cross-built with the pinned llvm-mingw and run under Wine
     # (tools/wine-host-tests.sh): the runtime's Windows code paths, still with no game, no GPU and no Windows machine.
