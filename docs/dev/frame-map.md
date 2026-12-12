@@ -72,8 +72,9 @@ targets, a depth-only pass, or a draw with its colour writes off. What the game 
   `Receives Dynamic Shadows` and `StencilShadow` name the kinds the engine knows; no stencil-shadow pass (colour off,
   stencil op set) was seen.
 
-So ROADMAP item "Shadows: resolution and distance" has no shadow-map resolution to raise in these levels; the
-projected textures could only be drawn at a higher texture resolution if the game had larger ones.
+So the ROADMAP item "Shadows: resolution and distance" (removed 2026-12-11) had no shadow-map resolution to raise
+in these levels; the projected textures could only be drawn at a higher texture resolution if the game had larger
+ones.
 
 ### The projection at `0xDF734`
 
