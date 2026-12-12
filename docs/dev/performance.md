@@ -282,8 +282,20 @@ view takes the main thread from 9.30 to 12.44 ms (world drawing `func_0017FB14` 
 chapter 9 yard the main thread takes 5.74 ms (world drawing 2.15, the characters' animation pass `func_001B55F0` 1.26)
 (`prof/yard-144`).
 
-Not measured here: Canyon Crossing at 2560x1440 in a window (the 110.6 / 112.5 fps of 2026-12-10 have no manifest and
-are not part of this baseline), the `prof1` spot with 13 bots, and Level 7.
+Canyon Crossing in a 2560x1440 window (2026-12-12, the same 0.8.2 binary, sha256 `4ead23e02cf8`, driver 595.112.7,
+cores 0-3, on AC; Battlefields, Team Deathmatch, the menu's maximum bots, `fps_limit=144`, 90 s measured after spawn; runs
+`nitro-m2c` and `nitro-m2d`, each with its `run.run.json`):
+
+| Run | fps | 1 % low | p50 / p99 ms | Frames over 2x p50 | Draws | Main thread | GPU | Peak package temperature |
+|---|---|---|---|---|---|---|---|---|
+| nitro-m2c | 114.0 | 65.8 | 8.12 / 13.92 | 24 | 558 | 96 % | 55 % | 85 C |
+| nitro-m2d | 100.5 | 52.7 | 8.95 / 17.09 | 84 | 503 | 96 % | 49 % | 86 C |
+
+The first run matches the two runs of 2026-12-10 without a manifest (110.6 and 112.5 fps). The second is about 12 % lower,
+with more long frames and fewer draws on screen. The run itself does not say why (the main thread is at 96 % in both; the
+desktop was in use during the runs). Treat this map's number as a range of 100 to 114 fps until more pairs are taken.
+
+Not measured here: the `prof1` spot with 13 bots and Level 7.
 
 ## What is left
 
