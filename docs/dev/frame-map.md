@@ -90,7 +90,10 @@ called for two cameras every time, each with exactly the parameters that camera'
 So it applies a camera's projection generically (for culling, it seems: nothing is drawn with it alone); it does not
 make a light's projection, and nothing in the frame is drawn from a light's point of view. One more site,
 `0x1CEC28`, builds a 90-degree 4:3 projection (near 0.1, far 4096) on the world camera in every level; no target or
-pass drawn with it appears in the captures (a culling frustum, probably: ASSUMPTION, not traced).
+pass drawn with it appears in the captures. That site is the return address of the camera's virtual call (slot at
++100) in `FirstPerson_AutoAim` (`0x1CEB58`, called from `FirstPerson::FrameUpdate` `0x1FA698`), whose result feeds the
+frustum (`0x2E628`, `0x2F6A8`) that `World_QueryEntitiesInFrustum` (`0x1EDB90`) uses to collect auto-aim targets
+(re-kb decompile and the lift, read 2026-12-11): an auto-aim query, not a culling frustum.
 
 ## Stencil bytes read as colour
 

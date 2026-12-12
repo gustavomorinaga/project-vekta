@@ -501,9 +501,9 @@ static DWORD WINAPI frame_clock(LPVOID)
         static int flipped_this_tick = 0;
         if ((long long)(now_t - next_tick) >= 0) flipped_this_tick = 0;
         /* KZ_GUEST_VBLANK_HZ: the vblank interrupts the game itself sees, apart
-         * from the rate flips are shown at (KZ_VBLANK_HZ). Part of the game
-         * logic counts vblanks, so a 144 Hz display must not hand it 144 a
-         * second; default: the same as KZ_VBLANK_HZ. */
+         * from the rate flips are shown at (KZ_VBLANK_HZ). PSGL's flip wait
+         * counts them; no game logic does (pc_rates.h). Default: the same as
+         * KZ_VBLANK_HZ. */
         { static uint64_t gv_us = 1, next_gv; static double gv_hz = -2;
           if (g_kz_guest_vblank_hz < 0) { const char* e = getenv("KZ_GUEST_VBLANK_HZ"); g_kz_guest_vblank_hz = e && atof(e) > 0 ? atof(e) : 0; }
           if (gv_hz != g_kz_guest_vblank_hz) { gv_hz = g_kz_guest_vblank_hz;
