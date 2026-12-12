@@ -7,6 +7,12 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Changed
+- The roadmap no longer plans FSR Frame Generation, and its shadows item is gone: the levels captured draw no shadow
+  maps whose resolution or distance could be raised ([docs/dev/frame-map.md](docs/dev/frame-map.md)). The known
+  issues are brought up to 0.8.2, with the first-person weapon shaking at 60 fps reported on a slower PC (#121) and
+  the Intel crash fix still waiting for its reporter (#208).
+
 ## [0.8.2] - 2026-12-08 (pre-release)
 
 ### Fixed
