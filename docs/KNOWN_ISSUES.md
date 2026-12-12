@@ -11,8 +11,9 @@ developers are linked.
   to RPCS3 on its input (measured 2026-12-11). On Windows RPCS3's `--decrypt` reads the key from a console instead,
   so the first run types it into a hidden console of RPCS3's own (`tools/release/console_feed.py`). That was checked
   only under Wine, with a stand-in for `rpcs3.exe` that reads its console the same way. If it fails on your PC, the
-  data step stops with exit code 79; give the decrypted `data_ps3.psarc` yourself. The Flatpak RPCS3 on Linux has
-  not been tried yet. The port will not ship the key.
+  data step stops with exit code 79; give the decrypted `data_ps3.psarc` yourself. Store copies (with the `.rap`), the
+  European disc and upgrades from 0.8.x are not affected. The Flatpak RPCS3 on Linux has not been tried yet. The port
+  will not ship the key.
 
 ## Game
 
