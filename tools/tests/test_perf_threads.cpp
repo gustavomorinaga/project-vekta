@@ -1,7 +1,8 @@
 /*
  * port/kz1hd/perf_threads.h: the [perf] thread CPU and memory lines. The
  * /proc stat parser and the line's formatting from fixed numbers, then the
- * live part: a named thread that spins for 0.4 s must show up with its name
+ * live part: a named thread that spins for 0.3 s of its own CPU time (at
+ * most 10 s of wall time, so a loaded host does not flake) must show up with its name
  * and its CPU time, and the memory figures must be filled. Built for Linux
  * (test_perf_threads.sh) and for Windows under Wine (tools/wine-host-tests.sh),
  * where it checks the Toolhelp32/GetThreadTimes/GetThreadDescription path.
@@ -12,7 +13,24 @@
 #include <thread>
 #ifdef __linux__
 #include <pthread.h>
+#include <time.h>
 #endif
+
+/* the calling thread's own CPU time, read apart from perf_threads.h */
+static double own_cpu()
+{
+#ifdef __linux__
+    timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return ts.tv_sec + ts.tv_nsec * 1e-9;
+#elif defined(_WIN32)
+    FILETIME c, x, k, u;
+    GetThreadTimes(GetCurrentThread(), &c, &x, &k, &u);
+    return kz_perf::filetime_secs(k) + kz_perf::filetime_secs(u);
+#else
+    return 1.0;
+#endif
+}
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -41,7 +59,7 @@ int main()
     CHECK(line.rfind("t/11 12.0%, t/10 11.0%", 0) == 0);
     CHECK(std::count(line.begin(), line.end(), '%') == 10);
 
-    /* live: a thread named "kz busy" spinning for 0.4 s of CPU */
+    /* live: a thread named "kz busy" spinning for 0.3 s of CPU */
     std::atomic<int> tid{0};
     std::atomic<bool> done{false}, stop{false};
     std::thread t([&] {
@@ -52,9 +70,10 @@ int main()
         SetThreadDescription(GetCurrentThread(), L"kz busy");
         tid = (int)GetCurrentThreadId();
 #endif
-        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(400);
+        const auto cap = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         volatile unsigned x = 0;
-        while (std::chrono::steady_clock::now() < end) x = x + 1;
+        while (own_cpu() < 0.3 && std::chrono::steady_clock::now() < cap)
+            for (int i = 0; i < 100000; i++) x = x + 1;
         done = true;
         while (!stop) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     });
