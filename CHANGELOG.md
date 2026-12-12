@@ -13,6 +13,12 @@ program and folder that build it. Until a release that calls itself playable
   issues are brought up to 0.8.2, with the first-person weapon shaking at 60 fps reported on a slower PC (#121) and
   the Intel crash fix still waiting for its reporter (#208).
 
+### Fixed
+- A build stopped or cut by a crash or a power failure while it translates the game's code no longer leaves half of
+  that code behind: it is written beside the old one and moved in only when complete, after it is safely on the
+  disk. `tools/lift.sh` and `tools/build.sh` run by hand now take as many jobs as the first build does (from free
+  memory and physical cores) instead of every thread; `KZ_JOBS` still sets the number.
+
 ## [0.8.2] - 2026-12-08 (pre-release)
 
 ### Fixed
