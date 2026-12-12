@@ -29,6 +29,9 @@ int s_quiet;
 #if KZ_RL_ACH
 // ASSUMPTION: 60 s is enough for the boot to register the context (about 5 s on the maintainer's PC); a title without
 // a TRP never does, and connects then with no list. Time, not frames: the loop turns thousands of times during boot.
+// The game starts the registration early, from main (0x10484 -> 0x215688 -> TrophySystem_StartInit 0x1D244C, its
+// "Trophy System Init Thread"), before the logos; the time on a slow PC (a Steam Deck, a game on a hard disk)
+// from the first frame to "[rl] connected" would settle the margin.
 constexpr auto kWait = std::chrono::seconds(60);
 std::chrono::steady_clock::time_point s_since;
 

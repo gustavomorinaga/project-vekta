@@ -11,6 +11,11 @@
  * While a route is replayed the frame takes the recorded ticks instead,
  * without waiting: the game advances the same game time per frame as when
  * it was recorded, however fast or slow the host draws.
+ *
+ * Either way the frame then arms the wait for jm_gfx's skinning jobs of the
+ * frame before (kz_skin_frame_begin, native/jm.c and skin_sync.h), which the
+ * frame's first palette build runs (pose.cpp): it rewrites the palettes they
+ * read.
  */
 #include "native_ppu.h"
 #include "../route.h"
@@ -19,6 +24,8 @@
 #include <time.h>
 
 extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
+/* native/jm.c: arms the wait for last frame's skinning jobs (pose.cpp runs it); weak, jm.c is built with the SPU lift */
+extern "C" void kz_skin_frame_begin(void) __attribute__((weak));
 #ifdef KZ_TRACY
 #include "tracy/TracyC.h"
 #endif
@@ -74,6 +81,7 @@ void func_0021C0F8(ppu_context* ctx)
         func_0021C0F8_lifted(ctx);
 #endif
         kz_route_clock_done(clk);
+        if (kz_skin_frame_begin) kz_skin_frame_begin();
         return;
     }
     vm_write32(clk + 0x70, (uint32_t)prev);
@@ -90,4 +98,5 @@ void func_0021C0F8(ppu_context* ctx)
         while (g_trampoline_fn) { void (*t)(void*) = g_trampoline_fn; g_trampoline_fn = 0; t(ctx); }
         ctx->gpr[1] = sp; ctx->lr = lr;
     }
+    if (kz_skin_frame_begin) kz_skin_frame_begin();
 }

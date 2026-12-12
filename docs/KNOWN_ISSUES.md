@@ -17,13 +17,17 @@ developers are linked.
   the 144 limit ran at 115 to 123 fps (the 0.7.0 build: 118 to 120 in the same run), 240 at 121 and Unlimited at 120,
   with the game clock exact at each.
   Reports of how they run on your machine are welcome. The default 60 is not affected.
-- **First-person weapon "ghosting" in the 144 Hz mode.** In busy places (the concrete yard with the Helghast dropships
-  in chapter 9, "Hidden Pasts", identified by the maintainer on 2026-11-12), on rare frames the whole first-person
-  weapon shows its previous frame's pose while the world moves; the PS3's motion blur then doubles it. Only with the
-  game clock at 144 Hz; the default 60 Hz is not affected. A first fix (the SPURS policy module's `selectWorkload`
-  answer, after Project Helghast) removed the more common case where single weapon parts jumped. Workarounds: play at
-  60 Hz, or set `KZ_JM_SKIP_US=10` (about 15 % slower in Level 7). Investigation:
-  [dev/ps3recomp-v018-migration.md](dev/ps3recomp-v018-migration.md).
+- **First-person weapon "ghosting" and shaking on slow or busy processors (updated 2026-12-11).** In busy places
+  (the concrete yard with the Helghast dropships in chapter 9, "Hidden Pasts", identified by the maintainer on
+  2026-11-12), the whole first-person weapon could show the same pose two frames running while the world moved, or
+  shake; the PS3's motion blur then doubles it. Reported at 144 Hz, and at 60 fps on a slow processor (report 5 in
+  #121 is similar). A probable cause is addressed for the next release, not yet confirmed by looking at the frames:
+  the game rewrote the bone matrices while the previous frame's skinning jobs could still be waiting. In a replay of
+  the yard on two cores at 60 fps, frames simulated with skinning still pending fell from about 7,500 to 3 to 7 of
+  13,745, with the frame rate of 0.8.2; at 144 Hz about 1 % slower, less than the spread between runs (2026-12-11).
+  A wait that reaches its 10 ms bound still lets one through (`KZ_SKIN_SYNC_US` sets the bound). Workarounds before
+  the fix: play at 60 Hz, or set `KZ_JM_SKIP_US=10` (about 15 % slower in Level 7). Details:
+  [dev/weapon-skin-sync.md](dev/weapon-skin-sync.md).
 - **First-person weapon shaking in the 144 Hz mode (2026-11-12).** In the same yard of chapter 9, "Hidden Pasts",
   looking towards the rock face and the crashed dropship, the first-person weapon shakes strongly while the character
   model looks right. Three F12 captures (3 frames each) show the weapon moving in uneven steps (for example about 0.20
@@ -34,11 +38,9 @@ developers are linked.
 - **First-person weapon shaking at 60 fps on a slower PC (reported 2026-12-03).** A player with a Xeon E5-2690 v3
   and a GTX 1660 SUPER on Windows sees the first-person weapon shake and jump while walking at the 30 and 60 fps
   limits; turning in place is smooth ([#121](https://github.com/gustavomorinaga/project-vekta/issues/121), Report 9).
-  Not yet checked on the maintainer's machines. Reading `port/kz1hd/native/jm.c` found two faults that fit it: the
-  end of a post-processing job list is not recognised when a barrier sits before it, and the wait that should let
-  the weapon's skinning catch up runs before the job's hold instead of after. The player's own test build with
-  `KZ_JM_SKIP_US=50` and `KZ_JM_GFX_SYNC_US=5000` had no shake but ran at about 29 fps in busy scenes (their
-  numbers). A fix is planned for 0.9.0.
+  Not yet checked on the maintainer's machines. The player's own test build that held the job manager longer
+  (`KZ_JM_SKIP_US=50`) had no shake but ran at about 29 fps in busy scenes (their numbers). The skinning wait
+  described in the "ghosting" entry above is the planned fix; the player has not tried it yet.
 - **Uneven frames at the 30 fps limit (2026-11-26).** In Level 1 with the frame-rate limit at 30, frames are shown
   17, 33 or 50 ms apart instead of an even 33 (p99 50.0 ms, 1 % low 20 fps, V-Sync off, headless; the same on the
   release branch before and after the 60 fps latency work; again on 2026-11-27, where about a quarter of the

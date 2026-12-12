@@ -1,0 +1,330 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Fri, 11 Dec 2026 00:54:46 -0300
+Subject: [PATCH] Vulkan: pipelines.list is cleaned at start, and unused SPIR-V
+ files are removed
+
+Symptom: the pipeline list and the shader cache folder only ever grew, and a
+list cut short lost records for good. On 2026-12-09 (NVIDIA RTX 3070 Ti) a
+pipelines.list cut to 150 records and 100 bytes of a 151st kept its 150
+records, but the 84 pipelines the next run appended after the torn bytes were
+misaligned: 83 of them failed the version check at every later start, and the
+same pipelines were made and appended again each run (329 records, 178
+unreadable, after two runs; about 18 KB more per run). A list read on
+2026-12-04 held 711 repeated velocity records. Nothing in the folder was ever
+removed, so every update (the SPIR-V keys hold the translator's id) left a
+whole set of files no later build reads.
+
+Cause: vk_plist_start took the whole records after the header and opened the
+file for appending after whatever tail was there. Records it skipped at start
+(a velocity record in a run without an upscaler, one whose render pass could
+not be made) were not indexed, so vk_plist_add saw them as new and appended
+them again in every run that built them. No code removed a .spv file.
+
+Fix (rsx_vk_disk_cache.h, so a host test can reach it):
+- rsx_vk_plist_clean: the list as read keeps only whole records of this
+  version, each once, whose two SPIR-V files exist, in their order; a header
+  that is not this build's starts it over. When that changed anything the list
+  is written back whole through vk_cache_write (a temporary file, then
+  replaced), and only then opened for appending. A clean list is not
+  rewritten. If that rewrite fails (the folder is read-only, another process
+  holds the file), the list is not opened at all and this run records
+  nothing, so no record lands after a torn tail or another build's header.
+- every key in the file is put in the run's "appended" set before the records
+  this run skips, so nothing in the file is appended again; that set is sized
+  for the list plus 4096 new keys as before.
+- rsx_vk_spv_sweep: once the list read is this build's, the <16 hex>.spv files
+  no listed pipeline names and not written for 30 days are removed. Other
+  files are never touched. A program translated but not listed is translated
+  again when next needed. ASSUMPTION: 30 days (RSX_VK_SPV_MAX_AGE); the files
+  are a cache either way. Only when $PS3RECOMP_VK_CACHE names the folder:
+  every unlisted file is taken as this build's leftover, and the default
+  folder (~/.cache/ps3recomp-vk, %LOCALAPPDATA%\ps3recomp-vk) may be shared
+  with other builds and other ps3recomp programs, so it is never swept. The
+  port sets the variable on Windows only (work\vk-cache).
+The log says what was dropped ("pipeline list: kept N records, dropped B
+bytes ...") and removed ("shader cache: removed N SPIR-V files ...").
+
+Not game-specific; a candidate for ps3recomp.
+---
+ libs/video/rsx_vk_disk_cache.h  | 157 ++++++++++++++++++++++++++++++++
+ libs/video/rsx_vulkan_backend.c |  69 ++++++++++----
+ 2 files changed, 210 insertions(+), 16 deletions(-)
+
+diff --git a/libs/video/rsx_vk_disk_cache.h b/libs/video/rsx_vk_disk_cache.h
+index 536af82..2f533df 100644
+--- a/libs/video/rsx_vk_disk_cache.h
++++ b/libs/video/rsx_vk_disk_cache.h
+@@ -6,7 +6,11 @@
+ 
+ #include <stdint.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
++#include <time.h>
++#include <dirent.h>
++#include <sys/stat.h>
+ #ifdef _WIN32
+ #ifndef WIN32_LEAN_AND_MEAN
+ #define WIN32_LEAN_AND_MEAN
+@@ -61,4 +65,157 @@ static inline int rsx_vk_pcache_header_ok(const void* data, size_t size, uint32_
+     return len >= 32 && len <= size && ver == 1 && ven == vendor && dev == device && memcmp(p + 16, uuid, 16) == 0;
+ }
+ 
++/* ---- pipelines.list and the SPIR-V files (2113) ----------------------------
++ * pipelines.list is a 16-byte header (want[4]: "LIST", the record version, the
++ * record size, the translator word), then records of want[2] bytes: the first
++ * u32 is the record version, the u64s at bytes 32 and 40 name the two SPIR-V
++ * files (<cache>/<016llx>.spv). It is appended to as pipelines are built. */
++
++typedef struct rsx_vk_spv_file { uint64_t h; int64_t mtime; } rsx_vk_spv_file;
++
++static inline int rsx_vk_spv_cmp(const void* a, const void* b)
++{
++    const uint64_t x = ((const rsx_vk_spv_file*)a)->h, y = ((const rsx_vk_spv_file*)b)->h;
++    return x < y ? -1 : x > y;
++}
++
++/* The <16 hex digits>.spv files in `dir`, sorted by name; NULL (*n = 0) when
++ * there are none or the folder cannot be read. Free with free(). */
++static inline rsx_vk_spv_file* rsx_vk_spv_list(const char* dir, size_t* n)
++{
++    *n = 0;
++    DIR* d = opendir(dir);
++    if (!d) return NULL;
++    size_t cap = 0;
++    rsx_vk_spv_file* v = NULL;
++    struct dirent* e;
++    while ((e = readdir(d))) {
++        const char* s = e->d_name;
++        if (strlen(s) != 20 || strcmp(s + 16, ".spv") != 0) continue;
++        uint64_t h = 0;
++        int i = 0;
++        for (; i < 16; i++) {
++            const char c = s[i];
++            const int x = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
++            if (x < 0) break;
++            h = h << 4 | (uint64_t)x;
++        }
++        if (i < 16) continue;
++        char path[600];
++        struct stat st;
++        snprintf(path, sizeof path, "%s/%s", dir, s);
++        if (stat(path, &st) != 0) continue;
++        if (*n == cap) {
++            cap = cap ? cap * 2 : 256;
++            rsx_vk_spv_file* nv = (rsx_vk_spv_file*)realloc(v, cap * sizeof *v);
++            if (!nv) break;
++            v = nv;
++        }
++        v[*n].h = h; v[*n].mtime = (int64_t)st.st_mtime;
++        (*n)++;
++    }
++    closedir(d);
++    if (v) qsort(v, *n, sizeof *v, rsx_vk_spv_cmp);
++    return v;
++}
++
++static inline int rsx_vk_spv_has(const rsx_vk_spv_file* v, size_t n, uint64_t h)
++{
++    const rsx_vk_spv_file k = { h, 0 };
++    return v && bsearch(&k, v, n, sizeof *v, rsx_vk_spv_cmp) != NULL;
++}
++
++static inline uint64_t rsx_vk_plist_u64(const uint8_t* r, size_t off)
++{
++    uint64_t x;
++    memcpy(&x, r + off, 8);
++    return x;
++}
++
++/* pipelines.list as read (`buf`, `size` bytes; room for at least 16) made
++ * clean in place: a header that is not `want` starts the list over; then only
++ * whole records of this version, each once, whose two SPIR-V files are in
++ * `spv` (rsx_vk_spv_list; NULL, no file found or the folder not read, checks
++ * none), in their order. Returns the new size; *changed is
++ * set when it differs from what was read. Before this a torn tail (a run ended
++ * mid-append) stayed, and every record appended after it was misaligned and
++ * lost at the next start (seen in the game on 2026-12-09: 150 records and 100
++ * torn bytes, then 83 records unreadable after one run). */
++static inline size_t rsx_vk_plist_clean(uint8_t* buf, size_t size, const uint32_t want[4],
++                                        const rsx_vk_spv_file* spv, size_t nspv, int* changed)
++{
++    *changed = 0;
++    const size_t rs = want[2];
++    if (size < 16 || memcmp(buf, want, 16) != 0 || rs < 48) {
++        memcpy(buf, want, 16);
++        *changed = 1;
++        return 16;
++    }
++    const size_t n = (size - 16) / rs;
++    size_t m = 64;
++    while (m < n * 2) m <<= 1;
++    uint32_t* seen = (uint32_t*)calloc(m, sizeof *seen);   /* kept record + 1, by the record's bytes */
++    size_t kept = 0;
++    for (size_t i = 0; i < n; i++) {
++        const uint8_t* r = buf + 16 + i * rs;
++        uint32_t ver;
++        memcpy(&ver, r, 4);
++        if (ver != want[1]) continue;
++        if (spv && (!rsx_vk_spv_has(spv, nspv, rsx_vk_plist_u64(r, 32)) ||
++                    !rsx_vk_spv_has(spv, nspv, rsx_vk_plist_u64(r, 40))))
++            continue;
++        if (seen) {
++            uint64_t h = 1469598103934665603ull;
++            for (size_t b = 0; b < rs; b++) { h ^= r[b]; h *= 1099511628211ull; }
++            size_t j = (size_t)h & (m - 1);
++            int dup = 0;
++            for (; seen[j]; j = (j + 1) & (m - 1))
++                if (!memcmp(buf + 16 + (seen[j] - 1) * rs, r, rs)) { dup = 1; break; }
++            if (dup) continue;
++            seen[j] = (uint32_t)kept + 1u;
++        }
++        if (kept != i) memmove(buf + 16 + kept * rs, r, rs);
++        kept++;
++    }
++    free(seen);
++    const size_t out = 16 + kept * rs;
++    if (out != size) *changed = 1;
++    return out;
++}
++
++/* The SPIR-V files no record of the clean list (`list`, `size` bytes) names and
++ * not written for `max_age` seconds before `now`, removed; returns how many.
++ * The keys hold the translator's id, so each update leaves a whole set the new
++ * build never reads; before this nothing in the folder was ever removed. A
++ * program translated but never listed (its pipeline was not built) is made
++ * again when it is next needed.
++ * Only for a folder one program owns: every unlisted file is taken as this
++ * build's leftover, so a folder shared with other builds or programs (the
++ * default ~/.cache/ps3recomp-vk) is never swept (the caller checks).
++ * ASSUMPTION: 30 days (RSX_VK_SPV_MAX_AGE) is long enough that a file another
++ * build still uses is not taken; the files are a cache either way. */
++#define RSX_VK_SPV_MAX_AGE (30 * 86400)
++static inline unsigned rsx_vk_spv_sweep(const char* dir, const rsx_vk_spv_file* spv, size_t nspv,
++                                        const uint8_t* list, size_t size, size_t rs, int64_t now, int64_t max_age)
++{
++    if (!spv || !nspv || size < 16 || rs < 48) return 0;
++    const size_t n = (size - 16) / rs;
++    rsx_vk_spv_file* used = (rsx_vk_spv_file*)malloc((n * 2 + 1) * sizeof *used);
++    if (!used) return 0;
++    for (size_t i = 0; i < n; i++) {
++        used[2 * i].h = rsx_vk_plist_u64(list + 16 + i * rs, 32);
++        used[2 * i + 1].h = rsx_vk_plist_u64(list + 16 + i * rs, 40);
++    }
++    qsort(used, n * 2, sizeof *used, rsx_vk_spv_cmp);
++    unsigned removed = 0;
++    for (size_t i = 0; i < nspv; i++) {
++        if (spv[i].mtime > now - max_age || rsx_vk_spv_has(used, n * 2, spv[i].h)) continue;
++        char path[600];
++        snprintf(path, sizeof path, "%s/%016llx.spv", dir, (unsigned long long)spv[i].h);
++        removed += remove(path) == 0;
++    }
++    free(used);
++    return removed;
++}
++
+ #endif
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index cabe61f..664cd03 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -7016,24 +7016,64 @@ static void vk_plist_start(void)
+     if (!dir) return;
+     char path[600];
+     snprintf(path, sizeof path, "%s/pipelines.list", dir);
+-    u32 hdr[4] = { 0 };
+     const u32 want[4] = { 0x5453494Cu /* "LIST" */, VK_PLIST_VERSION, (u32)sizeof(vk_plist_rec),
+                           rsx_vk_plist_translator_word(rsx_hlsl_to_spirv_id()) };
++    /* The list as read, cleaned (rsx_vk_plist_clean) and written back whole
++     * when that changed it, then appended to: a torn tail is cut before
++     * anything is appended after it. */
+     FILE* f = fopen(path, "rb");
+     long size = 0;
+     if (f) { fseek(f, 0, SEEK_END); size = ftell(f); fseek(f, 0, SEEK_SET); }
+-    const int ok = f && fread(hdr, 4, 4, f) == 4 && !memcmp(hdr, want, sizeof want);
+-    if (ok && size > 16) {
+-        const u32 cap = (u32)((size - 16) / (long)sizeof(vk_plist_rec));
+-        s_pl.e = (vk_plist_entry*)calloc(cap ? cap : 1, sizeof *s_pl.e);
++    if (size < 0) size = 0;
++    u8* buf = (u8*)malloc((size_t)size + 16u);
++    if (buf && f && size) size = (long)fread(buf, 1, (size_t)size, f);
++    if (f) fclose(f);
++    if (!buf) return;
++    size_t nspv = 0;
++    rsx_vk_spv_file* spv = rsx_vk_spv_list(dir, &nspv);
++    const int was_ok = size >= 16 && !memcmp(buf, want, 16);
++    int changed = 0, append = 1;
++    const size_t clean = rsx_vk_plist_clean(buf, (size_t)size, want, spv, nspv, &changed);
++    const u32 cap = (u32)((clean - 16) / sizeof(vk_plist_rec));
++    if (changed) {
++        if (was_ok)
++            VK_LOG("pipeline list: kept %u records, dropped %ld bytes (a torn end, another version, a repeat "
++                   "or a missing shader)\n", cap, size - (long)clean);
++        /* not appended to after a torn tail or another build's header: nothing is recorded this run */
++        if (!vk_cache_write(path, buf, clean)) {
++            VK_LOG("pipeline list: could not rewrite %s; nothing is added to it this run\n", path);
++            append = 0;
++        }
++    }
++    /* the SPIR-V files no listed pipeline uses, once the list is this build's,
++     * and only in a folder the program chose ($PS3RECOMP_VK_CACHE): the default
++     * one (~/.cache/ps3recomp-vk) may be shared with other builds and programs */
++    const char* own = getenv("PS3RECOMP_VK_CACHE");
++    if (was_ok && own && *own) {
++        const unsigned gone = rsx_vk_spv_sweep(dir, spv, nspv, buf, clean, sizeof(vk_plist_rec),
++                                               (int64_t)time(NULL), RSX_VK_SPV_MAX_AGE);
++        if (gone) VK_LOG("shader cache: removed %u SPIR-V files no listed pipeline uses\n", gone);
++    }
++    free(spv);
++    /* every key in the file counts as written, so none is appended again (a
++     * velocity record skipped below was appended once per run before) */
++    u32 am = 8192; while (am < (cap + 4096u) * 2u) am <<= 1;
++    s_pl.added_mask = am - 1u;
++    s_pl.added = (u64*)calloc(am, sizeof(u64));
++    if (cap) {
++        s_pl.e = (vk_plist_entry*)calloc(cap, sizeof *s_pl.e);
+         u32 m = 64; while (m < cap * 2u) m <<= 1;
+         s_pl.index = (u32*)calloc(m, sizeof(u32));
+         s_pl.index_mask = m - 1;
+-        vk_plist_rec r;
+-        while (s_pl.e && s_pl.index && s_pl.n < cap && fread(&r, sizeof r, 1, f) == 1) {
+-            if (r.version != VK_PLIST_VERSION) continue;
++        for (u32 k = 0; s_pl.e && s_pl.index && k < cap; k++) {
++            vk_plist_rec r;
++            memcpy(&r, buf + 16 + (size_t)k * sizeof r, sizeof r);
+             const u64 key = vk_plist_key(&r);
+-            if (vk_plist_find(key)) continue;
++            if (s_pl.added) {
++                u32 a = (u32)key & s_pl.added_mask;
++                for (; s_pl.added[a] && s_pl.added[a] != key; a = (a + 1) & s_pl.added_mask) {}
++                if (!s_pl.added[a]) { s_pl.added[a] = key; s_pl.added_n++; }
++            }
+             /* a velocity pipeline from a run with an upscaler: none in this one */
+             if (!rsx_vk_plist_rec_wanted(r.pad, rsx_vk_vel_on(s_tm.want, vk_tv_on(), s_vk.indep_blend_ok))) continue;
+             /* everything it needs that only the RSX thread may create */
+@@ -7046,11 +7086,8 @@ static void vk_plist_start(void)
+             s_pl.index[i] = s_pl.n;
+         }
+     }
+-    if (f) fclose(f);
+-    s_pl.added_mask = 8191;
+-    s_pl.added = (u64*)calloc(s_pl.added_mask + 1u, sizeof(u64));
+-    s_pl.out = fopen(path, ok ? "ab" : "wb");
+-    if (s_pl.out && !ok) fwrite(want, 4, 4, s_pl.out);
++    free(buf);
++    s_pl.out = append ? fopen(path, "ab") : NULL;
+     if (s_pl.out) fflush(s_pl.out);
+ 
+     const char* e = getenv("PS3RECOMP_VK_PREWARM");
+@@ -7079,8 +7116,8 @@ static void vk_plist_start(void)
+     }
+ }
+ 
+-/* Appended once per run and key; a key already in the list read at start is
+- * not appended again. */
++/* Appended once per key: the keys of the list read at start are in `added`
++ * already (vk_plist_start). */
+ static void vk_plist_add(const vk_plist_rec* r, u64 key)
+ {
+     if (!s_pl.out || !s_pl.added || !r->vs_h || !r->ps_h) return;
