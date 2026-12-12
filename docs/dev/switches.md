@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-242 switches: 103 read in `port/kz1hd/`, 145 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+243 switches: 104 read in `port/kz1hd/`, 145 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -50,7 +50,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_JM_CAPTURE` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_JM_CAPTURE_MODULES` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_JM_DUMPIMG` | [native/jm.c](../../port/kz1hd/native/jm.c) | [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [wws-jm-post.md](wws-jm-post.md) |
-| `KZ_JM_GFX_SYNC_US` | [native/jm.c](../../port/kz1hd/native/jm.c) | [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md) |
+| `KZ_JM_GFX_SYNC_US` | [native/jm.c](../../port/kz1hd/native/jm.c) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md) |
 | `KZ_JM_HLE` | [native/jm.c](../../port/kz1hd/native/jm.c) | [port-journal.md](port-journal.md), [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_JM_HLE_PM` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_IDLE` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
@@ -93,7 +93,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_ROUTE_PACE` | [route.cpp](../../port/kz1hd/route.cpp) |  |
 | `KZ_ROUTE_PLAY` | [perf.cpp](../../port/kz1hd/perf.cpp); [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [measuring.md](measuring.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [tooling.md](tooling.md), [trophies.md](trophies.md) |
 | `KZ_ROUTE_REBASE` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md) |
-| `KZ_ROUTE_REC` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md) |
+| `KZ_ROUTE_REC` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md) |
 | `KZ_ROUTE_SHOTS` | [route.cpp](../../port/kz1hd/route.cpp) |  |
 | `KZ_RSX_POLL_US` | [main.cpp](../../port/kz1hd/main.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_SAIL_DBG` | [sail.cpp](../../port/kz1hd/sail.cpp) | [port-journal.md](port-journal.md) |
@@ -103,6 +103,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_SCRIPT_LOG` | [native_ppu/script_update.cpp](../../port/kz1hd/native_ppu/script_update.cpp) | [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_SCRIPT_SMOOTH` | [native_ppu/script_update.cpp](../../port/kz1hd/native_ppu/script_update.cpp) | [testing.md](testing.md) |
 | `KZ_SKIP_INTRO` | [sail.cpp](../../port/kz1hd/sail.cpp) | [FEATURES.md](../FEATURES.md) |
+| `KZ_STALL_MS` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md), [tooling.md](tooling.md) |
 | `KZ_STARTED_BY` | [sys_info.c](../../port/kz1hd/sys_info.c) | [crash-reports.md](crash-reports.md), [launchers.md](launchers.md) |
 | `KZ_STATS` | [main.cpp](../../port/kz1hd/main.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
 | `KZ_STRICT_FLIP` | [stubs.cpp](../../port/kz1hd/stubs.cpp) |  |

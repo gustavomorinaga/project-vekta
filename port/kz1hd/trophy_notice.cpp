@@ -330,6 +330,7 @@ std::atomic<bool> s_notices{ true }, s_sound{ true };
 std::vector<float> s_pcm;     // the sound, stereo 48 kHz
 std::atomic<int> s_pos{ -1 }; // the next frame to mix, -1 idle
 // ASSUMPTION: half amplitude (-6 dB) sits under the game's own effects; the port does not read the game's volumes.
+// What would settle it: the mixer's peak level in Level 1 combat at the default volumes against the card's sound.
 constexpr float kGain = 0.5f;
 
 void mix(float* m, uint32_t frames, uint32_t ch)

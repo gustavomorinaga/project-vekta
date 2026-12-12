@@ -193,4 +193,5 @@
 2106-Vulkan-window-read-the-whole-surface-format-list-and.patch
 2107-Vulkan-the-pipelines.bin-saver-never-reads-the-cache.patch
 2108-Vulkan-the-pipelines.bin-saver-skips-a-blob-the-file.patch
+2110-rsx-stall-accounting-the-time-spent-on-new-programs-.patch
 2113-Vulkan-pipelines.list-is-cleaned-at-start-and-unused.patch
