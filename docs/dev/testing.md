@@ -191,7 +191,8 @@ on a recorded route and reports the paired difference; routes recorded by playin
   (`ROUTE_SAVE`, a test `KZ_VFS`; it refuses `work/vfs`); `tools/perf/ab.sh <A> <B> <route> <n> <pairs> <out dir>`: A and
   B alternately, each run under `BENCH_LOCK` (`A_ENV`/`B_ENV` for a switch on one binary), then
   `tools/perf/ab_report.py`: per run fps, lows, p50/p99, the main thread's CPU per frame and the machine's load, and
-  B − A with a 95 % interval.
+  B − A with a 95 % interval over the pairs whose runs both replayed with an outcome the route registry
+  (`tools/perf/routes.tsv`) accepts; any other run fails the report (exit 1).
 - Native PPU functions: `KZ_NATIVE_VERIFY=1` checks them against their lifted bodies (with a `-DKZ_STORE_JOURNAL=ON`
   build for those with wide effects), `KZ_NATIVE_PSGL=0` turns the native PSGL ones off
   ([performance.md](performance.md)).
