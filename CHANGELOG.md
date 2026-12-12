@@ -7,6 +7,23 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Changed
+- No download carries a key any more. The game's data archive (`data_ps3.psarc.edat`) is now opened by your own
+  RPCS3 on every route, as the EBOOT already was: "Use my RPCS3 install" and "From my disc" have RPCS3 decrypt a copy
+  of it into `work/prep/data_ps3.psarc` before the build (a few minutes more, 3.1 GB in `work`), and "I have the
+  files ready" asks for the decrypted `data_ps3.psarc`. The port's runtime no longer opens `.edat` files: ps3recomp's
+  EDAT reader and SDATA decryptor are not built (patch 4023) and are left out of the release folders and the source
+  archive, and the release scrub refuses a key-like constant in any file ([docs/LEGAL.md](docs/LEGAL.md)). The
+  "Preparing the game's data" step after the build does nothing for these copies. An install up to 0.8.2 that opened
+  the archive itself keeps it: the first run checks the copy in `work/edat-cache` by SHA-256 and moves it to
+  `work/prep/data_ps3.psarc`.
+- The Killzone Trilogy disc's package: its data archive needs the key the game passes when it starts, which RPCS3
+  alone does not have. The first run now makes it in "Preparing the game's data", after the build: it starts the game
+  once without a window, the game's key goes over a pipe to your RPCS3, and RPCS3 decrypts the archive (about 20 s
+  more on an SSD). The key is written to no file and no download holds it. On Windows, where RPCS3 reads the key from
+  a console, the first run types it into a hidden console of RPCS3's own; that is not yet tried with the real RPCS3
+  ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)). A failed step ends with the new exit code 79.
+
 ## [0.8.2] - 2026-12-08 (pre-release)
 
 ### Fixed

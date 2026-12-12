@@ -3,6 +3,18 @@
 Last checked 2026-11-27, for 0.8.0. Each item says what happens, where, and what to do about it today. Details for
 developers are linked.
 
+## Install
+
+- **On Windows, a new install from the Killzone Trilogy disc's package is not yet tried with the real RPCS3
+  (2026-12-11, not released).** That package's `data_ps3.psarc.edat` (licence type 3) is decrypted by RPCS3 with the
+  key the game passes when it starts. On Linux the first run gets that key from one start of the game and gives it
+  to RPCS3 on its input (measured 2026-12-11). On Windows RPCS3's `--decrypt` reads the key from a console instead,
+  so the first run types it into a hidden console of RPCS3's own (`tools/release/console_feed.py`). That was checked
+  only under Wine, with a stand-in for `rpcs3.exe` that reads its console the same way. If it fails on your PC, the
+  data step stops with exit code 79; give the decrypted `data_ps3.psarc` yourself. Store copies (with the `.rap`), the
+  European disc and upgrades from 0.8.x are not affected. The Flatpak RPCS3 on Linux has not been tried yet. The port
+  will not ship the key.
+
 ## Game
 
 - **Frame-rate limits of 120, 165, 240 and Unlimited are experimental (2026-11-26).** They run the game clock at the
@@ -105,11 +117,6 @@ developers are linked.
   on the same card with the MLAA on; since 0.7.0 that form is used on AMD's Windows driver. If a driver still
   closes the game in that compile, the next start leaves the MLAA out on it (the glow and motion blur stay). If it
   still happens to you, attach the support package to #129.
-- **The game's `.edat` on another drive is copied** (not tried on Windows yet, 2026-11-15): without a decrypted
-  `data_ps3.psarc` the run folder links the game's `data_ps3.psarc.edat`; where Windows can make neither a symbolic
-  nor a hard link (the game on another drive than the port, without Developer Mode) it copies the 3.15 GB file into
-  `work\vfs`, beside the 3.1 GB opened copy in `work\edat-cache`. Workaround: install the port on the same drive as
-  RPCS3's `dev_hdd0`.
 - **Large black blocks over the frame whenever it has bars** (AMD Radeon 8060S, issue #17): the menus and the opening
   movie are partly covered in a 1280×800 window and in borderless 1920×1200 or 1920×1080 on a 1920×1200 desktop, and
   not in fullscreen 1920×1080. The present cleared the bars and copied the frame with no barrier between the two,
