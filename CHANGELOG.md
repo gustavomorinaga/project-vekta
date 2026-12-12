@@ -38,6 +38,11 @@ program and folder that build it. Until a release that calls itself playable
   13,745-frame replay at 60 fps, with the same frame rate as 0.8.2; at 144 Hz, where two cores are the limit, it
   ran about 1 % slower than 0.8.2, less than the spread between runs (2026-12-11). The old
   `KZ_JM_GFX_SYNC_US` experiment, which never waited, is removed.
+- Progress is loaded back on Windows (#219: with the European edition, every start began again at Level 1). The
+  game's autosaves were written straight into `savedata` with an empty name instead of its own folder
+  (`savedata/NPEA00418`), where the game never looked for them: the port read the folder's name twice, and on a PC
+  where Windows placed the game's memory low the second read found nothing (patch 3042). Saves already written
+  there can be moved into the game's folder by hand.
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 
