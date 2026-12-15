@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import zipfile
@@ -272,22 +273,28 @@ with tempfile.TemporaryDirectory() as tmp:
     with zipfile.ZipFile(pkg, "w") as z:
         z.writestr("play.log", LOG_E)
         z.writestr("settings.json", PLANTED)
-    loose = os.path.join(priv, "play.log")
+    loose = os.path.join(priv, f"play-{PLANTED}.log")    # a name the player chose: never printed
     open(loose, "w").write(LOG_E)
     open(os.path.join(priv, "saved", "play.log"), "w").write(LOG_E)
     rfile = os.path.join(priv, "reports.tsv")
     open(rfile, "w").write("# kept by hand\nsource\tref\tdate\tversion\tverdict\tsystem\tcpu\tgpu\tlog\n"
                            "github\t#50\t2026-01-06\t9.1.0\tHas problems\tWindows\tCPU 50\tGPU 50\tsaved/play.log\n"
                            "email\t900003\t2026-01-07\t\tPlays great\t\tCPU 51\n"
-                           "other\tolder-1\n")
+                           "other\tolder-1\n"
+                           "recomplauncher\tno-id-1\t\t9.1.0\n"
+                           "quiver\tq-1\t\t?\t?\t\t\t\tsaved/wine.log\n")
+    # a Proton session: Windows under Wine on Linux; the row's '?' leaves the header's version
+    open(os.path.join(priv, "saved", "wine.log"), "w").write(LOG_E.replace(
+        "os: Windows 11 (10.0.1)", "os: Windows 10 (10.0.19045) under Wine 9.0 on Linux 6.8.0", 1))
     mixed = {r["key"]: r for r in json.loads(run(["reports", new_zip, pkg, loose, rfile, "--json"]))}
-    check(len(mixed) == 4 + 5, f"every input is read: {sorted(mixed)}")
+    check(len(mixed) == 4 + 7, f"every input is read: {sorted(mixed)}")
     sp = mixed.get("support-package:project-vekta-support-20260105-101010.zip", {})
     check((sp.get("source"), sp.get("version"), sp.get("verdict"), sp.get("updated"), sp.get("cpu"), sp.get("gpu"),
            sp.get("driver"), sp.get("ram_gb"), sp.get("windows"), sp.get("median_fps"), sp.get("end")) ==
           ("support-package", "v0.0.0", "?", "2026-01-05", "Example 8-Core Processor", "Example GPU 77", "Example 1.0",
            15.6, 6, 45.0, "no launcher line"), f"support package: {sp}")
-    lg = mixed.get("log:play.log", {})
+    lg = next((r for r in mixed.values() if r["source"] == "log"), {})
+    check(lg.get("ref") == __import__("hashlib").sha256(LOG_E.encode()).hexdigest()[:10], f"a loose log's ref: {lg}")
     check(lg.get("has_log") and lg.get("windows") == 6 and lg.get("system") == "Windows", f"loose log: {lg}")
     gh = mixed.get("github:#50", {})
     check((gh.get("version"), gh.get("verdict"), gh.get("cpu"), gh.get("gpu"), gh.get("windows")) ==
@@ -296,6 +303,20 @@ with tempfile.TemporaryDirectory() as tmp:
           "Ryzen 5 1234X", "the same number in two sources: two reports")
     check(mixed.get("other:older-1", {}).get("version") == "?" and not mixed["other:older-1"]["has_log"],
           "a row with only source and ref")
+    check(mixed.get("recomplauncher:no-id-1", {}).get("version") == "v9.1.0", "a RecompLauncher report with no id")
+    q = mixed.get("quiver:q-1", {})
+    check((q.get("system"), q.get("proton"), q.get("version")) == ("Linux", True, "v0.0.0"),
+          f"a Proton log is Linux with Proton, and '?' does not hide the header's version: {q}")
+    try:
+        run(["reports", os.path.join(priv, "saved", "play.log"), shutil.copy(pkg, os.path.join(priv, f"{PLANTED}.zip"))])
+        check(False, "a support package under another name is refused")
+    except ValueError as e:
+        check(PLANTED not in str(e), "no file name in the error")
+    try:
+        run(["versions", rfile, "--since", old_zip])
+        check(False, "--since without an export is refused")
+    except ValueError:
+        pass
     try:
         run(["reports", loose, os.path.join(priv, "saved", "play.log")])
         check(False, "two play.log files with the same key are refused")
@@ -303,9 +324,10 @@ with tempfile.TemporaryDirectory() as tmp:
         pass
     vm = json.loads(run(["versions", new_zip, pkg, rfile, "--json"]))["versions"]
     v91 = next(o for o in vm if o["version"] == "v9.1.0")
-    check(v91["reports"] == 3 and v91["sources"] == {"recomplauncher": 2, "github": 1}, f"versions by source: {v91}")
+    check(v91["reports"] == 4 and v91["sources"] == {"recomplauncher": 3, "github": 1}, f"versions by source: {v91}")
     hw = json.loads(run(["hardware", new_zip, rfile, "--json"]))["groups"]["OS"]
-    check(hw["Windows"][0] == 4 and hw["Windows"][2] == {"recomplauncher": 3, "github": 1}, f"hardware by source: {hw}")
+    check(hw["Windows"][0] == 4 and hw["Windows"][2] == {"recomplauncher": 3, "github": 1} and
+          hw["Linux+Proton"][2] == {"recomplauncher": 1, "quiver": 1}, f"hardware by source: {hw}")
 
     # one report from two sources: the mapping's 'also' links them, counted once, the log taken from the other
     linked = os.path.join(tmp, "linked.tsv")
@@ -316,18 +338,33 @@ with tempfile.TemporaryDirectory() as tmp:
     check("github:#50" not in one and m4["also"] == "github:#50" and m4["has_log"] and m4["windows"] == 6 and
           m4["verdict"] == "Plays great", f"linked: {m4}")
     vl = json.loads(run(["versions", new_zip, rfile, "--mapping", linked, "--json"]))["versions"]
-    check(sum(o["reports"] for o in vl) == 4 + 2, f"linked reports counted once: {vl}")
+    check(sum(o["reports"] for o in vl) == 4 + 4, f"linked reports counted once: {vl}")
     out2 = run(["issues", new_zip, rfile, "--mapping", linked, "--body-file", f"7={plain}"])
     check("+| by mail | email | 900003 | ? | Plays great | CPU 51 |  | no log |" in out2, f"email row: {out2}")
     check("+| Report 2 | RecompLauncher | 900004 | v9.0.0 | Plays great | Core Ultra 7 111U | Graphics | 60 / on | 45 |"
           in out2, f"a linked report's log in the table: {out2}")
-    check("export of 2026-02-02 and 1 report from other sources" in out2, f"the note names the sources: {out2}")
+    check("export of 2026-02-02 and 1 other report" in out2, f"the note counts the reports no export holds: {out2}")
+    # the other way round: a GitHub main row takes the CPU and GPU of its RecompLauncher 'also'
+    rev = os.path.join(tmp, "rev.tsv")
+    open(rev, "w").write("source\tref\tissue\tlabel\talso\nother\tolder-1\t#7\tR\t900004\n")
+    o1 = {r["key"]: r for r in json.loads(run(["reports", new_zip, rfile, "--mapping", rev, "--json"]))}["other:older-1"]
+    check((o1["cpu"], o1["gpu"], o1["version"]) == ("Core Ultra 7 111U", "Graphics", "v9.0.0"), f"pc to flat: {o1}")
+    for text, why in (("a\tb\t#7\tR\t900004\nother\tolder-1\t#7\tR\t900004\n".replace("a\tb", "github\t#50"),
+                       "an 'also' of two rows"),
+                      ("other\tolder-1\t#7\tR\tgithub:#50\ngithub\t#50\t#7\tR\t900004\n", "a chain of links")):
+        open(rev, "w").write("source\tref\tissue\tlabel\talso\n" + text)
+        try:
+            run(["reports", new_zip, rfile, "--mapping", rev])
+            check(False, f"mapping: {why} is refused")
+        except ValueError:
+            pass
     check("+| Report 1 | RecompLauncher | 900003 |" in out2, "the older three-column row still reads")
 
     # the reports file's rules: a bad row stops the run
     for row, why in (("web\tx", "unknown source"), ("github\ta b", "a ref with a space"), ("github\t\t", "no ref"),
                      ("github\tx\t2026-1-2", "a bad date"), ("github\tx\t\t\tFine", "an unknown verdict"),
-                     ("recomplauncher\tabc", "a RecompLauncher ref that is not a number"),
+                     ("github\t" + PLANTED + "/x", "a ref with a slash"), (PLANTED + "\tx", "a name as the source"),
+                     ("github\tx\t" + PLANTED, "a name as the date"), ("github\tx\t\t\t" + PLANTED, "a name as the verdict"),
                      ("github\tx\t\t\t\t\t\t\tnone.log", "a log that is not there"),
                      ("github\tx" + "\ty" * 8, "too many columns"), ("github", "one column")):
         bad = os.path.join(tmp, "bad-reports.tsv")
@@ -336,16 +373,17 @@ with tempfile.TemporaryDirectory() as tmp:
             tr.read_reports_file(bad)
             check(False, f"reports file: {why} is refused")
         except ValueError as e:
-            check(PLANTED not in str(e), "no private path in the error")
+            check(PLANTED not in str(e), f"no private path or cell text in the error: {e}")
     for text, why in (("source\tref\tissue\tlabel\nweb\t1\t#7\tR\n", "unknown source"),
-                      ("source\tref\tissue\tlabel\talso\ngithub\t#1\t#7\tR\tnope\n", "an 'also' not source:ref")):
+                      ("source\tref\tissue\tlabel\talso\ngithub\t#1\t#7\tR\tnope\n", "an 'also' not source:ref"),
+                      (f"source\tref\tissue\tlabel\talso\ngithub\t#1\t#7\tR\tx:{PLANTED}\n", "an 'also' of no source")):
         bad = os.path.join(tmp, "bad-map.tsv")
         open(bad, "w").write(text)
         try:
             tr.load_issues(bad)
             check(False, f"mapping: {why} is refused")
-        except ValueError:
-            pass
+        except ValueError as e:
+            check(PLANTED not in str(e), f"no cell text in the mapping's error: {e}")
     # the shipped example parses, its log beside it
     ex = os.path.join(tmp, "example")
     os.makedirs(os.path.join(ex, "example-1"))
@@ -366,10 +404,13 @@ with tempfile.TemporaryDirectory() as tmp:
 # the checked-in mapping: sources, refs, issues, labels; one row per (key, issue)
 rows = tr.load_issues()
 check(rows and len({(k, n) for k, n, _, _ in rows}) == len(rows), "mapping: unique (key, issue)")
-check(all(n in (121, 129, 158) and (not k.startswith("recomplauncher:") or len(k) == 21) for k, n, _, _ in rows),
+check(all(n in (121, 129, 158) and (not k.startswith("recomplauncher:") or len(k) == 21 or "-report-" in k)
+          for k, n, _, _ in rows),
       f"mapping rows: {rows}")
 check(("github:#199", 121, "Report 8", "") in rows and ("email:121-report-9", 121, "Report 9", "") in rows,
       "the reports of #121 from other sources are mapped")
+check(("recomplauncher:121-report-2", 121, "Report 2", "") in rows and ("quiver:121-report-3", 121, "Report 3", "") in rows,
+      "#121 Reports 2 and 3 keep their launcher")
 with tempfile.TemporaryDirectory() as tmp:
     bad = os.path.join(tmp, "bad.tsv")
     open(bad, "w").write("123\t121\tReport 1\n")

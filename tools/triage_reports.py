@@ -9,8 +9,9 @@
 An INPUT is a RecompLauncher player-reports export (a .zip, or the folder it unpacks to), the port's support package
 (.zip), a loose play.log, or a reports file (tab-separated, header `source ref date ...`: the reports that came by an
 issue comment, an email or another launcher, kept by hand; tools/feedback/reports.example.tsv). Every report has a
-source (recomplauncher, github, support-package, log, email, other) and a ref in it (the RecompLauncher id, #N or
-#N#issuecomment-M, a file name, a hand-given id); `source:ref` is its key, and a bare number is a RecompLauncher id.
+source (recomplauncher, quiver, github, support-package, log, email, other) and a ref in it (the RecompLauncher id,
+#N or #N#issuecomment-M, the support package's standard name, a loose log's content hash, a hand-given id);
+`source:ref` is its key, and a bare number is a RecompLauncher id.
 
 A RecompLauncher export holds reports.json (one entry per report: verdict, version, the "pc" line, the player's note)
 and, for some reports, the play.log of the player's last session. `reports` lists every report with the numbers of its
@@ -27,6 +28,7 @@ library only.
 """
 import argparse
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -41,7 +43,10 @@ import triage  # noqa: E402
 ROOT = triage.ROOT
 ISSUES = os.path.join(ROOT, "tools", "feedback", "report-issues.tsv")
 COMMANDS = ("reports", "versions", "hardware", "issues")
-SOURCES = ("recomplauncher", "github", "support-package", "log", "email", "other")
+SOURCES = ("recomplauncher", "quiver", "github", "support-package", "log", "email", "other")
+# a ref: #N, #N#issuecomment-M, or a plain id (a RecompLauncher number, a hand-given name, a package's file name)
+REF_RX = re.compile(r"#\d+(?:#issuecomment-\d+)?|[\w.-]+")
+PACKAGE_RX = re.compile(r"project-vekta-support-(\d{4})(\d\d)(\d\d)-\d{6}\.zip")    # tools/release/support.py
 VERDICTS = ("Plays great", "Has problems", "Won't run")
 REPORTS_FILE_COLS = ("source", "ref", "date", "version", "verdict", "system", "cpu", "gpu", "log")
 BEGIN, END = "<!-- reports:begin -->", "<!-- reports:end -->"
@@ -130,8 +135,8 @@ def parse_key(text, where):
     if text.isdigit():
         return key("recomplauncher", text)
     src, sep, ref = text.partition(":")
-    if not sep or src not in SOURCES or not ref or (src == "recomplauncher" and not ref.isdigit()):
-        raise ValueError(f"{where}: {text!r} is not source:ref or a RecompLauncher id")
+    if not sep or src not in SOURCES or not REF_RX.fullmatch(ref):
+        raise ValueError(f"{where}: an 'also' that is not source:ref or a RecompLauncher id")    # no cell text: it may be private
     return text
 
 
@@ -146,12 +151,15 @@ def from_log(source, ref, texts, **known):
     ram = re.match(r"(\d+(?:\.\d+)?) GB", sysf.get("memory", ""))
     gb = float(ram.group(1)) if ram else None
     os_ = sysf.get("os", "")
+    wine = re.search(r" under Wine \S+ on (\w+)", os_)    # sys_info.c: Windows under Wine (or Proton) on the host
+    host = wine.group(1) if wine else os_
     r = {"source": source, "ref": ref, "version": f"v{ver.group(1)}" if ver else "?", "verdict": "?",
-         "system": "Windows" if "windows" in os_.lower() else "Linux" if "linux" in os_.lower() else "",
+         "system": "Linux" if "linux" in host.lower() else "Windows" if "windows" in host.lower() else "",
+         "proton": bool(wine),
          "os": os_, "cpu": sysf.get("cpu", ""), "gpu": gpu.group(1).strip() if gpu else "",
          "driver": drv.group(1).split(" (")[0].strip() if drv else "",
          "ram_gb": int(gb) if gb is not None and gb.is_integer() else gb, "log": log}
-    r.update({k: v for k, v in known.items() if v})
+    r.update({k: v for k, v in known.items() if v not in ("", "?", None)})
     return r
 
 
@@ -179,14 +187,15 @@ def read_reports_file(path):
             if not 2 <= len(cols) <= len(REPORTS_FILE_COLS):
                 raise ValueError(f"{where}: {len(cols)} columns, want 2 to {len(REPORTS_FILE_COLS)}")
             d = dict(zip(REPORTS_FILE_COLS, cols + [""] * (len(REPORTS_FILE_COLS) - len(cols))))
+            # the errors name the column, never its text: a shifted row may put a note or a name there
             if d["source"] not in SOURCES:
-                raise ValueError(f"{where}: source {d['source']!r} is not one of {', '.join(SOURCES)}")
-            if not re.fullmatch(r"\S+", d["ref"]) or (d["source"] == "recomplauncher" and not d["ref"].isdigit()):
-                raise ValueError(f"{where}: bad ref {d['ref']!r}")
+                raise ValueError(f"{where}: the source is not one of {', '.join(SOURCES)}")
+            if not REF_RX.fullmatch(d["ref"]):
+                raise ValueError(f"{where}: bad ref (#N, #N#issuecomment-M, or letters, digits, '.', '_', '-')")
             if d["date"] and not re.fullmatch(r"\d{4}-\d\d-\d\d", d["date"]):
-                raise ValueError(f"{where}: date {d['date']!r} is not YYYY-MM-DD")
+                raise ValueError(f"{where}: the date is not YYYY-MM-DD")
             if d["verdict"] not in VERDICTS + ("", "?"):
-                raise ValueError(f"{where}: verdict {d['verdict']!r} is not one of {', '.join(VERDICTS)}")
+                raise ValueError(f"{where}: the verdict is not one of {', '.join(VERDICTS)}")
             ver = d["version"] if d["version"] in ("", "?") or d["version"].startswith("v") else "v" + d["version"]
             known = {"version": ver, "verdict": d["verdict"], "updated": d["date"], "system": d["system"],
                      "cpu": d["cpu"], "gpu": d["gpu"]}
@@ -208,7 +217,8 @@ def read_inputs(paths, links):
     exports = [p for p in paths if is_export(p)]
     out = {}
     for r in merge(read_export(p) for p in exports).values():
-        r.update(source="recomplauncher", ref=str(r["id"]))
+        # the "pc" line as the flat fields every other source has, so an 'also' link can fill them either way
+        r.update(source="recomplauncher", ref=str(r["id"]), **parse_pc(r.get("pc")))
         out[key(r["source"], r["ref"])] = r
     for p in paths:
         if p in exports:
@@ -216,11 +226,16 @@ def read_inputs(paths, links):
         if is_reports_file(p):
             rs = read_reports_file(p)
         elif zipfile.is_zipfile(p):
-            m = re.search(r"(\d{4})(\d\d)(\d\d)-\d{6}", os.path.basename(p))
-            rs = [from_log("support-package", os.path.basename(p), triage.read_source(p),
-                           updated="-".join(m.groups()) if m else "")]
-        else:
-            rs = [from_log("log", os.path.basename(p), triage.read_source(p))]
+            # the ref is printed: only the standard name (a date) is taken, never one a player or the maintainer chose
+            m = PACKAGE_RX.fullmatch(os.path.basename(p))
+            if not m:
+                raise ValueError("a support package not named project-vekta-support-YYYYmmdd-HHMMSS.zip; "
+                                 "give it a reports file row with a log path to name it")
+            rs = [from_log("support-package", os.path.basename(p), triage.read_source(p), updated="-".join(m.groups()))]
+        else:    # a loose log's name may be anything (play-<PC name>.log): its ref is a hash of its text
+            with open(p, "rb") as f:
+                ref = hashlib.sha256(f.read()).hexdigest()[:10]
+            rs = [from_log("log", ref, triage.read_source(p))]
         for r in rs:
             k = key(r["source"], r["ref"])
             if k in out:    # two play.log files, or a row for a report an export holds
@@ -310,10 +325,7 @@ def log_numbers(log, table):
 
 def triage_report(r, table):
     """One row: public fields of the report, its log's numbers, its flags."""
-    if r["source"] == "recomplauncher":
-        pc = parse_pc(r.get("pc"))
-    else:
-        pc = {k: r.get(k, "") for k in ("os", "cpu", "gpu", "driver")} | {"ram_gb": r.get("ram_gb")}
+    pc = {k: r.get(k, "") for k in ("os", "cpu", "gpu", "driver")} | {"ram_gb": r.get("ram_gb")}
     row = {"key": key(r["source"], r["ref"]), "source": r["source"], "ref": r["ref"], "also": r.get("also", ""),
            "version": r["version"], "verdict": r["verdict"], "status": r.get("status", ""),
            "updated": r.get("updated", ""), "system": r.get("system", ""), "proton": bool(r.get("proton")),
@@ -345,14 +357,20 @@ def triage_report(r, table):
 
 
 def order(row):
-    """RecompLauncher's newest id first, then the other sources."""
-    if row["source"] == "recomplauncher":
-        return 0, -int(row["ref"])
-    return 1 + SOURCES.index(row["source"]), row["ref"]
+    """RecompLauncher's newest id first (its reports kept by hand after them), then the other sources."""
+    if row["source"] == "recomplauncher" and row["ref"].isdigit():
+        return 0, 0, -int(row["ref"])
+    return SOURCES.index(row["source"]), 1, row["ref"]
 
 
 def rows_of(paths, table, mapping=ISSUES):
-    links = {also: k for k, _, _, also in load_issues(mapping) if also}
+    links = {}
+    for k, _, _, also in load_issues(mapping):
+        if also and links.setdefault(also, k) != k:
+            raise ValueError(f"{also}: the 'also' of two reports ({links[also]}, {k})")
+    for also, k in links.items():    # merged one step: A also B, B also C would count C apart
+        if k in links:
+            raise ValueError(f"{k}: both an 'also' and a report with an 'also'; link the reports to one main row")
     return sorted((triage_report(r, table) for r in read_inputs(paths, links).values()), key=order)
 
 
@@ -443,6 +461,8 @@ def cmd_versions(a, table):
                     "flags": {f: sum(f in r["flags"] for r in rs) for f in FLAGS}})
     since = None
     if a.since:
+        if not any(is_export(p) for p in a.input):
+            raise ValueError("--since compares RecompLauncher exports: give one among the inputs")
         old = merge([read_export(a.since)])
         new = merge(read_export(p) for p in a.input if is_export(p))
         since = {"new": sorted(set(new) - set(old)), "gone": sorted(set(old) - set(new)),
@@ -573,7 +593,7 @@ def load_issues(path=ISSUES):
                 cols = ["recomplauncher"] + cols
             if len(cols) not in (4, 5) or not re.fullmatch(r"#\d+", cols[2]) or not cols[3]:
                 raise ValueError(f"{where}: want source, ref, #issue, label[, also]")
-            if cols[0] not in SOURCES or not re.fullmatch(r"\S+", cols[1]):
+            if cols[0] not in SOURCES or not REF_RX.fullmatch(cols[1]):
                 raise ValueError(f"{where}: want a source of {', '.join(SOURCES)} and a ref")
             k = parse_key(key(cols[0], cols[1]), where)
             also = parse_key(cols[4], where) if len(cols) == 5 and cols[4] else ""
@@ -581,7 +601,7 @@ def load_issues(path=ISSUES):
     return out
 
 
-SOURCE_NAMES = {"recomplauncher": "RecompLauncher", "github": "GitHub", "support-package": "support package",
+SOURCE_NAMES = {"recomplauncher": "RecompLauncher", "quiver": "Quiver Launcher", "github": "GitHub", "support-package": "support package",
                 "log": "log", "email": "email", "other": "other"}
 ISSUE_COLS = ["Report", "Source", "Id", "Version", "Verdict", "CPU", "GPU", "Limit / V-Sync", "Median fps", "p5 fps",
               "Gaps >= 100 ms", "Hangs", "End"]
@@ -643,9 +663,11 @@ def cmd_issues(a, table):
             out.append(f"#{n}: no report mapped in {os.path.relpath(a.mapping, ROOT)}")
             continue
         tab = issue_table(by[n], rows)
-        others = sum(1 for k, _ in by[n] if not k.startswith("recomplauncher:") and k in rows)
+        # reports no export holds; an 'also' merged into an export's report counts as that report
+        others = len({rows[k]["key"] for k, _ in by[n] if k in rows and not (rows[k]["source"] == "recomplauncher"
+                                                                             and rows[k]["ref"].isdigit())})
         source = " and ".join(([f"the RecompLauncher export of {exported}"] if exported else []) +
-                              ([f"{others} report{'s' * (others > 1)} from other sources"] if others else [])) or \
+                              ([f"{others} {'other ' * bool(exported)}report{'s' * (others > 1)}"] if others else [])) or \
             "no input"
         if str(n) in files:
             with open(files[str(n)], encoding="utf-8") as f:

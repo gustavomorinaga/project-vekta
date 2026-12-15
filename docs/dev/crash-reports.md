@@ -136,18 +136,22 @@ Its commands take any mix of these inputs, and every report keeps its origin: a 
 | Input | Source | Ref |
 |---|---|---|
 | RecompLauncher's player-reports export (its `.zip`, or the folder it unpacks to: `reports.json`, and `play.log` of the last session for the reports that sent one) | `recomplauncher` | the report's id (a bare number elsewhere means this source) |
-| the port's support package (`project-vekta-support-YYYYmmdd-HHMMSS.zip`; its date is the report's) | `support-package` | the file name |
-| a loose `play.log` | `log` | the file name (two inputs with the same name stop the run: give one a row in a reports file) |
-| a reports file, kept by hand in `work/feedback/` (never committed) | the row's: `github`, `email`, `other`, ... | the row's: `#N`, `#N#issuecomment-M`, a hand-given id |
+| the port's support package (`project-vekta-support-YYYYmmdd-HHMMSS.zip`; its date is the report's) | `support-package` | that standard name, which holds only a date; a package under any other name stops the run (give it a row in a reports file) |
+| a loose `play.log` | `log` | the first 10 hex digits of its text's SHA-256: its file name may hold a PC or player name, so it is never printed (the same log twice stops the run) |
+| a reports file, kept by hand in `work/feedback/` (never committed) | the row's: `recomplauncher` (a report no export holds), `quiver` (Quiver Launcher), `github`, `email`, `other`, ... | the row's: `#N`, `#N#issuecomment-M`, a hand-given id |
 
 The reports file holds the reports that came by an issue comment, an email or another launcher: tab-separated, a
 header line `source ref date version verdict system cpu gpu log`, one report a row (empty columns may be left off
 the end). `date` is `YYYY-MM-DD`, `verdict` one of `Plays great`, `Has problems`, `Won't run` or empty (shown `?`),
 and `log` a `play.log` or support package the maintainer saved (never fetched from GitHub), relative to the file:
 its numbers are counted and its header fills the columns left empty. An unknown source or verdict, a ref with a
-space, a bad date, a missing log or a wrong number of columns stops the run. `tools/feedback/reports.example.tsv`
+space, a bad date, a missing log or a wrong number of columns stops the run; the error names the line and the column,
+never the cell's text. The ref, system, CPU and GPU of a row are printed as written, in every mode and in the issue
+tables: never a player's name, PC name, path or note there. A ref is `#N`, `#N#issuecomment-M`, or letters, digits,
+`.`, `_` and `-`. `tools/feedback/reports.example.tsv`
 documents the columns with invented values. A report read from a log or a support package takes its version, system,
-CPU, GPU, driver and RAM from the session header and has no verdict.
+CPU, GPU, driver and RAM from the session header and has no verdict; a header that says `under Wine ... on Linux`
+is Linux with Proton.
 
 - `triage.py reports INPUT [MORE ...] [--json | --md]` (or just `triage.py EXPORT.zip`): one row per report, keyed by
   source and ref (when a RecompLauncher id is in two exports the newer `updated` wins and the old version and verdict
@@ -187,15 +191,16 @@ CPU, GPU, driver and RAM from the session header and has no verdict.
   unified diff of the body fetched read-only (`gh issue view N --json body`). Without the markers the diff adds them
   at the end and says so. It never writes to GitHub: with `--out` it writes the new body and prints the
   `gh issue edit` command for the maintainer (the path relative to the repository, or to `~`). The date in the
-  table's note is the newest export's, with the count of the table's reports from other sources. The Source and Id
+  table's note is the newest export's, with the count of the table's reports no export holds ("N other reports"). The Source and Id
   columns come from the mapping; a report in none of the inputs is "not in the inputs", one without a log "no log".
   The Limit column is the report's limit, with the others the windows ran under
   and the limit at start when it differs.
 
 A report that arrives twice (a RecompLauncher report also posted on GitHub) is one report: the mapping's `also`
 column on the main row names the other key (`github:#199`, or a bare RecompLauncher id), and every command counts it
-once, under the main row's source, taking what that one lacks (a log, a field) from the other. `--mapping FILE` (every
-command) reads another mapping.
+once, under the main row's source, taking what that one lacks (a log, a field) from the other. Links go one step: a
+key that is an `also` and also a main row with its own `also`, or an `also` of two rows, stops the run. `--mapping FILE`
+(every command) reads another mapping. `versions --since` needs a RecompLauncher export among the inputs.
 
 The output holds only what may be public (sources, refs, versions, verdicts, the status of the reply, the dates of the report,
 the system and its edition, CPU and GPU names, the driver, the RAM, numbers): the note is only searched, and the

@@ -1,6 +1,8 @@
 # Players' reports and the issues they are quoted in, for `tools/triage.py issues`. Tab-separated:
-#   source  where the report came from: recomplauncher, github, support-package, log, email, other
-#   ref     the report in that source: the RecompLauncher id, #N or #N#issuecomment-M, a file name, a hand-given id
+#   source  where the report came from: recomplauncher, quiver (Quiver Launcher), github, support-package, log,
+#           email, other
+#   ref     the report in that source: the RecompLauncher id (or a hand-given id, for one no export holds), #N or
+#           #N#issuecomment-M, a support package's standard name, a loose log's hash, a hand-given id
 #           (the ref of its row in the private reports file, tools/feedback/reports.example.tsv)
 #   issue   the GitHub issue (#NNN)
 #   label   the report's name in the issue body (Report N, confirmation, ...)
@@ -10,8 +12,8 @@
 # report, the older form.
 source	ref	issue	label	also
 github	#67#issuecomment-7023217566	#121	Report 1
-other	121-report-2	#121	Report 2
-other	121-report-3	#121	Report 3
+recomplauncher	121-report-2	#121	Report 2
+quiver	121-report-3	#121	Report 3
 recomplauncher	154233	#121	Report 4
 recomplauncher	159476	#121	Report 5
 recomplauncher	162889	#121	Report 6
