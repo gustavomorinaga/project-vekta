@@ -139,28 +139,41 @@ the last session for the reports that sent one) is read by `tools/triage_reports
   ticks per second are above 20 and below 400; menus and loads freeze the clock, a counter that goes back at a level
   load skips the pair), their median and 5th-percentile fps (the value at `int(0.05 * n)` of the sorted windows),
   gaps of 50 and 100 ms or more in those windows, hangs (`[kz-hang] begin`), crashes (`[kz-crash] begin`), the
-  `[launcher] session ended` line, and the frame limit, V-Sync, display refresh and present mode at start. Flags:
+  `[launcher] session ended` line (without it, the game's own `[kz] quitting (...)` line is a normal end too:
+  "no launcher line, quit"), the frame limit, V-Sync, display refresh and present mode at start, and the limits the
+  gameplay windows ran under. The game clock runs at the limit (`pc_tick_hz` in `port/kz1hd/pc_rates.h`; 60 below
+  100), so a window whose ticks per second are within 2 of 30, 60, 120, 144, 165 or 240 ran under that limit, also
+  after the player changed it in the menu (the game prints only its first 8 `game clock at N Hz` lines); a limit
+  counts when it held 5% of the windows, two at least, and the one with the most windows is the report's limit.
+  Unlimited (a 1000 Hz clock) is above the gameplay bound, so its windows are not counted. Flags:
   `cold-cache` (a log with its header and no `pipeline list: building N` line, or N under 100: a first run's shader
-  stutter, #121 Reports 14 and 16), `limit-over-refresh` (#121 Report 6), `weapon-shake` (the note names the weapon,
+  stutter, #121 Reports 14 and 16), `limit-over-refresh` (the limit at start, or the report's limit, above the
+  display's refresh with V-Sync on: #121 Report 6), `limit-changed` (the windows ran under more than one limit, or
+  under another than the one at start), `weapon-shake` (the note names the weapon,
   or the arms, near a word for shaking, in English, Portuguese, Spanish, French, German or Russian), `hang`,
-  `crash`, `cut-log` (no end line: sent with the game running, or a log whose head was cut) and the ids of
+  `crash`, `cut-log` (neither end line: sent with the game running; a log whose head was cut keeps its tail, so
+  its end line, but has no settings line) and the ids of
   `tools/crash-signatures.tsv` it matches.
 - `triage.py versions EXPORT.zip [--since OLD.zip]`: per version, reports by verdict, with and without a log, the
-  median of the reports' median fps for each frame-limit bucket (30, 60, above 60, unknown; only reports in the same
-  bucket compare) and the share of each flag; `--since` lists the reports that are new, gone, or changed version or
-  verdict.
-- `triage.py hardware EXPORT.zip`: reports by GPU family (NVIDIA RTX 50/40/30/20, GTX; AMD RDNA 4/3/2/1, older;
-  Intel Arc, iGPU), CPU family, system (Windows, Linux, Linux+Proton, Steam Deck) and RAM, and whether each has a
-  "Plays great" on the newest version.
+  median of the reports' median fps for each frame-limit bucket of the report's limit (30, 60, above 60, unknown;
+  only reports in the same bucket compare) and the share of each flag (`weapon-shake` of every report, the others
+  of the reports with a log); `--since` lists the reports that are new, gone, or changed version or verdict. A
+  pre-release (`v0.9.0-rc1`) sorts below its release.
+- `triage.py hardware EXPORT.zip`: reports by GPU family (NVIDIA RTX 50/40/30/20, GTX; AMD RDNA 4/3.5/3/2/1,
+  iGPU, older; Intel Arc, iGPU), CPU family, system (Windows, Linux, Linux+Proton, Steam Deck) and RAM, and whether
+  each has a "Plays great" on the newest version.
 - `triage.py issues EXPORT.zip [--issue N] [--body-file N=FILE] [--out DIR]`: for each issue of
   `tools/feedback/report-issues.tsv` (a RecompLauncher id, the issue, the report's label there; nothing else), the
   numbers table that goes between `<!-- reports:begin -->` and `<!-- reports:end -->` in the issue body, as a
   unified diff of the body fetched read-only (`gh issue view N --json body`). Without the markers the diff adds them
   at the end and says so. It never writes to GitHub: with `--out` it writes the new body and prints the
-  `gh issue edit` command for the maintainer.
+  `gh issue edit` command for the maintainer (the path relative to the repository, or to `~`). The date in the
+  table's note is the newest export's. The Limit column is the report's limit, with the others the windows ran under
+  and the limit at start when it differs.
 
-The output holds only what may be public (ids, versions, verdicts, CPU and GPU names, the system, numbers): the
-note is only searched, and the player's name, the replies and the logs' paths are never printed. The export itself
+The output holds only what may be public (ids, versions, verdicts, the status of the reply, the dates of the report,
+the system and its edition, CPU and GPU names, the driver, the RAM, numbers): the note is only searched, and the
+player's name, the replies and the logs' paths are never printed. The export itself
 stays in `work/`. Its test, `tools/tests/test_triage_reports.py`, builds a made-up export.
 
 ## Testing them

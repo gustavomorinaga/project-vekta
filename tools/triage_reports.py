@@ -13,7 +13,8 @@ ended) and flags for known patterns; `versions` compares versions; `hardware` co
 `issues` renders the numbers table of tools/feedback/report-issues.tsv for each mapped issue and prints the unified
 diff of its body (fetched read-only with `gh issue view N --json body`). Nothing is written to GitHub.
 
-The output carries only what may be public: ids, versions, verdicts, CPU and GPU names, the system, numbers. The
+The output carries only what may be public: ids, versions, verdicts, the reply's status, the report's dates, the system
+and its edition, CPU and GPU names, the driver, the RAM, numbers. The
 note, the player's name, the replies and the log's paths are never printed; the note is only searched for the
 weapon-shake words. Standard library only.
 """
@@ -40,11 +41,17 @@ STATS_RX = re.compile(r"^\[kz-stats\] t=(\d+)s flips=(\d+) queued=\d+ gap=(\d+)m
 PIPELINES_RX = re.compile(r"pipeline list: building (\d+) pipelines ahead", re.M)
 PRESENT_RX = re.compile(r"^\[RSX vulkan\] window present mode (\d+)", re.M)
 ENDED_RX = re.compile(r"^\[launcher\] session ended: exit (-?\w+) \(([^)]*)\) after (\d+) s, (\w+)", re.M)
+# main.cpp kz_quit: the game's own last line when the player quit (tools/release/launch.py counts it as a normal close)
+QUIT_RX = re.compile(r"^\[kz\] quitting \(", re.M)
+# pc_rates.h pc_tick_hz: the game clock runs at the frame limit (60 under 100), so a gameplay window's ticks per second
+# tell the limit in force, also after the player changed it in the menu (main.cpp prints only the first 8 changes);
+# 0, Unlimited, is a 1000 Hz clock, above the gameplay bound
+TICK_HZ = (30, 60, 120, 144, 165, 240)
 COLD_CACHE = 100    # ASSUMPTION: fewer pipelines than this in the list is a first run (#121 Reports 14 and 16 had 9, none)
 # the player's note: a word for the weapon (or the arms holding it) near one for shaking, in English, Portuguese,
 # Spanish, French, German and Russian
 WEAPON = r"\b(?:weapons?|guns?|rifles?|arms|viewmodel|armas?|arme|waffen?|gewehr)\b|оружи|ствол|автомат|пушк"
-SHAKE = (r"shak|tremor|jitter|wobbl|judder|jerk|stutter|trem[eiu]|balan[c\u00e7]|tiembl|tembl|vibr|trembl|wackel|zitter|ruckel|"
+SHAKE = (r"shak|tremor|jitter|wobbl|judder|jerk|trem[eiu](?!nd)|balan[c\u00e7]|tiembl|tembl|vibr|trembl|wackel|zitter|ruckel|"
          r"дрож|тряс|трях|дёрг|дерг")
 SHAKE_RX = re.compile(rf"(?:{WEAPON})[^.!?\n]{{0,80}}?(?:{SHAKE})|(?:{SHAKE})[^.!?\n]{{0,80}}?(?:{WEAPON})", re.I)
 
@@ -109,31 +116,46 @@ def parse_pc(pc):
     parts = [p.strip() for p in (pc or "").split("·")]
     parts += [""] * (4 - len(parts))
     m = re.match(r"(.*?)\s*\(driver ([^)]*)\)$", parts[2])
-    ram = re.match(r"(\d+)\s*GB", parts[3])
+    ram = re.match(r"(\d+(?:\.\d+)?)\s*GB", parts[3])
+    gb = float(ram.group(1)) if ram else None
     return {"os": parts[0], "cpu": parts[1], "gpu": m.group(1) if m else parts[2], "driver": m.group(2) if m else "",
-            "ram_gb": int(ram.group(1)) if ram else None}
+            "ram_gb": int(gb) if gb is not None and gb.is_integer() else gb}
 
 
 def log_numbers(log, table):
     """The log recipe: gameplay windows (ticks per second between 20 and 400; menus and loads freeze the clock),
-    their median and 5th-percentile fps, gap counts, hangs, crashes, the end line, the settings at start."""
+    their median and 5th-percentile fps, gap counts, hangs, crashes, the end line, the settings at start, the frame
+    limits the windows ran under."""
     log = log.replace("\r", "")
+    s = triage.settings(log)
     rows = [tuple(map(int, m)) for m in STATS_RX.findall(log)]
-    fps, g50, g100 = [], 0, 0
+    fps, g50, g100, limits = [], 0, 0, {}
     for (t0, f0, _, k0), (t1, f1, gap, k1) in zip(rows, rows[1:]):
         dt = t1 - t0
         if dt <= 0 or f1 < f0 or k1 < k0:    # the counters restart at a level load
             continue
-        if 20 < (k1 - k0) / dt < 400:
+        tps = (k1 - k0) / dt
+        if 20 < tps < 400:
             fps.append((f1 - f0) / dt)
             g50 += gap >= 50
             g100 += gap >= 100
+            for hz in TICK_HZ:    # a window across a change of limit has neither rate: it counts for none
+                if abs(tps - hz) <= 2:
+                    limits[str(hz)] = limits.get(str(hz), 0) + 1
     fps.sort()
-    s = triage.settings(log)
+    # a limit counts when it held 5% of the windows (two at least): not the odd window of a change
+    limits = {k: n for k, n in limits.items() if n >= max(2, 0.05 * len(fps))}
+    try:    # the clock of the limit at start, as pc_tick_hz makes it
+        start = int(s.get("fps_limit", ""))
+        start = str(1000 if start == 0 else min(start, 1000) if start >= 100 else 30 if start <= 30 else 60)
+    except ValueError:
+        start = None
+    rates = [int(r) for r in triage.DISPLAY_RX.findall(log) if int(r) > 0]
     disp = triage.DISPLAY_RX.search(log)
     pm = PRESENT_RX.search(log)
     pl = PIPELINES_RX.search(log)
     end = ENDED_RX.search(log)
+    quit_ = QUIT_RX.search(log)
     return {
         "windows": len(fps),
         "median_fps": statistics.median(fps) if fps else None,
@@ -141,14 +163,20 @@ def log_numbers(log, table):
         "gaps_50": g50, "gaps_100": g100,
         "hangs": log.count("[kz-hang] begin"),
         "crashes": log.count("[kz-crash] begin"),
-        "end": f"exit {end.group(1)}" if end else "no end line",
-        "end_kind": end.group(4) if end else "",
+        "end": f"exit {end.group(1)}" if end else "no launcher line" if quit_ else "no end line",
+        "end_kind": end.group(4) if end else "quit" if quit_ else "",
         "fps_limit": s.get("fps_limit", "?"), "vsync": s.get("vsync", "?"),
+        # the limit of most gameplay windows, then the others in the order they first ran
+        "limit": max(limits, key=limits.get) if limits else s.get("fps_limit", "?"),
+        "limits": sorted(limits, key=lambda x: -limits[x]),
+        "limit_changed": bool(limits) and (len(limits) > 1 or start is not None and start not in limits),
         "display_hz": int(disp.group(1)) if disp else None,
         "present_mode": int(pm.group(1)) if pm else None,
         "pipelines": int(pl.group(1)) if pl else None,
         "header": bool(s),
-        "limit_over_refresh": bool(triage.limit_over_refresh(log)),
+        # at start (triage.py), or the limit most windows ran under (#121 Report 6's case, set in the menu)
+        "limit_over_refresh": bool(triage.limit_over_refresh(log)) or bool(
+            limits and rates and s.get("vsync") != "off" and int(max(limits, key=limits.get)) > max(rates)),
         "signatures": [i for i, _, _, _ in triage.signatures({"play.log": log}, table)],
     }
 
@@ -176,6 +204,8 @@ def triage_report(r, table):
             flags.append("hang")
         if n["crashes"]:
             flags.append("crash")
+        if n["limit_changed"]:
+            flags.append("limit-changed")
         if n["end"] == "no end line":
             flags.append("cut-log")
         flags += n["signatures"]
@@ -215,7 +245,8 @@ REPORT_COLS = [("id", "id"), ("version", "version"), ("verdict", "verdict"), ("s
                ("system", "system"), ("proton", "proton"), ("cpu", "CPU"), ("gpu", "GPU"), ("driver", "driver"),
                ("ram_gb", "RAM GB"), ("has_log", "log"), ("windows", "windows"), ("median_fps", "median"),
                ("p5_fps", "p5"), ("gaps_50", ">=50ms"), ("gaps_100", ">=100ms"), ("hangs", "hangs"),
-               ("crashes", "crashes"), ("end", "end"), ("fps_limit", "limit"), ("vsync", "vsync"),
+               ("crashes", "crashes"), ("end", "end"), ("fps_limit", "limit at start"), ("limits", "limits"),
+               ("vsync", "vsync"),
                ("display_hz", "Hz"), ("present_mode", "present"), ("flags", "flags"), ("changed", "changed")]
 
 
@@ -227,7 +258,7 @@ def cmd_reports(a, table):
 
 
 def bucket(limit):
-    """Reports are comparable when their frame limits at start fall in the same bucket."""
+    """Reports are comparable when the limits of most of their gameplay windows fall in the same bucket."""
     try:
         n = int(limit)
     except (TypeError, ValueError):
@@ -236,10 +267,13 @@ def bucket(limit):
 
 
 def vkey(v):
-    return tuple(int(x) for x in re.findall(r"\d+", v or ""))
+    """v1.2.3 sorts above v1.2.3-rc1, its pre-release."""
+    m = re.match(r"v?(\d+)\.(\d+)\.(\d+)(.*)", v or "")
+    return (*map(int, m.groups()[:3]), not m.group(4), m.group(4)) if m else (-1, 0, 0, False, v or "")
 
 
-FLAGS = ("weapon-shake", "cold-cache", "limit-over-refresh", "hang", "crash", "cut-log")
+FLAGS = ("weapon-shake", "cold-cache", "limit-over-refresh", "limit-changed", "hang", "crash", "cut-log")
+NOTE_FLAGS = ("weapon-shake",)    # from the note: a share of every report; the others need a log
 
 
 def cmd_versions(a, table):
@@ -251,7 +285,7 @@ def cmd_versions(a, table):
         med = {}
         for r in logged:
             if r["median_fps"] is not None:
-                med.setdefault(bucket(r["fps_limit"]), []).append(r["median_fps"])
+                med.setdefault(bucket(r["limit"]), []).append(r["median_fps"])
         out.append({"version": v, "reports": len(rs),
                     "verdicts": {k: sum(r["verdict"] == k for r in rs) for k in ("Plays great", "Has problems",
                                                                                  "Won't run")},
@@ -272,7 +306,8 @@ def cmd_versions(a, table):
         [f"{f} %" for f in FLAGS]
     body = [[o["version"], o["reports"], *o["verdicts"].values(), o["with_log"], o["without_log"],
              "; ".join(f"{b}: {fmt(m)} ({n})" for b, (m, n) in o["median_fps_by_limit"].items()) or "-",
-             *(f"{100 * o['flags'][f] / o['reports']:.0f}" for f in FLAGS)] for o in out]
+             *(f"{100 * o['flags'][f] / n:.0f}" if (n := o["reports"] if f in NOTE_FLAGS else o["with_log"]) else "-"
+               for f in FLAGS)] for o in out]
     text = table_out(head, body, a.md)
     if since:
         text += (f"\n\nsince {os.path.basename(a.since)}: {len(since['new'])} new "
@@ -284,18 +319,26 @@ def cmd_versions(a, table):
 
 def gpu_family(gpu, cpu=""):
     g = gpu.upper()
-    if re.search(r"CUSTOM GPU 0405|VAN GOGH|SEPHIROTH", g):
+    if re.search(r"CUSTOM GPU 0405|CUSTOM GPU 0932|VAN GOGH|SEPHIROTH", g):    # the Steam Deck LCD, OLED
         return "AMD", "Steam Deck APU"
     if re.search(r"RTX|GTX|GEFORCE|NVIDIA|QUADRO", g):
+        if re.search(r"QUADRO RTX \d{4}", g):    # Turing
+            return "NVIDIA", "RTX 20"
+        if re.search(r"RTX A\d{3,4}\b", g):    # Ampere
+            return "NVIDIA", "RTX 30"
         m = re.search(r"RTX\s*(\d)\d{2,3}\b", g)
         if m:
             return "NVIDIA", f"RTX {m.group(1)}0"
         return "NVIDIA", "GTX" if "GTX" in g else "other"
-    if "ARC" in g:
-        return "Intel", "Arc"
+    if "ARC" in g:    # a bare "Arc(TM) Graphics" is a Core Ultra's own GPU
+        return "Intel", "Arc" if re.search(r"ARC\S*\s+[A-Z]\d{3}", g) else "iGPU"
     if re.search(r"RADEON|\bRX\b", g):
-        m = re.search(r"RX\s*(\d)\d{3}", g) or re.search(r"RADEON\s*(\d)\d0M", g)
-        gen = {"9": "RDNA 4", "7": "RDNA 3", "6": "RDNA 2", "5": "RDNA 1"}.get(m.group(1) if m else "", "older")
+        m = (re.search(r"RX\s*(\d)\d{3}", g) or re.search(r"PRO W(\d)\d{3}", g) or
+             re.search(r"RADEON\s*(\d)\d0M", g))
+        if not m and re.fullmatch(r"(AMD )?RADEON(\(TM\))? GRAPHICS", g.strip()):
+            return "AMD", "iGPU"    # an APU's GPU without a model number
+        gen = {"9": "RDNA 4", "8": "RDNA 3.5", "7": "RDNA 3", "6": "RDNA 2", "5": "RDNA 1"}.get(m.group(1) if m else "",
+                                                                                                 "older")
         return "AMD", gen
     if re.search(r"INTEL|UHD|IRIS", g) or (g.strip() == "GRAPHICS" and re.search(r"intel|core", cpu, re.I)):
         return "Intel", "iGPU"
@@ -303,18 +346,25 @@ def gpu_family(gpu, cpu=""):
 
 
 def cpu_family(cpu):
-    m = re.search(r"Ryzen (?:AI )?\d+ (\d)\d{3}", cpu)
+    m = re.search(r"Ryzen (?:AI )?\d+ (?:PRO )?(\d)\d{3}", cpu)
     if m:
         return "AMD", f"Ryzen {m.group(1)}000"
+    m = re.search(r"Ryzen AI \d+ (?:HX |PRO )?(\d)\d{2}\b", cpu)
+    if m:
+        return "AMD", f"Ryzen AI {m.group(1)}00"
     if "Ryzen" in cpu or "AMD" in cpu:
         return "AMD", "other"
     if "Xeon" in cpu:
         return "Intel", "Xeon"
     if "Core Ultra" in cpu:
         return "Intel", "Core Ultra"
-    m = re.search(r"(\d+)th Gen", cpu) or re.search(r"i\d-(1\d|[2-9])\d{2,3}", cpu)
+    m = re.search(r"(\d+)th Gen", cpu)
     if m:
         return "Intel", f"Core gen {m.group(1)}"
+    m = re.search(r"i\d-(\d{3,5})(?!\d)", cpu)
+    if m:    # i7-920: gen 1; i7-9700K: 9; i5-1135G7, i5-10400: 11, 10
+        d = m.group(1)
+        return "Intel", f"Core gen {1 if len(d) == 3 else d[:2] if len(d) == 5 or d[0] == '1' else d[0]}"
     if re.search(r"Core|Pentium|Celeron|Intel", cpu):
         return "Intel", "other"
     return "other", "other"
@@ -387,7 +437,10 @@ def issue_table(mapped, rows):
             body.append([label, rid, r["version"], r["verdict"], r["cpu"], r["gpu"], "no log"] + ["-"] * 5)
             continue
         end = r["end"] + (f", {r['end_kind']}" if r["end_kind"] else "")
-        body.append([label, rid, r["version"], r["verdict"], r["cpu"], r["gpu"], f"{r['fps_limit']} / {r['vsync']}",
+        more = ([f"also {', '.join(r['limits'][1:])}"] if len(r["limits"]) > 1 else []) + \
+            ([f"{r['fps_limit']} at start"] if r["fps_limit"] not in ("?", r["limit"]) else [])
+        lim = r["limit"] + (f" ({'; '.join(more)})" if more else "")
+        body.append([label, rid, r["version"], r["verdict"], r["cpu"], r["gpu"], f"{lim} / {r['vsync']}",
                      r["median_fps"], r["p5_fps"], r["gaps_100"], r["hangs"], end])
     return table_out(ISSUE_COLS, body, True)
 
@@ -409,7 +462,7 @@ def fetch_body(n):
 
 def cmd_issues(a, table):
     rows = {r["id"]: r for r in rows_of(a.export, table)}
-    exported = read_export(a.export[-1])["exported"][:10]
+    exported = max(read_export(p)["exported"] for p in a.export)[:10]
     files = dict(x.split("=", 1) for x in a.body_file)
     by = {}
     for rid, n, label in load_issues(a.mapping):
@@ -427,9 +480,9 @@ def cmd_issues(a, table):
         else:
             body = fetch_body(n)
         body = body.replace("\r\n", "\n")
+        body += "" if body.endswith("\n") else "\n"    # gh ends it with one; a file may not
         new, note = new_body(body, tab, exported)
-        old = body if body.endswith("\n") else body + "\n"
-        diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), f"#{n} now",
+        diff = "".join(difflib.unified_diff(body.splitlines(True), new.splitlines(True), f"#{n} now",
                                             f"#{n} with the table"))
         text = (f"# #{n}: {note}\n" if note else "") + (diff or f"# #{n}: no change\n")
         if a.out:
@@ -438,8 +491,13 @@ def cmd_issues(a, table):
                 f.write(text)
             with open(os.path.join(a.out, f"issue-{n}.body.md"), "w", encoding="utf-8") as f:
                 f.write(new)
-            text += (f"# to apply, the maintainer runs: gh issue edit {n} --body-file "
-                     f"{os.path.join(a.out, f'issue-{n}.body.md')}\n")
+            path = os.path.abspath(os.path.join(a.out, f"issue-{n}.body.md"))
+            home = os.path.expanduser("~")
+            if path.startswith(ROOT + os.sep):    # no home folder in what may be pasted
+                path = os.path.relpath(path, ROOT)
+            elif path.startswith(home + os.sep):
+                path = "~" + path[len(home):]
+            text += f"# to apply, the maintainer runs: gh issue edit {n} --body-file {path}\n"
         out.append(text.rstrip("\n"))
     return "\n\n".join(out)
 

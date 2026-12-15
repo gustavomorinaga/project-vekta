@@ -70,8 +70,10 @@ LOG_A = (HEAD.format(limit=60, vsync="on", hz=60, pm=2) + "[RSX vulkan] pipeline
 # a crash and a known signature (fifo-resync)
 LOG_B = (HEAD.format(limit=144, vsync="on", hz=120, pm=0) + "\n".join(stats(4, fps=120, tps=144)[0]) +
          "\n[cellGcmSys] FIFO resync (park) 0x1 -> put 0x2\n[kz-crash] begin\n")
-# log C: the head cut away (only the last part kept): no settings, so no word on the cache
-LOG_C = "\n".join(stats(5, fps=30, tps=30)[0]) + "\n"
+# log C: the head cut away (only the last part kept): no settings, so no word on the cache; 2 windows at a 144 Hz
+# clock, then 5 at 30 (the limit changed in the menu): the limit of most windows is 30
+c1, (t, f, k) = stats(2, fps=120, tps=144)
+LOG_C = "\n".join(c1 + stats(5, t, f, k, fps=30, tps=30)[0][1:]) + "\n"
 
 
 def rep(i, version, verdict, pc, log=None, note="", updated="2026-01-01T00:00:00+00:00", system="Windows",
@@ -92,13 +94,13 @@ NEW = [rep(900003, "v9.1.0", "Plays great", PC_A, LOG_A, note="The weapon shakes
        rep(900002, "v9.1.0", "Has problems", PC_B, LOG_B, note="Оружие дрожит при ходьбе"),
        rep(900001, "v9.0.0", "Won't run", PC_C, LOG_C, system="Linux", proton=True,
            updated="2026-02-01T00:00:00+00:00", note="a arma treme muito"),
-       rep(900004, "v9.0.0", "Plays great", PC_D, note="ninguna queja, sin problemas; fps stutter in menus")]
+       rep(900004, "v9.0.0", "Plays great", PC_D, note="todo bien; fps stutter in menus")]
 OLD = [rep(900001, "v8.0.0", "Has problems", PC_C, LOG_C, system="Linux", proton=True),
        rep(900005, "v8.0.0", "Plays great", PC_A)]
 
 
-def write_export(folder, reports, as_zip):
-    data = {"exported": "2026-02-02T00:00:00+00:00", "games": [{"id": "project-vekta"}],
+def write_export(folder, reports, as_zip, exported="2026-02-02T00:00:00+00:00"):
+    data = {"exported": exported, "games": [{"id": "project-vekta"}],
             "reports": [{k: v for k, v in r.items() if k != "_log"} for r in reports]}
     files = {"README.txt": "x", "reports.json": json.dumps(data, ensure_ascii=False)}
     for r in reports:
@@ -121,7 +123,7 @@ def write_export(folder, reports, as_zip):
 with tempfile.TemporaryDirectory() as tmp:
     new_zip = write_export(os.path.join(tmp, "new"), NEW, True)
     new_dir = write_export(os.path.join(tmp, "unpacked"), NEW, False)
-    old_zip = write_export(os.path.join(tmp, "old"), OLD, True)
+    old_zip = write_export(os.path.join(tmp, "old"), OLD, True, "2026-01-15T00:00:00+00:00")
 
     check(tr.is_export(new_zip) and tr.is_export(new_dir), "an export is recognised, zipped or not")
     rows = {r["id"]: r for r in json.loads(run(["reports", new_zip, "--json"]))}
@@ -144,13 +146,15 @@ with tempfile.TemporaryDirectory() as tmp:
     check((rb["windows"], rb["median_fps"], rb["end"]) == (4, 120.0, "no end line"), f"B: {rb}")
 
     rc = rows[900001]
-    check(rc["flags"] == ["weapon-shake", "cut-log"] and rc["fps_limit"] == "?" and rc["windows"] == 5,
-          f"C: a head-cut log: no cache flag, unknown limit: {rc}")
+    check(rc["flags"] == ["weapon-shake", "limit-changed", "cut-log"] and rc["fps_limit"] == "?" and
+          rc["windows"] == 7 and (rc["limit"], rc["limits"]) == ("30", ["30", "144"]),
+          f"C: a head-cut log: no cache flag, unknown limit at start, the limits from the ticks: {rc}")
     check(rows[900004]["flags"] == [] and not rows[900004]["has_log"] and rows[900004]["gpu"] == "Graphics",
           f"D: no log, no false weapon-shake: {rows[900004]}")
     for s in ("Die Waffe wackelt", "El arma tiembla", "L'arme tremble", "my gun jitters", "the arms jitter at high FOV"):
         check(tr.SHAKE_RX.search(s), f"weapon-shake words: {s}")
-    for s in ("ninguna queja", "the game stutters", "alguns engasgos", "the weapon sounds are fine. The menu shakes"):
+    for s in ("todo bien", "the game stutters when I switch weapons", "guns are tremendous fun",
+              "o jogo engasga às vezes", "the weapon sounds are fine. The menu shakes"):
         check(not tr.SHAKE_RX.search(s), f"no weapon-shake: {s}")
 
     # two exports: the newer 'updated' wins and the change is noted; the older export's own reports stay
@@ -162,14 +166,18 @@ with tempfile.TemporaryDirectory() as tmp:
           "merge does not depend on the order")
 
     v = json.loads(run(["versions", new_zip, "--since", old_zip, "--json"]))
-    v91 = v["versions"][0]
+    v91, v90 = v["versions"][0], v["versions"][1]
+    check(v90["median_fps_by_limit"] == {"30": [30.0, 1]}, f"bucket by the limit of most windows: {v90}")
     check(v91["version"] == "v9.1.0" and v91["verdicts"] == {"Plays great": 1, "Has problems": 1, "Won't run": 0},
           f"versions: {v91}")
     check(v91["median_fps_by_limit"] == {"60": [50.0, 1], ">60": [120.0, 1]}, f"by limit: {v91}")
     check(v91["flags"]["weapon-shake"] == 2 and v91["flags"]["crash"] == 1, f"flags per version: {v91['flags']}")
     check(v["since"] == {"new": [900002, 900003, 900004], "gone": [900005],
                          "changed": [[900001, "v8.0.0 Has problems", "v9.0.0 Won't run"]]}, f"since: {v['since']}")
-    check("| v9.1.0 | 2 | 1 | 1 | 0 | 2 | 0 |" in run(["versions", new_zip, "--md"]), "versions --md")
+    vmd = run(["versions", new_zip, "--md"])
+    check("| v9.1.0 | 2 | 1 | 1 | 0 | 2 | 0 |" in vmd, "versions --md")
+    # the note's flag over every report, the log's over the reports with a log
+    check("| v9.0.0 | 2 | 1 | 0 | 1 | 1 | 1 | 30: 30 (1) | 50 | 0 | 0 | 100 | 0 | 0 | 100 |" in vmd, f"flag %: {vmd}")
 
     h = json.loads(run(["hardware", new_zip, "--json"]))
     g = h["groups"]
@@ -182,8 +190,45 @@ with tempfile.TemporaryDirectory() as tmp:
           g["CPU"]["Intel Core Ultra"] == [1, 0], f"CPU: {g['CPU']}")
     for gpu, want in (("RTX 5090", "RTX 50"), ("GTX 1650", "GTX"), ("RTX 3070 Ti Laptop GPU", "RTX 30"),
                       ("Radeon RX 7600/7600 XT", "RDNA 3"), ("Radeon RX 5700", "RDNA 1"), ("Radeon RX 580", "older"),
-                      ("Arc B570 Graphics", "Arc"), ("AMD Custom GPU 0405", "Steam Deck APU")):
+                      ("Arc B570 Graphics", "Arc"), ("AMD Custom GPU 0405", "Steam Deck APU"),
+                      ("AMD Custom GPU 0932", "Steam Deck APU"), ("Quadro RTX 4000", "RTX 20"),
+                      ("NVIDIA RTX A4000", "RTX 30"), ("AMD Radeon 890M Graphics", "RDNA 3.5"),
+                      ("AMD Radeon 780M Graphics", "RDNA 3"), ("AMD Radeon Pro W7900", "RDNA 3"),
+                      ("Intel(R) Arc(TM) Graphics", "iGPU"), ("Intel(R) Arc(TM) A770 Graphics", "Arc"),
+                      ("AMD Radeon(TM) Graphics", "iGPU")):
         check(tr.gpu_family(gpu)[1] == want, f"{gpu}: {tr.gpu_family(gpu)}")
+    for cpu, want in (("Core i7-920", "Core gen 1"), ("Core i7-9700K", "Core gen 9"), ("Core i5-1135G7", "Core gen 11"),
+                      ("Core i5-10400F", "Core gen 10"), ("Ryzen 5 PRO 4650G", "Ryzen 4000"),
+                      ("Ryzen AI 9 HX 370", "Ryzen AI 300"), ("Ryzen 7 5800X3D", "Ryzen 5000")):
+        check(tr.cpu_family(cpu)[1] == want, f"{cpu}: {tr.cpu_family(cpu)}")
+    check(tr.vkey("v0.9.0") > tr.vkey("v0.9.0-rc1") > tr.vkey("v0.8.2") and tr.vkey("v0.10.0") > tr.vkey("v0.9.0"),
+          "a pre-release sorts below its release")
+    check(tr.parse_pc("W · C · G · 31.9 GB")["ram_gb"] == 31.9, "RAM with a fraction")
+
+    # the recipe's edges, on logs of their own
+    def numbers(lines, head=""):
+        return tr.log_numbers(head + "\n".join(lines) + "\n", TABLE)
+    four = [f"[kz-stats] t={1000 + 2 * i}s flips={x} queued=0 gap=0ms heap=1MB ticks={120 * i}"
+            for i, x in enumerate((0, 20, 120, 240, 380))]    # 4 windows: 10, 50, 60, 70 fps
+    n4 = numbers(four)
+    check((n4["windows"], n4["p5_fps"]) == (4, 10.0), f"p5 is the value at int(0.05 * n), not interpolated: {n4}")
+    back = four[:3] + ["[kz-stats] t=1006s flips=5 queued=0 gap=0ms heap=1MB ticks=360"] + four[4:]
+    nb = numbers(back)
+    check((nb["windows"], nb["p5_fps"]) == (3, 10.0), f"flips that go back (ticks still counting) skip the pair: {nb}")
+    quit_ = tr.triage_report({"id": 1, "version": "v1.0.0", "verdict": "Plays great",
+                              "log": HEAD.format(limit=60, vsync="on", hz=60, pm=2) + "\n".join(four) +
+                              "\n[kz] quitting (window closed)\n"}, TABLE)
+    check((quit_["end"], quit_["end_kind"]) == ("no launcher line", "quit") and "cut-log" not in quit_["flags"],
+          f"the game's own quitting line is a normal end: {quit_}")
+    w60, (t, f, k) = stats(3, fps=60, tps=60)
+    mid, (t, f, k) = stats(1, t, f, k, fps=60, tps=100)    # across the change: neither rate
+    w144, _ = stats(20, t, f, k, fps=60, tps=144)
+    ch = numbers(w60 + mid[1:] + w144[1:], HEAD.format(limit=60, vsync="on", hz=60, pm=2))
+    check((ch["windows"], ch["limit"], ch["limits"], ch["limit_changed"], ch["limit_over_refresh"]) ==
+          (24, "144", ["144", "60"], True, True), f"a limit changed in the menu: {ch}")
+    ch = numbers(w144, HEAD.format(limit=60, vsync="off", hz=60, pm=2))
+    check((ch["limit"], ch["limit_changed"], ch["limit_over_refresh"]) == ("144", True, False),
+          f"60 at start, 144 in every window: {ch}")
 
     # issue tables: a mapping, a body without the markers (added at the end) and one with them (replaced)
     mapping = os.path.join(tmp, "map.tsv")
@@ -192,9 +237,15 @@ with tempfile.TemporaryDirectory() as tmp:
                 "900002\t#8\tconfirmation\n")
     plain, marked = os.path.join(tmp, "7.md"), os.path.join(tmp, "8.md")
     open(plain, "w").write("# Seven\n\nText.\n")
-    open(marked, "w").write(f"Top\n{tr.BEGIN}\nold table\n{tr.END}\nBottom\n")
-    out = run(["issues", new_zip, "--mapping", mapping, "--body-file", f"7={plain}", "--body-file", f"8={marked}",
-               "--out", os.path.join(tmp, "diffs")])
+    open(marked, "w").write(f"Top\n{tr.BEGIN}\nold table\n{tr.END}\nBottom")    # a file need not end in a newline
+    home = os.environ.get("HOME")
+    os.environ["HOME"] = tmp
+    out = run(["issues", new_zip, old_zip, "--mapping", mapping, "--body-file", f"7={plain}", "--body-file",
+               f"8={marked}", "--out", os.path.join(tmp, "diffs")])
+    os.environ["HOME"] = home or ""
+    check("+<sub>From the RecompLauncher export of 2026-02-02 " in out, "the newest export's date")
+    check("-Bottom" not in out and "+Bottom" not in out, f"no spurious change on the last line: {out}")
+    check("--body-file ~/diffs/issue-7.body.md" in out, f"no home folder in the printed command: {out}")
     check("# #7: the markers are not in the body: they would be added at the end" in out, "missing markers said")
     check("+| Report 1 | 900003 | v9.1.0 | Plays great | Ryzen 5 1234X | Radeon RX 9001 XT | 60 / on | 50 | 40 | 10 | 1 "
           "| exit 0, quit |" in out, f"issue row: {out}")
