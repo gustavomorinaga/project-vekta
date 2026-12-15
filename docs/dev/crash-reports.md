@@ -129,6 +129,40 @@ text files only. A row of the table is an id, the issue, regular expressions tha
 log, and one line on what it is; a new row comes with a made-up case in `tools/tests/test_triage.py` (never a
 player's log).
 
+RecompLauncher's player-reports export (its `.zip`, or the folder it unpacks to: `reports.json`, and `play.log` of
+the last session for the reports that sent one) is read by `tools/triage_reports.py`, through `tools/triage.py`:
+
+- `triage.py reports EXPORT.zip [MORE.zip ...] [--json | --md]` (or just `triage.py EXPORT.zip`): one row per report,
+  keyed by id (when an id is in two exports the newer `updated` wins and the old version and verdict are noted): id,
+  version, verdict, status, system, Proton, CPU, GPU, driver and RAM from the `pc` field, and for a report with a log
+  the numbers of its `[kz-stats]` lines ([measuring.md](measuring.md)): gameplay windows (two lines 2 s apart whose
+  ticks per second are above 20 and below 400; menus and loads freeze the clock, a counter that goes back at a level
+  load skips the pair), their median and 5th-percentile fps (the value at `int(0.05 * n)` of the sorted windows),
+  gaps of 50 and 100 ms or more in those windows, hangs (`[kz-hang] begin`), crashes (`[kz-crash] begin`), the
+  `[launcher] session ended` line, and the frame limit, V-Sync, display refresh and present mode at start. Flags:
+  `cold-cache` (a log with its header and no `pipeline list: building N` line, or N under 100: a first run's shader
+  stutter, #121 Reports 14 and 16), `limit-over-refresh` (#121 Report 6), `weapon-shake` (the note names the weapon,
+  or the arms, near a word for shaking, in English, Portuguese, Spanish, French, German or Russian), `hang`,
+  `crash`, `cut-log` (no end line: sent with the game running, or a log whose head was cut) and the ids of
+  `tools/crash-signatures.tsv` it matches.
+- `triage.py versions EXPORT.zip [--since OLD.zip]`: per version, reports by verdict, with and without a log, the
+  median of the reports' median fps for each frame-limit bucket (30, 60, above 60, unknown; only reports in the same
+  bucket compare) and the share of each flag; `--since` lists the reports that are new, gone, or changed version or
+  verdict.
+- `triage.py hardware EXPORT.zip`: reports by GPU family (NVIDIA RTX 50/40/30/20, GTX; AMD RDNA 4/3/2/1, older;
+  Intel Arc, iGPU), CPU family, system (Windows, Linux, Linux+Proton, Steam Deck) and RAM, and whether each has a
+  "Plays great" on the newest version.
+- `triage.py issues EXPORT.zip [--issue N] [--body-file N=FILE] [--out DIR]`: for each issue of
+  `tools/feedback/report-issues.tsv` (a RecompLauncher id, the issue, the report's label there; nothing else), the
+  numbers table that goes between `<!-- reports:begin -->` and `<!-- reports:end -->` in the issue body, as a
+  unified diff of the body fetched read-only (`gh issue view N --json body`). Without the markers the diff adds them
+  at the end and says so. It never writes to GitHub: with `--out` it writes the new body and prints the
+  `gh issue edit` command for the maintainer.
+
+The output holds only what may be public (ids, versions, verdicts, CPU and GPU names, the system, numbers): the
+note is only searched, and the player's name, the replies and the logs' paths are never printed. The export itself
+stays in `work/`. Its test, `tools/tests/test_triage_reports.py`, builds a made-up export.
+
 ## Testing them
 
 - `KZ_CRASH_TEST=<kind>` (default unset) makes the game fail on purpose, `KZ_CRASH_TEST_DELAY` seconds (default 5)
