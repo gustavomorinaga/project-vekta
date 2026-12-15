@@ -20,7 +20,7 @@ spec.loader.exec_module(tr)
 import triage  # noqa: E402
 TABLE = triage.load_table()
 fails = 0
-SECRET = "Zorblax-Quintessa"    # stands for a note's text and a player's name: must never be printed
+PLANTED = "Zorblax-Quintessa"    # a made-up note text and player name that must never be printed
 
 
 def check(cond, what):
@@ -80,9 +80,9 @@ def rep(i, version, verdict, pc, log=None, note="", updated="2026-01-01T00:00:00
         proton=False):
     folder = f"reports/2026-01-01 - {verdict} - {version} - #{i}"
     return {"id": i, "game": "Project Vekta", "gameId": "project-vekta", "verdict": verdict, "status": "Answered",
-            "version": version, "system": system, "proton": proton, "note": note or f"fine {SECRET}",
-            "player": SECRET, "from": "RecompLauncher", "created": updated, "updated": updated, "hasLog": bool(log),
-            "logFile": f"{folder}/play.log" if log else "", "replies": [{"from": SECRET, "text": SECRET}],
+            "version": version, "system": system, "proton": proton, "note": note or f"fine {PLANTED}",
+            "player": PLANTED, "from": "RecompLauncher", "created": updated, "updated": updated, "hasLog": bool(log),
+            "logFile": f"{folder}/play.log" if log else "", "replies": [{"from": PLANTED, "text": PLANTED}],
             "pc": pc, "_log": log}
 
 
@@ -106,7 +106,7 @@ def write_export(folder, reports, as_zip, exported="2026-02-02T00:00:00+00:00"):
     for r in reports:
         if r["_log"]:
             files[r["logFile"]] = r["_log"]
-            files[os.path.dirname(r["logFile"]) + "/report.txt"] = SECRET
+            files[os.path.dirname(r["logFile"]) + "/report.txt"] = PLANTED
     if as_zip:
         path = folder + ".zip"
         with zipfile.ZipFile(path, "w") as z:
@@ -259,7 +259,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # nothing private in any output
     every = "".join(run([c, new_zip, old_zip]) + run([c, new_zip, "--md"]) + run([c, new_zip, "--json"])
                     for c in ("reports", "versions", "hardware")) + out
-    check(SECRET not in every and "shakes" not in every and "дрожит" not in every, "the note and the name stay out")
+    check(PLANTED not in every and "shakes" not in every and "дрожит" not in every, "the note and the name stay out")
 
 # the checked-in mapping: ids, issues, labels; one row per (id, issue)
 rows = tr.load_issues()
