@@ -3,7 +3,8 @@
 
     python3 tools/triage.py play.log
     python3 tools/triage.py project-vekta-support-YYYYmmdd-HHMMSS.zip
-    python3 tools/triage.py reports EXPORT.zip    (also versions, hardware, issues: tools/triage_reports.py)
+    python3 tools/triage.py reports INPUT ...      (exports, support packages, logs, reports files; also versions,
+                                                  hardware, issues: tools/triage_reports.py)
 
 Prints the facts (version, system, GPU and driver, from the session header), how the run ended (a crash or hang
 report and its signature), the known problems of tools/crash-signatures.tsv the log matches, the stall log's summary

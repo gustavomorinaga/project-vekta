@@ -1,22 +1,29 @@
 #!/usr/bin/env python3
-"""Triage of a RecompLauncher player-reports export (a .zip, or the folder it unpacks to), for tools/triage.py.
+"""Triage of players' reports from any source, for tools/triage.py.
 
-    python3 tools/triage.py reports  EXPORT.zip [EXPORT2.zip ...] [--json | --md]
-    python3 tools/triage.py versions EXPORT.zip [--since OLD.zip] [--json | --md]
-    python3 tools/triage.py hardware EXPORT.zip [--json | --md]
-    python3 tools/triage.py issues   EXPORT.zip [--issue 121 ...] [--body-file N=FILE ...] [--out DIR]
+    python3 tools/triage.py reports  INPUT [INPUT ...] [--json | --md]
+    python3 tools/triage.py versions INPUT [...] [--since OLD.zip] [--json | --md]
+    python3 tools/triage.py hardware INPUT [...] [--json | --md]
+    python3 tools/triage.py issues   INPUT [...] [--issue 121 ...] [--body-file N=FILE ...] [--out DIR]
 
-An export holds reports.json (one entry per report: verdict, version, the "pc" line, the player's note) and, for some
-reports, the play.log of the player's last session. `reports` lists every report with the numbers of its log (the
-2-second [kz-stats] windows while the game clock runs: median and 5th-percentile fps, gaps, hangs, how the session
-ended) and flags for known patterns; `versions` compares versions; `hardware` counts what the reports ran on;
-`issues` renders the numbers table of tools/feedback/report-issues.tsv for each mapped issue and prints the unified
-diff of its body (fetched read-only with `gh issue view N --json body`). Nothing is written to GitHub.
+An INPUT is a RecompLauncher player-reports export (a .zip, or the folder it unpacks to), the port's support package
+(.zip), a loose play.log, or a reports file (tab-separated, header `source ref date ...`: the reports that came by an
+issue comment, an email or another launcher, kept by hand; tools/feedback/reports.example.tsv). Every report has a
+source (recomplauncher, github, support-package, log, email, other) and a ref in it (the RecompLauncher id, #N or
+#N#issuecomment-M, a file name, a hand-given id); `source:ref` is its key, and a bare number is a RecompLauncher id.
 
-The output carries only what may be public: ids, versions, verdicts, the reply's status, the report's dates, the system
-and its edition, CPU and GPU names, the driver, the RAM, numbers. The
-note, the player's name, the replies and the log's paths are never printed; the note is only searched for the
-weapon-shake words. Standard library only.
+A RecompLauncher export holds reports.json (one entry per report: verdict, version, the "pc" line, the player's note)
+and, for some reports, the play.log of the player's last session. `reports` lists every report with the numbers of its
+log (the 2-second [kz-stats] windows while the game clock runs: median and 5th-percentile fps, gaps, hangs, how the
+session ended) and flags for known patterns; `versions` compares versions; `hardware` counts what the reports ran on,
+both also by source; `issues` renders the numbers table of tools/feedback/report-issues.tsv for each mapped issue and
+prints the unified diff of its body (fetched read-only with `gh issue view N --json body`). Nothing is written to
+GitHub. Two keys the mapping links (its `also` column) are one report, counted once.
+
+The output carries only what may be public: sources, refs, versions, verdicts, the reply's status, the report's dates,
+the system and its edition, CPU and GPU names, the driver, the RAM, numbers. The note, the player's name, the replies,
+the log's paths and environment are never printed; the note is only searched for the weapon-shake words. Standard
+library only.
 """
 import argparse
 import difflib
@@ -34,6 +41,9 @@ import triage  # noqa: E402
 ROOT = triage.ROOT
 ISSUES = os.path.join(ROOT, "tools", "feedback", "report-issues.tsv")
 COMMANDS = ("reports", "versions", "hardware", "issues")
+SOURCES = ("recomplauncher", "github", "support-package", "log", "email", "other")
+VERDICTS = ("Plays great", "Has problems", "Won't run")
+REPORTS_FILE_COLS = ("source", "ref", "date", "version", "verdict", "system", "cpu", "gpu", "log")
 BEGIN, END = "<!-- reports:begin -->", "<!-- reports:end -->"
 
 # port/kz1hd: the frame statistics every 2 s, the pipeline list's warm-up, the launcher's last line
@@ -106,6 +116,123 @@ def merge(exports):
             if (prev["version"], prev["verdict"]) != (new["version"], new["verdict"]):
                 new["changed"] = f"{prev['version']} {prev['verdict']} -> {new['version']} {new['verdict']}"
             out[r["id"]] = new
+    return out
+
+
+# --- the other sources ------------------------------------------------------------------------------------------
+
+def key(source, ref):
+    return f"{source}:{ref}"
+
+
+def parse_key(text, where):
+    """"source:ref", or a bare number: a RecompLauncher id."""
+    if text.isdigit():
+        return key("recomplauncher", text)
+    src, sep, ref = text.partition(":")
+    if not sep or src not in SOURCES or not ref or (src == "recomplauncher" and not ref.isdigit()):
+        raise ValueError(f"{where}: {text!r} is not source:ref or a RecompLauncher id")
+    return text
+
+
+def from_log(source, ref, texts, **known):
+    """A report from a play.log or a support package: what the session header says, under what is already known."""
+    log = triage.main_log(texts)
+    sysf = {}
+    for k, v in triage.SYS_RX.findall(log):
+        sysf.setdefault(k, v.strip())
+    ver = re.search(r"^(?:\[kz\] )?Project Vekta v?(\d\S*)", log, re.M)
+    gpu, drv = triage.GPU_RX.search(log), triage.DRIVER_RX.search(log)
+    ram = re.match(r"(\d+(?:\.\d+)?) GB", sysf.get("memory", ""))
+    gb = float(ram.group(1)) if ram else None
+    os_ = sysf.get("os", "")
+    r = {"source": source, "ref": ref, "version": f"v{ver.group(1)}" if ver else "?", "verdict": "?",
+         "system": "Windows" if "windows" in os_.lower() else "Linux" if "linux" in os_.lower() else "",
+         "os": os_, "cpu": sysf.get("cpu", ""), "gpu": gpu.group(1).strip() if gpu else "",
+         "driver": drv.group(1).split(" (")[0].strip() if drv else "",
+         "ram_gb": int(gb) if gb is not None and gb.is_integer() else gb, "log": log}
+    r.update({k: v for k, v in known.items() if v})
+    return r
+
+
+def is_reports_file(path):
+    if not os.path.isfile(path) or zipfile.is_zipfile(path):
+        return False
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if line.strip() and not line.startswith("#"):
+                return line.startswith("source\tref")
+    return False
+
+
+def read_reports_file(path):
+    """The reports kept by hand (tools/feedback/reports.example.tsv): one per row, tab-separated, REPORTS_FILE_COLS;
+    `log` is a saved play.log or support package, relative to the file. A bad row stops the run."""
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.rstrip("\r\n")
+            if not line.strip() or line.startswith("#") or line.startswith("source\tref"):
+                continue
+            where = f"{os.path.basename(path)}:{n}"
+            cols = [c.strip() for c in line.split("\t")]
+            if not 2 <= len(cols) <= len(REPORTS_FILE_COLS):
+                raise ValueError(f"{where}: {len(cols)} columns, want 2 to {len(REPORTS_FILE_COLS)}")
+            d = dict(zip(REPORTS_FILE_COLS, cols + [""] * (len(REPORTS_FILE_COLS) - len(cols))))
+            if d["source"] not in SOURCES:
+                raise ValueError(f"{where}: source {d['source']!r} is not one of {', '.join(SOURCES)}")
+            if not re.fullmatch(r"\S+", d["ref"]) or (d["source"] == "recomplauncher" and not d["ref"].isdigit()):
+                raise ValueError(f"{where}: bad ref {d['ref']!r}")
+            if d["date"] and not re.fullmatch(r"\d{4}-\d\d-\d\d", d["date"]):
+                raise ValueError(f"{where}: date {d['date']!r} is not YYYY-MM-DD")
+            if d["verdict"] not in VERDICTS + ("", "?"):
+                raise ValueError(f"{where}: verdict {d['verdict']!r} is not one of {', '.join(VERDICTS)}")
+            ver = d["version"] if d["version"] in ("", "?") or d["version"].startswith("v") else "v" + d["version"]
+            known = {"version": ver, "verdict": d["verdict"], "updated": d["date"], "system": d["system"],
+                     "cpu": d["cpu"], "gpu": d["gpu"]}
+            if d["log"]:
+                p = os.path.join(os.path.dirname(os.path.abspath(path)), d["log"])
+                if not os.path.isfile(p):
+                    raise ValueError(f"{where}: no file at the log column's path")
+                out.append(from_log(d["source"], d["ref"], triage.read_source(p), **known))
+            else:
+                out.append({"source": d["source"], "ref": d["ref"], "version": ver or "?",
+                            "verdict": d["verdict"] or "?", "updated": d["date"], "system": d["system"],
+                            "cpu": d["cpu"], "gpu": d["gpu"], "log": None})
+    return out
+
+
+def read_inputs(paths, links):
+    """{key: report} from any mix of inputs; two keys `links` ties ({also: main}) become the main one, which takes
+    what it lacks (a log, a field) from the other and names it in "also"."""
+    exports = [p for p in paths if is_export(p)]
+    out = {}
+    for r in merge(read_export(p) for p in exports).values():
+        r.update(source="recomplauncher", ref=str(r["id"]))
+        out[key(r["source"], r["ref"])] = r
+    for p in paths:
+        if p in exports:
+            continue
+        if is_reports_file(p):
+            rs = read_reports_file(p)
+        elif zipfile.is_zipfile(p):
+            m = re.search(r"(\d{4})(\d\d)(\d\d)-\d{6}", os.path.basename(p))
+            rs = [from_log("support-package", os.path.basename(p), triage.read_source(p),
+                           updated="-".join(m.groups()) if m else "")]
+        else:
+            rs = [from_log("log", os.path.basename(p), triage.read_source(p))]
+        for r in rs:
+            k = key(r["source"], r["ref"])
+            if k in out:    # two play.log files, or a row for a report an export holds
+                raise ValueError(f"{k}: in two inputs; give one its own ref (a reports file row with a log path)")
+            out[k] = r
+    for other, main in links.items():
+        if other in out and main in out:
+            o, m = out.pop(other), out[main]
+            for k, v in o.items():
+                if k not in ("source", "ref") and m.get(k) in (None, "", "?"):
+                    m[k] = v
+            m["also"] = other
     return out
 
 
@@ -183,8 +310,12 @@ def log_numbers(log, table):
 
 def triage_report(r, table):
     """One row: public fields of the report, its log's numbers, its flags."""
-    pc = parse_pc(r.get("pc"))
-    row = {"id": r["id"], "version": r["version"], "verdict": r["verdict"], "status": r.get("status", ""),
+    if r["source"] == "recomplauncher":
+        pc = parse_pc(r.get("pc"))
+    else:
+        pc = {k: r.get(k, "") for k in ("os", "cpu", "gpu", "driver")} | {"ram_gb": r.get("ram_gb")}
+    row = {"key": key(r["source"], r["ref"]), "source": r["source"], "ref": r["ref"], "also": r.get("also", ""),
+           "version": r["version"], "verdict": r["verdict"], "status": r.get("status", ""),
            "updated": r.get("updated", ""), "system": r.get("system", ""), "proton": bool(r.get("proton")),
            "os": pc["os"], "cpu": pc["cpu"], "gpu": pc["gpu"], "driver": pc["driver"], "ram_gb": pc["ram_gb"],
            "has_log": r.get("log") is not None, "changed": r.get("changed", "")}
@@ -213,9 +344,27 @@ def triage_report(r, table):
     return row
 
 
-def rows_of(paths, table):
-    return sorted((triage_report(r, table) for r in merge(read_export(p) for p in paths).values()),
-                  key=lambda x: -x["id"])
+def order(row):
+    """RecompLauncher's newest id first, then the other sources."""
+    if row["source"] == "recomplauncher":
+        return 0, -int(row["ref"])
+    return 1 + SOURCES.index(row["source"]), row["ref"]
+
+
+def rows_of(paths, table, mapping=ISSUES):
+    links = {also: k for k, _, _, also in load_issues(mapping) if also}
+    return sorted((triage_report(r, table) for r in read_inputs(paths, links).values()), key=order)
+
+
+def by_source(rows):
+    c = {}
+    for r in rows:
+        c[r["source"]] = c.get(r["source"], 0) + 1
+    return dict(sorted(c.items(), key=lambda kv: SOURCES.index(kv[0])))
+
+
+def fmt_sources(c):
+    return ", ".join(f"{s} {n}" for s, n in c.items())
 
 
 # --- output ------------------------------------------------------------------------------------------------------
@@ -241,17 +390,17 @@ def table_out(head, rows, md):
     return "\n".join("  ".join(c.ljust(n) for c, n in zip(r, w)).rstrip() for r in [head] + rows)
 
 
-REPORT_COLS = [("id", "id"), ("version", "version"), ("verdict", "verdict"), ("status", "status"),
+REPORT_COLS = [("source", "source"), ("ref", "ref"), ("version", "version"), ("verdict", "verdict"), ("status", "status"),
                ("system", "system"), ("proton", "proton"), ("cpu", "CPU"), ("gpu", "GPU"), ("driver", "driver"),
                ("ram_gb", "RAM GB"), ("has_log", "log"), ("windows", "windows"), ("median_fps", "median"),
                ("p5_fps", "p5"), ("gaps_50", ">=50ms"), ("gaps_100", ">=100ms"), ("hangs", "hangs"),
                ("crashes", "crashes"), ("end", "end"), ("fps_limit", "limit at start"), ("limits", "limits"),
                ("vsync", "vsync"),
-               ("display_hz", "Hz"), ("present_mode", "present"), ("flags", "flags"), ("changed", "changed")]
+               ("display_hz", "Hz"), ("present_mode", "present"), ("flags", "flags"), ("changed", "changed"), ("also", "also")]
 
 
 def cmd_reports(a, table):
-    rows = rows_of(a.export, table)
+    rows = rows_of(a.input, table, a.mapping)
     if a.json:
         return json.dumps(rows, indent=1, ensure_ascii=False)
     return table_out([h for _, h in REPORT_COLS], [[r.get(k) for k, _ in REPORT_COLS] for r in rows], a.md)
@@ -277,7 +426,7 @@ NOTE_FLAGS = ("weapon-shake",)    # from the note: a share of every report; the 
 
 
 def cmd_versions(a, table):
-    rows = rows_of(a.export, table)
+    rows = rows_of(a.input, table, a.mapping)
     out = []
     for v in sorted({r["version"] for r in rows}, key=vkey, reverse=True):
         rs = [r for r in rows if r["version"] == v]
@@ -287,15 +436,15 @@ def cmd_versions(a, table):
             if r["median_fps"] is not None:
                 med.setdefault(bucket(r["limit"]), []).append(r["median_fps"])
         out.append({"version": v, "reports": len(rs),
-                    "verdicts": {k: sum(r["verdict"] == k for r in rs) for k in ("Plays great", "Has problems",
-                                                                                 "Won't run")},
+                    "verdicts": {k: sum(r["verdict"] == k for r in rs) for k in VERDICTS},
+                    "sources": by_source(rs),
                     "with_log": len(logged), "without_log": len(rs) - len(logged),
                     "median_fps_by_limit": {b: (statistics.median(x), len(x)) for b, x in sorted(med.items())},
                     "flags": {f: sum(f in r["flags"] for r in rs) for f in FLAGS}})
     since = None
     if a.since:
         old = merge([read_export(a.since)])
-        new = merge(read_export(p) for p in a.export)
+        new = merge(read_export(p) for p in a.input if is_export(p))
         since = {"new": sorted(set(new) - set(old)), "gone": sorted(set(old) - set(new)),
                  "changed": [(i, f"{old[i]['version']} {old[i]['verdict']}", f"{new[i]['version']} {new[i]['verdict']}")
                              for i in sorted(set(old) & set(new))
@@ -303,11 +452,11 @@ def cmd_versions(a, table):
     if a.json:
         return json.dumps({"versions": out, "since": since}, indent=1)
     head = ["version", "reports", "great", "problems", "won't run", "log", "no log", "median fps by limit (n)"] + \
-        [f"{f} %" for f in FLAGS]
+        [f"{f} %" for f in FLAGS] + ["by source"]
     body = [[o["version"], o["reports"], *o["verdicts"].values(), o["with_log"], o["without_log"],
              "; ".join(f"{b}: {fmt(m)} ({n})" for b, (m, n) in o["median_fps_by_limit"].items()) or "-",
              *(f"{100 * o['flags'][f] / n:.0f}" if (n := o["reports"] if f in NOTE_FLAGS else o["with_log"]) else "-"
-               for f in FLAGS)] for o in out]
+               for f in FLAGS), fmt_sources(o["sources"])] for o in out]
     text = table_out(head, body, a.md)
     if since:
         text += (f"\n\nsince {os.path.basename(a.since)}: {len(since['new'])} new "
@@ -386,7 +535,7 @@ def ram_bucket(gb):
 
 
 def cmd_hardware(a, table):
-    rows = rows_of(a.export, table)
+    rows = rows_of(a.input, table, a.mapping)
     latest = max((r["version"] for r in rows), key=vkey)
     groups = {"GPU": lambda r: " ".join(gpu_family(r["gpu"], r["cpu"])),
               "CPU": lambda r: " ".join(cpu_family(r["cpu"])), "OS": os_kind, "RAM": lambda r: ram_bucket(r["ram_gb"])}
@@ -394,60 +543,75 @@ def cmd_hardware(a, table):
     for g, key in groups.items():
         c = {}
         for r in rows:
-            n, great = c.get(key(r), (0, 0))
-            c[key(r)] = (n + 1, great + (r["version"] == latest and r["verdict"] == "Plays great"))
+            n, great, src = c.get(key(r), (0, 0, {}))
+            src[r["source"]] = src.get(r["source"], 0) + 1
+            c[key(r)] = (n + 1, great + (r["version"] == latest and r["verdict"] == "Plays great"), src)
         out[g] = dict(sorted(c.items(), key=lambda kv: -kv[1][0]))
     if a.json:
         return json.dumps({"latest": latest, "groups": out}, indent=1)
-    return "\n\n".join(table_out([g, "reports", f"plays great on {latest}"],
-                                 [[k, n, "yes" if great else "no"] for k, (n, great) in c.items()], a.md)
-                       for g, c in out.items())
+    return "\n\n".join(table_out([g, "reports", f"plays great on {latest}", "by source"],
+                                 [[k, n, "yes" if great else "no", fmt_sources(src)]
+                                  for k, (n, great, src) in c.items()], a.md)
+                       for g, c in out.items()) + f"\n\nreports by source: {fmt_sources(by_source(rows))}"
 
 
 # --- issue tables ------------------------------------------------------------------------------------------------
 
 def load_issues(path=ISSUES):
-    """[(id, issue number, label)] from the mapping table (tab-separated: id, issue, label; # comments)."""
+    """[(key, issue number, label, also key or "")] from the mapping table (tab-separated: source, ref, issue, label
+    and, optionally, also: the key of the same report from another source; # comments). A row of three columns is
+    the older form, a RecompLauncher id, the issue, the label."""
     out = []
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
-            line = line.rstrip("\n")
-            if not line or line.startswith("#") or line.startswith("id\t"):
+            line = line.rstrip("\r\n")
+            if not line or line.startswith("#") or line.startswith(("id\t", "source\t")):
                 continue
+            where = f"{os.path.basename(path)}:{n}"
             cols = line.split("\t")
-            if len(cols) != 3 or not cols[0].isdigit() or not re.fullmatch(r"#\d+", cols[1]):
-                raise ValueError(f"{path}:{n}: want id, #issue, label")
-            out.append((int(cols[0]), int(cols[1][1:]), cols[2]))
+            if len(cols) == 3 and cols[0].isdigit():
+                cols = ["recomplauncher"] + cols
+            if len(cols) not in (4, 5) or not re.fullmatch(r"#\d+", cols[2]) or not cols[3]:
+                raise ValueError(f"{where}: want source, ref, #issue, label[, also]")
+            if cols[0] not in SOURCES or not re.fullmatch(r"\S+", cols[1]):
+                raise ValueError(f"{where}: want a source of {', '.join(SOURCES)} and a ref")
+            k = parse_key(key(cols[0], cols[1]), where)
+            also = parse_key(cols[4], where) if len(cols) == 5 and cols[4] else ""
+            out.append((k, int(cols[2][1:]), cols[3], also))
     return out
 
 
-ISSUE_COLS = ["Report", "Id", "Version", "Verdict", "CPU", "GPU", "Limit / V-Sync", "Median fps", "p5 fps",
+SOURCE_NAMES = {"recomplauncher": "RecompLauncher", "github": "GitHub", "support-package": "support package",
+                "log": "log", "email": "email", "other": "other"}
+ISSUE_COLS = ["Report", "Source", "Id", "Version", "Verdict", "CPU", "GPU", "Limit / V-Sync", "Median fps", "p5 fps",
               "Gaps >= 100 ms", "Hangs", "End"]
 
 
 def issue_table(mapped, rows):
     """The markdown table for one issue's mapped reports, in the mapping's order."""
     body = []
-    for rid, label in mapped:
-        r = rows.get(rid)
+    for k, label in mapped:
+        src, _, ref = k.partition(":")
+        head = [label, SOURCE_NAMES[src], ref]
+        r = rows.get(k)
         if r is None:
-            body.append([label, rid, "not in this export"] + ["-"] * 9)
+            body.append(head + ["not in the inputs"] + ["-"] * 9)
             continue
         if not r["has_log"]:
-            body.append([label, rid, r["version"], r["verdict"], r["cpu"], r["gpu"], "no log"] + ["-"] * 5)
+            body.append(head + [r["version"], r["verdict"], r["cpu"], r["gpu"], "no log"] + ["-"] * 5)
             continue
         end = r["end"] + (f", {r['end_kind']}" if r["end_kind"] else "")
         more = ([f"also {', '.join(r['limits'][1:])}"] if len(r["limits"]) > 1 else []) + \
             ([f"{r['fps_limit']} at start"] if r["fps_limit"] not in ("?", r["limit"]) else [])
         lim = r["limit"] + (f" ({'; '.join(more)})" if more else "")
-        body.append([label, rid, r["version"], r["verdict"], r["cpu"], r["gpu"], f"{lim} / {r['vsync']}",
+        body.append(head + [r["version"], r["verdict"], r["cpu"], r["gpu"], f"{lim} / {r['vsync']}",
                      r["median_fps"], r["p5_fps"], r["gaps_100"], r["hangs"], end])
     return table_out(ISSUE_COLS, body, True)
 
 
 def new_body(body, tab, source):
     """(new body, note): the table between the markers, or the markers and the table added at the end."""
-    block = f"{BEGIN}\n{tab}\n\n<sub>From the RecompLauncher export of {source} (tools/triage.py issues).</sub>\n{END}"
+    block = f"{BEGIN}\n{tab}\n\n<sub>From {source} (tools/triage.py issues).</sub>\n{END}"
     i, j = body.find(BEGIN), body.find(END)
     if i >= 0 and j > i:
         return body[:i] + block + body[j + len(END):], ""
@@ -461,12 +625,17 @@ def fetch_body(n):
 
 
 def cmd_issues(a, table):
-    rows = {r["id"]: r for r in rows_of(a.export, table)}
-    exported = max(read_export(p)["exported"] for p in a.export)[:10]
+    rows = {}
+    for r in rows_of(a.input, table, a.mapping):
+        rows[r["key"]] = r
+        if r["also"]:
+            rows[r["also"]] = r
+    exports = [p for p in a.input if is_export(p)]
+    exported = max(read_export(p)["exported"] for p in exports)[:10] if exports else ""
     files = dict(x.split("=", 1) for x in a.body_file)
     by = {}
-    for rid, n, label in load_issues(a.mapping):
-        by.setdefault(n, []).append((rid, label))
+    for k, n, label, _ in load_issues(a.mapping):
+        by.setdefault(n, []).append((k, label))
     wanted = [int(str(x).lstrip("#")) for x in a.issue] or sorted(by)
     out = []
     for n in wanted:
@@ -474,6 +643,10 @@ def cmd_issues(a, table):
             out.append(f"#{n}: no report mapped in {os.path.relpath(a.mapping, ROOT)}")
             continue
         tab = issue_table(by[n], rows)
+        others = sum(1 for k, _ in by[n] if not k.startswith("recomplauncher:") and k in rows)
+        source = " and ".join(([f"the RecompLauncher export of {exported}"] if exported else []) +
+                              ([f"{others} report{'s' * (others > 1)} from other sources"] if others else [])) or \
+            "no input"
         if str(n) in files:
             with open(files[str(n)], encoding="utf-8") as f:
                 body = f.read()
@@ -481,7 +654,7 @@ def cmd_issues(a, table):
             body = fetch_body(n)
         body = body.replace("\r\n", "\n")
         body += "" if body.endswith("\n") else "\n"    # gh ends it with one; a file may not
-        new, note = new_body(body, tab, exported)
+        new, note = new_body(body, tab, source)
         diff = "".join(difflib.unified_diff(body.splitlines(True), new.splitlines(True), f"#{n} now",
                                             f"#{n} with the table"))
         text = (f"# #{n}: {note}\n" if note else "") + (diff or f"# #{n}: no change\n")
@@ -510,9 +683,11 @@ def main(argv=None):
                  ("hardware", "what the reports ran on"),
                  ("issues", "the numbers table of each mapped issue, as a diff of its body")):
         p = sub.add_parser(c, help=h)
-        p.add_argument("export", nargs="+", help="RecompLauncher export(s), .zip or unpacked folder; the newer "
-                                                 "'updated' of a report wins")
+        p.add_argument("input", nargs="+", help="RecompLauncher exports (.zip or unpacked folder; the newer 'updated' "
+                                                "of a report wins), support packages, play.log files, reports files")
         p.add_argument("--table", default=triage.TABLE, help="the signatures table")
+        p.add_argument("--mapping", default=ISSUES, help="report-to-issue table, with the 'also' links "
+                                                         "(default: %(default)s)")
         if c != "issues":
             g = p.add_mutually_exclusive_group()
             g.add_argument("--json", action="store_true")
@@ -521,7 +696,6 @@ def main(argv=None):
             p.add_argument("--since", metavar="OLD", help="an older export: new reports, changed verdicts or versions")
         if c == "issues":
             p.add_argument("--issue", action="append", default=[], help="issue number (default: every mapped one)")
-            p.add_argument("--mapping", default=ISSUES, help="report-to-issue table (default: %(default)s)")
             p.add_argument("--body-file", action="append", default=[], metavar="N=FILE",
                            help="read issue N's body from FILE instead of gh")
             p.add_argument("--out", help="also write issue-N.diff and issue-N.body.md here")

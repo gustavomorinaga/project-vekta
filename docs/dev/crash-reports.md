@@ -129,12 +129,29 @@ text files only. A row of the table is an id, the issue, regular expressions tha
 log, and one line on what it is; a new row comes with a made-up case in `tools/tests/test_triage.py` (never a
 player's log).
 
-RecompLauncher's player-reports export (its `.zip`, or the folder it unpacks to: `reports.json`, and `play.log` of
-the last session for the reports that sent one) is read by `tools/triage_reports.py`, through `tools/triage.py`:
+Players' reports from every source are counted together by `tools/triage_reports.py`, through `tools/triage.py`.
+Its commands take any mix of these inputs, and every report keeps its origin: a source and a ref in it, with
+`source:ref` as its key, so the same number in two sources is two reports.
 
-- `triage.py reports EXPORT.zip [MORE.zip ...] [--json | --md]` (or just `triage.py EXPORT.zip`): one row per report,
-  keyed by id (when an id is in two exports the newer `updated` wins and the old version and verdict are noted): id,
-  version, verdict, status, system, Proton, CPU, GPU, driver and RAM from the `pc` field, and for a report with a log
+| Input | Source | Ref |
+|---|---|---|
+| RecompLauncher's player-reports export (its `.zip`, or the folder it unpacks to: `reports.json`, and `play.log` of the last session for the reports that sent one) | `recomplauncher` | the report's id (a bare number elsewhere means this source) |
+| the port's support package (`project-vekta-support-YYYYmmdd-HHMMSS.zip`; its date is the report's) | `support-package` | the file name |
+| a loose `play.log` | `log` | the file name (two inputs with the same name stop the run: give one a row in a reports file) |
+| a reports file, kept by hand in `work/feedback/` (never committed) | the row's: `github`, `email`, `other`, ... | the row's: `#N`, `#N#issuecomment-M`, a hand-given id |
+
+The reports file holds the reports that came by an issue comment, an email or another launcher: tab-separated, a
+header line `source ref date version verdict system cpu gpu log`, one report a row (empty columns may be left off
+the end). `date` is `YYYY-MM-DD`, `verdict` one of `Plays great`, `Has problems`, `Won't run` or empty (shown `?`),
+and `log` a `play.log` or support package the maintainer saved (never fetched from GitHub), relative to the file:
+its numbers are counted and its header fills the columns left empty. An unknown source or verdict, a ref with a
+space, a bad date, a missing log or a wrong number of columns stops the run. `tools/feedback/reports.example.tsv`
+documents the columns with invented values. A report read from a log or a support package takes its version, system,
+CPU, GPU, driver and RAM from the session header and has no verdict.
+
+- `triage.py reports INPUT [MORE ...] [--json | --md]` (or just `triage.py EXPORT.zip`): one row per report, keyed by
+  source and ref (when a RecompLauncher id is in two exports the newer `updated` wins and the old version and verdict
+  are noted): source, ref, version, verdict, status, system, Proton, CPU, GPU, driver and RAM from the `pc` field, and for a report with a log
   the numbers of its `[kz-stats]` lines ([measuring.md](measuring.md)): gameplay windows (two lines 2 s apart whose
   ticks per second are above 20 and below 400; menus and loads freeze the clock, a counter that goes back at a level
   load skips the pair), their median and 5th-percentile fps (the value at `int(0.05 * n)` of the sorted windows),
@@ -153,28 +170,38 @@ the last session for the reports that sent one) is read by `tools/triage_reports
   or the arms, near a word for shaking, in English, Portuguese, Spanish, French, German or Russian), `hang`,
   `crash`, `cut-log` (neither end line: sent with the game running; a log whose head was cut keeps its tail, so
   its end line, but has no settings line) and the ids of
-  `tools/crash-signatures.tsv` it matches.
-- `triage.py versions EXPORT.zip [--since OLD.zip]`: per version, reports by verdict, with and without a log, the
+  `tools/crash-signatures.tsv` it matches; `also` names the second source of a linked report.
+- `triage.py versions INPUT ... [--since OLD.zip]`: per version, reports by verdict and by source, with and without
+  a log, the
   median of the reports' median fps for each frame-limit bucket of the report's limit (30, 60, above 60, unknown;
   only reports in the same bucket compare) and the share of each flag (`weapon-shake` of every report, the others
   of the reports with a log); `--since` lists the reports that are new, gone, or changed version or verdict. A
   pre-release (`v0.9.0-rc1`) sorts below its release.
-- `triage.py hardware EXPORT.zip`: reports by GPU family (NVIDIA RTX 50/40/30/20, GTX; AMD RDNA 4/3.5/3/2/1,
+- `triage.py hardware INPUT ...`: reports by GPU family (NVIDIA RTX 50/40/30/20, GTX; AMD RDNA 4/3.5/3/2/1,
   iGPU, older; Intel Arc, iGPU), CPU family, system (Windows, Linux, Linux+Proton, Steam Deck) and RAM, and whether
-  each has a "Plays great" on the newest version.
-- `triage.py issues EXPORT.zip [--issue N] [--body-file N=FILE] [--out DIR]`: for each issue of
-  `tools/feedback/report-issues.tsv` (a RecompLauncher id, the issue, the report's label there; nothing else), the
+  each has a "Plays great" on the newest version, each also by source, and the totals by source.
+- `triage.py issues INPUT ... [--issue N] [--body-file N=FILE] [--out DIR]`: for each issue of
+  `tools/feedback/report-issues.tsv` (source, ref, the issue, the report's label there, and an optional `also`;
+  nothing else; a three-column row is the older form, a RecompLauncher id, the issue, the label), the
   numbers table that goes between `<!-- reports:begin -->` and `<!-- reports:end -->` in the issue body, as a
   unified diff of the body fetched read-only (`gh issue view N --json body`). Without the markers the diff adds them
   at the end and says so. It never writes to GitHub: with `--out` it writes the new body and prints the
   `gh issue edit` command for the maintainer (the path relative to the repository, or to `~`). The date in the
-  table's note is the newest export's. The Limit column is the report's limit, with the others the windows ran under
+  table's note is the newest export's, with the count of the table's reports from other sources. The Source and Id
+  columns come from the mapping; a report in none of the inputs is "not in the inputs", one without a log "no log".
+  The Limit column is the report's limit, with the others the windows ran under
   and the limit at start when it differs.
 
-The output holds only what may be public (ids, versions, verdicts, the status of the reply, the dates of the report,
+A report that arrives twice (a RecompLauncher report also posted on GitHub) is one report: the mapping's `also`
+column on the main row names the other key (`github:#199`, or a bare RecompLauncher id), and every command counts it
+once, under the main row's source, taking what that one lacks (a log, a field) from the other. `--mapping FILE` (every
+command) reads another mapping.
+
+The output holds only what may be public (sources, refs, versions, verdicts, the status of the reply, the dates of the report,
 the system and its edition, CPU and GPU names, the driver, the RAM, numbers): the note is only searched, and the
-player's name, the replies and the logs' paths are never printed. The export itself
-stays in `work/`. Its test, `tools/tests/test_triage_reports.py`, builds a made-up export.
+player's name, the replies, the logs' paths and their `[kz-sys] env` line are never printed. The exports, the
+reports file and the saved logs stay in `work/`. Its test, `tools/tests/test_triage_reports.py`, builds made-up
+inputs of each kind.
 
 ## Testing them
 
