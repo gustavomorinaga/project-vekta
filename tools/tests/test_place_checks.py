@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest.mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
@@ -175,13 +176,15 @@ with tempfile.TemporaryDirectory() as tmp:
         return [ln for ln in out.splitlines() if "data_ps3.psarc" in ln and ln[:8].strip()]
 
     rows = cgf_run(3, True)
-    if os.name == "nt":
-        check(not any(ln.startswith("PENDING") for ln in rows), f"no PENDING on Windows: {rows}")
-    else:
-        check(len(rows) == 1 and rows[0].startswith("PENDING") and str(wk / "prep" / "data_ps3.psarc") in rows[0],
-              f"licence 3 with an RPCS3: PENDING, made in work/prep: {rows}")
-        rows = cgf_run(3, False)
-        check(len(rows) == 1 and rows[0].startswith("MISSING"), f"licence 3 and no RPCS3: refused before the build: {rows}")
+    check(len(rows) == 1 and rows[0].startswith("PENDING") and str(wk / "prep" / "data_ps3.psarc") in rows[0],
+          f"licence 3 with an RPCS3: PENDING, made in work/prep: {rows}")
+    # Windows too: the data step types the key into RPCS3's console there (console_feed.py)
+    game, cgf.GAME = cgf.GAME, str(pg)
+    with unittest.mock.patch.object(cgf.os, "name", "nt"):
+        check(cgf.pending_edat(), "licence 3 on Windows: pending for the data step, not refused")
+    cgf.GAME = game
+    rows = cgf_run(3, False)
+    check(len(rows) == 1 and rows[0].startswith("MISSING"), f"licence 3 and no RPCS3: refused before the build: {rows}")
     rows = cgf_run(2, True)
     check(len(rows) == 1 and rows[0].startswith("MISSING"), f"licence 2 (a Store copy, its .rap): still missing: {rows}")
 

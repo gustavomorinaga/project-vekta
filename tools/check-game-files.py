@@ -204,7 +204,7 @@ def pending_edat():
             head = f.read(12)
     except OSError:
         return False
-    return os.name != "nt" and head[:4] == b"NPD\0" and int.from_bytes(head[8:12], "big") == 3
+    return head[:4] == b"NPD\0" and int.from_bytes(head[8:12], "big") == 3
 
 
 def main():
