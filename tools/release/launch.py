@@ -639,12 +639,10 @@ INPUTS = (("game", "KZ_GAME"), ("eboot", "KZ_EBOOT"), ("psarc", "KZ_PSARC"))
 
 
 def is_disc(path):
-    """The Killzone Trilogy disc rather than an installed game folder: a package file (DATA000.PKG), or a folder with
-    the disc's PS3_GAME, PS3_EXTRA or PS3_DISC.SFB. RecompLauncher's one game box takes either (recomplauncher.json),
-    so a disc given as --game goes the --disc way."""
-    if os.path.isfile(path):
-        return path.lower().endswith(".pkg")
-    return any(os.path.exists(os.path.join(path, n)) for n in ("PS3_GAME", "PS3_EXTRA", "PS3_DISC.SFB"))
+    """rpcs3_disc.is_disc: RecompLauncher's one game box takes the disc or its package too (recomplauncher.json), so a
+    disc given as --game goes the --disc way."""
+    import rpcs3_disc
+    return rpcs3_disc.is_disc(path)
 
 
 def firstrun_args(root, a, environ=None):

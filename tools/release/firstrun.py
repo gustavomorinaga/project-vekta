@@ -1142,14 +1142,18 @@ SHOW_ME_HOW = """How to give the port your game (every step: docs/INSTALL.md, al
        (US NPUA80856 or European NPEA00418) with its licence.
     2. Choose "Use my RPCS3 install" here: your RPCS3 makes the copies the port needs, in this folder's work/prep.
        Nothing is written into the game's or RPCS3's folders.
+  No RPCS3? Choose "From my disc" and give your Killzone Trilogy disc copied to this PC (its folder, with PS3_EXTRA
+  in it, or the package PS3_EXTRA/.../DATA000.PKG) or a copy of the European Killzone disc (its folder, with
+  PS3_GAME in it). The official RPCS3 is downloaded into this folder's work/ to install and decrypt it there.
   Or, with the decrypted files you already have: choose "I have the files ready" and give the installed game
   folder and EBOOT.elf (docs/GETTING-FILES.md says what each must be)."""
 
 
 def offer_rpcs3(c, hint, ask=input, say=print):
-    """--interactive: "Use my RPCS3 install" (when RPCS3 has the game), "I have the files ready", "Show me how" or
-    "My RPCS3 is elsewhere" (the player types its folder, which is looked at instead of the usual places). True when
-    the paths came from RPCS3; False leaves them to the questions."""
+    """--interactive: "Use my RPCS3 install" (when RPCS3 has the game), "I have the files ready", "Show me how",
+    "My RPCS3 is elsewhere" (the player types its folder, which is looked at instead of the usual places) or "From my
+    disc" (use_disc; a disc or package typed as RPCS3's folder goes there too). True when the paths came from RPCS3
+    or the disc; False leaves them to the questions."""
     def look(h):
         r = rpcs3_import().resolve(h or None)
         if r["status"] == "ok":
@@ -1158,13 +1162,19 @@ def offer_rpcs3(c, hint, ask=input, say=print):
             say("Your RPCS3 cannot be used:\n" + "\n".join("  " + p["text"] for p in r["problems"])
                 if r["problems"] else "No RPCS3 with Killzone HD was found.")
         return r["status"] == "ok"
+    def disc(d):
+        probs = use_disc(c, d, say)
+        if probs:
+            say("The disc cannot be used:\n" + "\n".join("  " + p for p in probs))
+        return not probs
     found = look(hint)
     while True:
         say("  1. Use my RPCS3 install (it decrypts a copy of the game's EBOOT, and of a PlayStation Store copy's "
             "data archive, for the port)"
             + ("" if found else ": not available")
             + "\n  2. I have the files ready\n  3. Show me how"
-            + "\n  4. My RPCS3 is somewhere else: type its folder")
+            + "\n  4. My RPCS3 is somewhere else: type its folder"
+            + "\n  5. From my disc: type the folder of your disc copy, or its DATA000.PKG")
         got = ask(f"Your choice [{1 if found else 2}]: ").strip().lower()
         if got in ("3", "?", "h", "how"):
             say(SHOW_ME_HOW)
@@ -1172,13 +1182,25 @@ def offer_rpcs3(c, hint, ask=input, say=print):
         if got == "4":
             d = ask(RPCS3_FOLDER_QUESTION).strip().strip("'\"")
             if d:
-                hint = os.path.abspath(os.path.expanduser(d))
+                d = os.path.abspath(os.path.expanduser(d))
+                if rpcs3_disc().is_disc(d):   # the disc or its package, given where RPCS3's folder was asked
+                    say("That is a disc copy, not RPCS3's folder: the game is taken from the disc.")
+                    if disc(d):
+                        return True
+                    continue
+                hint = d
                 found = look(hint)
+            continue
+        if got == "5":
+            d = ask(DISC_QUESTION).strip().strip("'\"")
+            if d and disc(os.path.abspath(os.path.expanduser(d))):
+                return True
             continue
         if got in ("2", "n", "no") or (not got and not found):
             return False
         if not found:
-            say("RPCS3 cannot be used (above). Fix that and run this again, choose 4 to give its folder, or choose 2.")
+            say("RPCS3 cannot be used (above). Fix that and run this again, choose 4 to give its folder, 5 to take the "
+                "game from your disc, or 2.")
             continue
         probs = use_rpcs3(c, hint, say)
         if not probs:
@@ -1189,6 +1211,8 @@ def offer_rpcs3(c, hint, ask=input, say=print):
 
 RPCS3_FOLDER_QUESTION = ("RPCS3's folder: where rpcs3.exe is (a portable RPCS3), RPCS3's config folder (on Linux "
                          "~/.config/rpcs3), or the game folder RPCS3 installed (dev_hdd0/game/NPUA80856 or NPEA00418): ")
+DISC_QUESTION = ("Your disc copy: the Killzone Trilogy disc's folder (with PS3_EXTRA in it) or its DATA000.PKG, or the "
+                 "European Killzone disc's folder (with PS3_GAME in it): ")
 
 
 def ask_paths(paths, only=None, ask=input, say=print):

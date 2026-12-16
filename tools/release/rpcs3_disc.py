@@ -137,6 +137,15 @@ def sha256(path):
 
 
 # ---------------------------------------------------------------------------------------------- the package
+def is_disc(path):
+    """The Killzone Trilogy disc rather than an installed game or RPCS3 folder: a package file (DATA000.PKG), or a
+    folder with the disc's PS3_GAME, PS3_EXTRA or PS3_DISC.SFB (the European disc's copy too). Read by launch.py's
+    game box and firstrun.py's questions, which send it this way (prepare)."""
+    if os.path.isfile(path):
+        return path.lower().endswith(".pkg")
+    return any(os.path.exists(os.path.join(path, n)) for n in ("PS3_GAME", "PS3_EXTRA", "PS3_DISC.SFB"))
+
+
 def pkg_content_id(path):
     """The content ID in a PS3 package's header, or None when the file is not one."""
     try:

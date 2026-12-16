@@ -31,7 +31,8 @@ You need these files from your own game. No PS3 system software (firmware) is ne
 **Already playing it in RPCS3?** When RPCS3 has Killzone HD installed, the Linux folder's
 `./project-vekta` and the zip's `Project Vekta.exe` find them and use them without a question (the
 first run's questions, `scripts/run.sh` and `scripts\run.cmd`, offer the same ("Use my RPCS3 install", "I have the files
-ready", "Show me how", which lists these steps, or "My RPCS3 is somewhere else", which asks for its folder): your
+ready", "Show me how", which lists these steps, "My RPCS3 is somewhere else", which asks for its folder, or "From my
+disc", below; a disc folder or package typed as RPCS3's folder goes the disc's way too): your
 RPCS3 then decrypts a copy of `EBOOT.BIN` into the port's own `work\prep` folder, the data archive is read as it is, and you pick no file. The setup program offers the same on its "Your game" page ("Use my RPCS3
 install"), with a "Find RPCS3..." button for an RPCS3 it did not find by itself. Either way the folder can be where
 `rpcs3.exe` is, RPCS3's config folder, or the game folder RPCS3 installed (`dev_hdd0\game\NPUA80856`). On a fresh
@@ -42,7 +43,7 @@ unpack (by hand; the disc route below unpacks its own RPCS3 download by itself);
 **No RPCS3? Straight from the disc.** With the Killzone Trilogy disc copied to your PC (its folder, with
 `PS3_EXTRA` in it, or just the package `PS3_EXTRA\...\DATA000.PKG`), `Project Vekta.exe --disc FOLDER`,
 `./project-vekta --disc FOLDER`, `scripts/prepare.sh --disc FOLDER`, the setup's "Your game" page ("From my
-disc") and RecompLauncher's game box (given the disc's folder or the package) download the official RPCS3 (version
+disc"), the first run's questions ("From my disc") and RecompLauncher's game box (given the disc's folder or the package) download the official RPCS3 (version
 0.0.43-20640 from RPCS3's own GitHub releases, about 37 MB on Windows and 83 MB on Linux, checked by SHA-256) into
 the port's `work\toolchain-cache\rpcs3`. It installs the package into `work\prep\disc`, with no window and none of
 your settings, and decrypts a copy of `EBOOT.BIN` into `work\prep`. About 4 GB more disk is used; a minute or less
