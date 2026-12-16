@@ -5,6 +5,7 @@ files, names an encrypted file or the .edat given as the archive by what they ar
 passes on those lines as reasons; a port folder that was moved gets a fresh build and its saved paths pointed at the
 new place; the CPU line checks this CPU against the build's x86-64 level (KZ_MARCH). No game data."""
 import importlib.util
+import json
 import os
 import pathlib
 import subprocess
@@ -164,11 +165,17 @@ with tempfile.TemporaryDirectory() as tmp:
         (pg / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0" + (4).to_bytes(4, "big") +
                                                            licence.to_bytes(4, "big") + b"x" * 60)
         rp = bin_ / "rpcs3"
+        # Windows looks for no rpcs3 on PATH (rpcs3_import.find_exe): there the RPCS3 route's record names it
+        rec = wk / "prep" / "rpcs3-exe.json"
         if rpcs3:
             rp.write_text("#!/bin/sh\n")
             rp.chmod(0o755)
-        elif rp.exists():
-            rp.unlink()
+            if os.name == "nt":
+                rec.parent.mkdir(parents=True, exist_ok=True)
+                rec.write_text(json.dumps([str(rp)]))
+        else:
+            rp.unlink(missing_ok=True)
+            rec.unlink(missing_ok=True)
         env = dict(os.environ, KZ_GAME=str(pg), KZ_EBOOT=str(tmp / "none"), KZ_PSARC=str(tmp / "none.psarc"),
                    PATH=str(bin_), HOME=str(tmp / "pending"))
         out = subprocess.run([sys.executable, str(ROOT / "tools" / "check-game-files.py"), "--quick", "--work",
