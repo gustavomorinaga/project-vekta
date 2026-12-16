@@ -5,24 +5,30 @@
 
 Why: on Windows, RPCS3's --decrypt does not read the key it asks for from its standard input. It attaches to its
 parent's console (or opens a new one when the parent has none) and reads the console input, CONIN$, one word at a
-time; an empty read (end of file) ends the run. Read for behaviour only in RPCS3's rpcs3/rpcs3.cpp (the --decrypt
-branch) and rpcs3/util/console.cpp (attach_console), commit 1808e241d7b1bfb1c521e392b4c51a7d5494e9ca, the pinned
-0.0.43-20640 build of tools/release/rpcs3_disc.py; RPCS3 is GPL-2.0 and nothing of it is copied here.
+time; an empty read (end of file) ends the run, and a refused key gets the question again. Read for behaviour only in
+RPCS3's rpcs3/rpcs3.cpp (the --decrypt branch) and rpcs3/util/console.cpp (attach_console), commit
+1808e241d7b1bfb1c521e392b4c51a7d5494e9ca, the pinned 0.0.43-20640 build of tools/release/rpcs3_disc.py; RPCS3 is
+GPL-2.0 and nothing of it is copied here.
 
 How: rpcs3_import._run_one starts this script with CREATE_NO_WINDOW: a console of its own with no window, so none is
 shown and none is handed to Windows Terminal.
-It reads the line from its standard input, turns the console's echo off, puts the line, Enter, then Ctrl+Z and Enter
-(end of file: RPCS3 asks again after a wrong key) into the console's input buffer (WriteConsoleInputW), and starts
-the program, which attaches to this console as its parent's and reads those keys. When the program ends, the text it
-wrote on the console goes to standard output and this script exits with its code. The line goes to no file, command
-line or environment, and with the echo off not to the console's screen either (the script refuses to type it when
-the echo cannot be turned off). Standard library only.
+It reads the line from its standard input, turns the console's echo off, puts the line and Enter into the console's
+input buffer (WriteConsoleInputW), and starts the program, which attaches to this console as its parent's and reads
+those keys. When the program asks for the key a second time (RPCS3's ASK on the screen twice: the key was refused),
+this script ends it. Typing Ctrl+Z after the key does not stop it on Windows: the C runtime hands a console reader
+Ctrl+Z as a character, not end of file (Wine's ends the read), so RPCS3 waited for another key until the watchdog
+(tools/tests/test_console_feed.py's stand-in on a Windows 11 machine, 2026-12-16). When the program ends, the text it
+wrote on the console goes to standard output and this script exits with its code (1 when it was ended). The line goes
+to no file, command line or environment, and with the echo off not to the console's screen either (the script refuses
+to type it when the echo cannot be turned off). Standard library only.
 
 kill_on_close(handle): the caller's own guard (rpcs3_import, tools/kzbuild.py): a process put in a job that ends it,
 and every process it starts, when the job's handle is closed or the caller ends, even by TerminateProcess.
 """
 import subprocess
 import sys
+
+ASK = "Enter KLIC of "   # RPCS3's question (rpcs3.cpp, see above); a second one means the key was refused
 
 if sys.platform == "win32":
     import ctypes
@@ -71,7 +77,7 @@ if sys.platform == "win32":
 
 GENERIC_RW, SHARE_RW, OPEN_EXISTING = 0xC0000000, 3, 3
 ENABLE_ECHO_INPUT = 0x0004
-KEY_EVENT, VK_RETURN, VK_Z, LEFT_CTRL_PRESSED = 1, 0x0D, 0x5A, 0x0008
+KEY_EVENT, VK_RETURN = 1, 0x0D
 
 
 def python_exe():
@@ -98,16 +104,15 @@ def close(handle):
 
 
 def _keys(text):
-    """The key events (down, up) that type text; '\\r' is Enter, '\\x1a' is Ctrl+Z."""
+    """The key events (down, up) that type text; '\\r' is Enter."""
     recs = (INPUT_RECORD * (2 * len(text)))()
     for i, ch in enumerate(text):
-        vk = VK_RETURN if ch == "\r" else VK_Z if ch == "\x1a" else 0
+        vk = VK_RETURN if ch == "\r" else 0
         for j, down in enumerate((True, False)):
             r = recs[2 * i + j]
             r.EventType = KEY_EVENT
             r.Event.bKeyDown, r.Event.wRepeatCount, r.Event.wVirtualKeyCode = down, 1, vk
             r.Event.UnicodeChar = ch
-            r.Event.dwControlKeyState = LEFT_CTRL_PRESSED if ch == "\x1a" else 0
     return recs
 
 
@@ -120,7 +125,7 @@ def _type(line):
         if not K.GetConsoleMode(con, ctypes.byref(mode)) or \
                 not K.SetConsoleMode(con, mode.value & ~ENABLE_ECHO_INPUT):   # the line is never drawn on the console
             raise OSError(ctypes.get_last_error(), "the console's echo could not be turned off")
-        recs = _keys(line + "\r\x1a\r")
+        recs = _keys(line + "\r")
         n = W.DWORD()
         if not K.WriteConsoleInputW(con, recs, len(recs), ctypes.byref(n)) or n.value != len(recs):
             raise OSError(ctypes.get_last_error(), "WriteConsoleInputW")
@@ -164,7 +169,14 @@ def main(argv):
     del line
     # shortcut: the watchdog or a stop kills this script here, so a hung RPCS3's console text is not in the log;
     # give this script its own deadline below the watchdog if a hang on Windows needs that text.
-    rc = subprocess.call(argv[1:], stdin=subprocess.DEVNULL)   # attaches to this console (rpcs3.cpp, see above)
+    proc = subprocess.Popen(argv[1:], stdin=subprocess.DEVNULL)   # attaches to this console (rpcs3.cpp, see above)
+    while True:
+        try:
+            rc = proc.wait(0.25)
+            break
+        except subprocess.TimeoutExpired:
+            if _screen().count(ASK) > 1:   # the key was refused and RPCS3 waits for another: end it
+                proc.kill()
     text = _screen()
     if text:
         print(text, flush=True)

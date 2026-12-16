@@ -8,7 +8,8 @@
     --decrypt does): through console_feed.py's hidden console. Without that feed the fake never gets the key;
   - a line of RPCS3's wider than the console comes out on one line of the log (the wrapped rows joined);
   - the key is not on the console's screen (echo off), so not in the kept log;
-  - a word that is not a key is followed by end of file (Ctrl+Z), so RPCS3 stops at once instead of at the watchdog;
+  - a word that is not a key: console_feed ends RPCS3 when it asks again, at once instead of at the watchdog (Ctrl+Z
+    is no end of file for a console reader on Windows);
   - the watchdog's stop also ends the RPCS3 under console_feed (its job).
 
     wine python.exe tools/tests/test_console_feed.py FAKE_RPCS3.exe FAKE_GAME.exe
@@ -92,7 +93,7 @@ def main(rpcs3, game):
 
         src, rc, timed_out, text, secs = run(rpcs3, tmp, "wrong", "not-a-key", watchdog=60)
         check(not timed_out and secs < 30 and not os.path.exists(src + ".unedat") and "retrying" in text,
-              f"a refused key is followed by end of file: RPCS3 stops at once ({secs:.1f} s)")
+              f"a refused key: RPCS3 is ended when it asks again, not at the watchdog ({secs:.1f} s)")
 
         os.environ["FAKE_RPCS3_HANG"] = "1"
         src, rc, timed_out, text, secs = run(rpcs3, tmp, "hang", key, watchdog=5)
