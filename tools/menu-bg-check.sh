@@ -18,7 +18,7 @@ if pgrep -x KZ1HD >/dev/null 2>&1; then echo "menu-bg-check: the game is running
 out="$KZ_WORK/menu-bg-check"
 rm -rf "$out"; mkdir -p "$out/frames"
 cp -a "$KZ_VFS" "$out/vfs"
-rm -rf "$out/vfs/gamedata/dev_hdd0/home/00000001/savedata/NPUA80856"
+for t in NPUA80856 BCUS98116 NPEA00418 BCES01743; do rm -rf "$out/vfs/gamedata/dev_hdd0/home/00000001/savedata/$t"; done
 trap 'rm -rf "$out/vfs"' EXIT
 # Fresh profile to Level 1 (docs/dev/testing.md), then per cycle: pause, Debug Options (UP from Resume), X, DOWN x6
 # to Next Level, RIGHT (Yes), CIRCLE twice (resume), and X on VICTORY's Continue.

@@ -5,7 +5,7 @@
  * (tools/tests/test_pc_rates.c).
  *
  * Frame-rate limit. The game clock (KZ_TICK_HZ, main.cpp) runs at the limit;
- * the game sees the PS3's 59.94 vblanks below 100 (part of its logic counts
+ * the game sees the PS3's 59.94 vblanks below 100 (PSGL's flip wait counts
  * them); the flip cadence (KZ_VBLANK_HZ) is the rate the FIFO drains one
  * frame per tick of. Below 100 the cadence is the PS3's 59.94 in every V-Sync
  * mode, a whole number of ticks per game frame: on a 144 Hz cadence a 60 Hz
@@ -16,8 +16,13 @@
  * cadence is 144 in menus and menu_mouse raises it in play (pcoptions.cpp).
  * 0 is Unlimited: the clock at 1000 Hz, one tick per millisecond of the
  * game's own timer (func_0021C0F8 counts whole ms), its finest; the frame rate
- * is then the PC's. ASSUMPTION: the game's vblank-counting logic takes 1000 a
- * second as it takes 144 (checked in play, not in the code).
+ * is then the PC's. No game logic counts vblanks, so 1000 a second does to it
+ * what 144 does (read in the EBOOT and the lift, 2026-12-11; in play since
+ * 0.7.0): game time is the time base (func_0021C0F8 through the ms timer
+ * func_0001D1D0), and the one vblank handler, PSGL's func_00360DC4 (given to
+ * cellGcmSetVBlankHandler at 0x3643D4), only steps PSGL's wait for a flip
+ * (the word at *0x1321EA8 + 4) and calls a hook at *0x1321EA4 + 0x23C, which
+ * is 0 in the camp1, ghost2, mp1 and mp2x snapshots (work/re-kb runtime).
  *
  * Mouse look. player_look adds the counts times one constant to the
  * controller's turn rates, +0xA8 (yaw) and +0xAC (pitch), after the game's
@@ -27,12 +32,16 @@
  * Hz (#121, wave 1), the one constant gave
  *     yaw   0.04365 deg/count
  *     pitch 0.01184 deg/count (0.271 of yaw)
- * The pitch angle (player+0x14C) is written by func_002DE680 from its
- * accumulator at player+0x154; where the factor between the axes comes from
- * was not found in the code (a read of *(player+8) +0xB0, a divisor on one of
- * func_002DE680's paths, gave no usable float in play). The yaw constant stays
- * as in 0.7.0; pitch gets it times KZ_LOOK_PITCH_SCALE, so both axes turn the
- * same degrees per count. ASSUMPTION: the scale is the measured ratio.
+ * The factor between the axes is in the code (work/re-kb note 31, 1.1 and
+ * 1.4): yaw turns the heading by +0x84 / 0.93 x MaxTurnSpeed (120 deg/s)
+ * twice, in FirstPerson::FrameUpdate func_001FA698 and a frame later in
+ * HumanoidActor::v58 func_00229ED0, 4.50 rad/s per unit; pitch moves the view
+ * pitch, FirstPerson +0x14C (func_001F9B30, SetPitch func_001F6538), once, by
+ * +0x88 x the weapon's aim pitch speed (weapon +0x28, its MaxAimPitchSpeed:
+ * 1.22 rad/s for the M82). 4.50 / 1.22 = 3.69, the measured 3.687 to 0.1 %.
+ * The yaw constant stays as in 0.7.0; pitch gets it times KZ_LOOK_PITCH_SCALE,
+ * so both axes turn the same degrees per count with that weapon; a weapon with
+ * another pitch speed pitches faster or slower, with the stick as well.
  */
 #ifndef KZ_PC_RATES_H
 #define KZ_PC_RATES_H
@@ -68,14 +77,14 @@ static inline double pc_flip_hz(int fps_limit) { return pc_tick_hz(fps_limit) >=
  * Yaw's turn of a frame's rate is also shared with the next frame: the player
  * turns at the mean of this frame's rate and the last one's, so a rate r set
  * on a frame of n1 ticks, followed by one of n2, turns r x (n1 + n2) / 2.
- * Measured, not found in the code: at Unlimited (2026-11-26, 20 bursts of
+ * Measured, and in the code the two turners above: at Unlimited (2026-11-26, 20 bursts of
  * +-1000 counts, the look's own +0x68 and the player's matrix logged at every
  * call) every burst turned 21.826 deg (half of 43.652) on its frame and
  * 21.826 x n2 / n1 on the next, to 0.01 deg; +0x68 equalled +0x6C - +0x70 on
  * all 5332 frames but one. With 1/n1 alone a burst came out n2/n1 off, up to
  * 14 % at 1000 Hz (frames of 7 to 11 ticks); at 60 and 144 frames are mostly
  * 1 tick and it hardly showed. Pitch has no such mean (it is integrated on
- * its own, player +0x154 to +0x14C in func_002DE680): its bursts and sweeps
+ * its own, into FirstPerson +0x14C in func_001F9B30): its bursts and sweeps
  * turned 0.04366 deg/count at every rate with 1/n alone, and the yaw scheme
  * below on pitch lost up to 60 % of a burst at 144 (both measured 2026-11-26).
  *

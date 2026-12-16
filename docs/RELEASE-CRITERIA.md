@@ -1,9 +1,9 @@
 # Release criteria
 
-Project Vekta has no release and no release date. Versions below 1.0.0 are previews: **v0.x = preview**, published
-as GitHub pre-releases, each saying what is missing. **v1.0.0 = the whole campaign playable start to finish, on Linux
-and on Windows, at a steady 60 frames per second on the default settings.** This list, not a date, is what a release
-is measured against. The first preview will be v0.1.0.
+Project Vekta has no 1.0.0 release and no date for one. Versions below 1.0.0 are previews: **v0.x = preview**,
+published as GitHub pre-releases, each saying what is missing. **v1.0.0 = the whole campaign playable start to
+finish, on Linux and on Windows, at a steady 60 frames per second on the default settings.** This list, not a date,
+is what a release is measured against. The first preview was v0.1.0 (2026-10-31).
 
 ## Gates for a v0.x tag (preview)
 

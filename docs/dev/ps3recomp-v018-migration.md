@@ -118,8 +118,9 @@ to 130 frame pairs, under load or strafing.
 - Improves it, according to the maintainer: `KZ_JM_SKIP_US=10` together with the fix above. Cost in Level 7: 10 µs
   about 111 fps; 3 and 5 µs cost nothing (127 fps, the same as 0). Still a manual option. Left to test: 3 and 5 µs in
   the yard; if 5 fixes it, it can be on by default for free.
-- `KZ_JM_GFX_SYNC_US` (an experiment, off): holds the last job of each `jm_post` list until `jm_gfx` is idle. In our
-  runs it never waited: `jm_gfx` was always idle at that point. What the 10 µs do is give the whole frame slack, not
-  cover a visible sync point.
+- `KZ_JM_GFX_SYNC_US` (an experiment, off, removed in 0.9.0): held the last job of each `jm_post` list until `jm_gfx`
+  was idle. It never waited: the test for the last job never matched (each group of jobs ends with a barrier), and
+  at that point `jm_gfx` has just been emptied by the game. What the 10 µs do is give the whole frame slack. The
+  cause and the fix that replaced it: [weapon-skin-sync.md](weapon-skin-sync.md).
 - Next step, if picked up again: a checkpoint near the yard (to reproduce it), and in the binary, the order on the PPU
   between the wait for `jm_post`, the write of the weapon's bone matrices and the kick of `jm_gfx`.
