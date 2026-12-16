@@ -51,10 +51,16 @@ tools/tests/test_trophy_notice.sh
 tools/tests/test_trophy_list.sh
 tools/tests/test_rl_bridge.sh
 tools/tests/test_view_flat.sh
+tools/tests/test_stall_log.sh
+tools/tests/test_triage.py
+tools/tests/test_triage_reports.py
 tools/tests/test_prof_trigger.sh
 tools/tests/test_route_rebase.sh
+tools/tests/test_route_accept.py
+tools/tests/test_route_refuse.sh
 tools/tests/test_store_journal.sh
 tools/tests/test_frame_wait.sh
+tools/tests/test_skin_sync.sh
 tools/tests/test_lua_states.sh
 tools/tests/test_debug_give.sh
 tools/tests/test_debug_god.sh
@@ -82,6 +88,7 @@ tools/tests/test_view_aspect.sh
 tools/tests/test_post.sh
 tools/tests/test_vk_debug.sh
 tools/tests/test_vk_driver.sh
+tools/tests/test_vk_device_pick.sh
 tools/tests/test_vk_breadcrumbs.sh
 tools/tests/test_pc_deps.sh
 tools/tests/test_edat_cache.sh
@@ -111,3 +118,4 @@ tools/tests/test_vk_disk_cache.sh
 tools/tests/test_vk_wsi.sh
 tools/tests/test_vk_pcache_lock.sh
 tools/tests/test_vk_pcache_saved.sh
+tools/tests/test_savedata_autosave2.sh

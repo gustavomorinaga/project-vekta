@@ -191,7 +191,8 @@ on a recorded route and reports the paired difference; routes recorded by playin
   (`ROUTE_SAVE`, a test `KZ_VFS`; it refuses `work/vfs`); `tools/perf/ab.sh <A> <B> <route> <n> <pairs> <out dir>`: A and
   B alternately, each run under `BENCH_LOCK` (`A_ENV`/`B_ENV` for a switch on one binary), then
   `tools/perf/ab_report.py`: per run fps, lows, p50/p99, the main thread's CPU per frame and the machine's load, and
-  B − A with a 95 % interval.
+  B − A with a 95 % interval over the pairs whose runs both replayed with an outcome the route registry
+  (`tools/perf/routes.tsv`) accepts; any other run fails the report (exit 1).
 - Native PPU functions: `KZ_NATIVE_VERIFY=1` checks them against their lifted bodies (with a `-DKZ_STORE_JOURNAL=ON`
   build for those with wide effects), `KZ_NATIVE_PSGL=0` turns the native PSGL ones off
   ([performance.md](performance.md)).
@@ -205,3 +206,16 @@ The draw engine keeps the converted vertices of repeated draws in GPU memory (pa
 `PS3RECOMP_ENG_VCACHE=0` converts every draw again, as before; `PS3RECOMP_ENG_VCACHE_STATS=1` prints the hit rate
 every 300 frames; `PS3RECOMP_ENG_VCACHE_VERIFY=1` converts every hit anyway and compares it with the stored copy byte
 for byte (`vertex cache verify: N hits checked, M differed`; a copy that differs is not drawn).
+
+## Host tests seen failing once
+
+Three host tests failed once on another machine and were not changed. What was tried (2026-12-11, NITRO: Ubuntu,
+GCC 13, clang, SDL 2.30), so the next failure starts from here:
+
+- `test_crash_report.sh` with clang: not reproduced in 27 runs (15 in a row, 12 four at a time beside the sanitizer
+  suite).
+- `test_vk_driver.sh` under GCC 16: GCC 13 passes. With `-Wformat-truncation=2` it warns on `rsx_vk_driver.h` lines
+  50 to 56, the `snprintf` into the test's deliberately small `tiny[4]` buffer, so GCC 16 probably warns there by
+  default and `-Werror` stops the build (inferred; GCC 16 not tried).
+- `test_pad_rawinput.sh` on Arch: passes with SDL 2.30. The failing machine probably had sdl2-compat over SDL 3
+  (inferred; not tried).

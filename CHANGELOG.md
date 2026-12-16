@@ -12,6 +12,45 @@ program and folder that build it. Until a release that calls itself playable
   line, as on Linux (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded
   from its own page, not shipped with the port), read by `tools/perf/frametimes.py` (docs/dev/measuring.md).
+- `play.log` now has a `[kz-stall]` line for every frame of 50 ms or more, saying what the game was doing meanwhile:
+  building a shader program or a pipeline, creating textures, a movie, a menu or loading screen, or none of those.
+  A long wait for one shader gets its own `[rsx stall]` line. A stutter report then shows whether it came from the
+  shader cache, a burst of new textures or something else. `KZ_STALL_MS` changes the limits or turns the lines off
+  ([docs/dev/measuring.md](docs/dev/measuring.md)).
+
+### Changed
+- The roadmap no longer plans FSR Frame Generation, and its shadows item is gone: the levels captured draw no shadow
+  maps whose resolution or distance could be raised ([docs/dev/frame-map.md](docs/dev/frame-map.md)). The known
+  issues are brought up to 0.8.2, with the first-person weapon shaking at 60 fps reported on a slower PC (#121) and
+  the Intel crash fix still waiting for its reporter (#208).
+
+### Fixed
+- Windows on Snapdragon laptops (Adreno GPUs) no longer freeze on the Select Character screen (#233). Qualcomm's
+  own Vulkan driver never finished the frames that draw the character models; the game now uses Microsoft's Vulkan
+  over Direct3D 12 for the same GPU there, which a tester played level 1 on at 60 fps (patch 2114). Anti-aliasing
+  (MLAA) cannot run in that mode, so its row is greyed. `PS3RECOMP_VK_QUALCOMM_NATIVE=1` keeps Qualcomm's driver.
+- A build stopped or cut by a crash or a power failure while it translates the game's code no longer leaves half of
+  that code behind: it is written beside the old one and moved in only when complete, after it is safely on the
+  disk. `tools/lift.sh` and `tools/build.sh` run by hand now take as many jobs as the first build does (from free
+  memory and physical cores) instead of every thread; `KZ_JOBS` still sets the number.
+- The shader cache no longer loses pipelines or grows without end (patch 2113). A pipeline list cut short, by a run
+  that ended while it was writing, lost every pipeline added after it, so those were compiled again in every later
+  run; some pipelines were also added again on every run. The list is now cleaned when the game starts. On Windows,
+  compiled shaders no listed pipeline uses (left behind by an update, for example) are removed after 30 days; Linux
+  keeps them, because its cache folder (`~/.cache/ps3recomp-vk`) may be shared with other builds.
+- A probable cause of the first-person weapon shaking or showing another frame's pose on a slow or busy processor is
+  addressed; the weapon was not yet checked frame by frame. The game wrote the next frame's bone matrices while the
+  previous frame's skinning jobs could still be waiting, at 60 fps too (similar to report 5 in #121). Each frame now
+  waits for those jobs before its first bone-matrix write (at most 10 ms, `KZ_SKIN_SYNC_US`). In the chapter 9 yard
+  with the game on two cores, the frames simulated with skinning still pending fell from about 7,500 to 3 to 7 in a
+  13,745-frame replay at 60 fps, with the same frame rate as 0.8.2; at 144 Hz, where two cores are the limit, it
+  ran about 1 % slower than 0.8.2, less than the spread between runs (2026-12-11). The old
+  `KZ_JM_GFX_SYNC_US` experiment, which never waited, is removed.
+- Progress is loaded back on Windows (#219: with the European edition, every start began again at Level 1). The
+  game's autosaves were written straight into `savedata` with an empty name instead of its own folder
+  (`savedata/NPEA00418`), where the game never looked for them: the port read the folder's name twice, and on a PC
+  where Windows placed the game's memory low the second read found nothing (patch 3042). Saves already written
+  there can be moved into the game's folder by hand.
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 

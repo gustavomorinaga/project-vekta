@@ -1,0 +1,19 @@
+# Known problems in players' logs, for tools/triage.py. One row per problem, tab-separated:
+#   id      a short name, kebab-case
+#   issue   the GitHub issue (#NNN), or - when none
+#   match   Python regular expressions (multiline), separated by " && ": the row matches when every one is found
+#           somewhere in the log (a support package: in any of its text files)
+#   what    one line for the maintainer: what it is and where it stands
+# Rows are tried in order and every match is reported. Keep the expressions on the log lines' fixed text, never on a
+# player's paths or names. A new row comes with a case in tools/tests/test_triage.py.
+id	issue	match	what
+mlaa-amd-compile	#129	amdvlk64\.dll && vk_mlaa_build	AMD's Windows driver closed the game while compiling the MLAA pass; 0.7.0 builds the 32-bit form on AMD (patch 2087) and leaves MLAA out after a compile that did not return (patch 2086)
+mlaa-left-out	#129	\[RSX vulkan\] the MLAA pass: its compile did not return on this driver last time	the MLAA compile did not return on this driver in an earlier run, so MLAA is left out (patch 2086); PS3RECOMP_MLAA_BUILD=1 tries again
+amd-driver-crash	#129	\[kz-crash\] (?:module: |#\d+ )amdvlk64\.dll	a crash inside AMD's Windows Vulkan driver; compare with #129 (RX 5000/6000, Level 1)
+fifo-freeze	#199	\[cellGcmSys\] FIFO resync \( && \[kz-hang\] begin	a freeze after the GCM command stream was skipped ahead; 0.8.1 gives the game the fences of the skipped part (patches 2103, 2105)
+fifo-resync	#199	\[cellGcmSys\] FIFO resync \(	the GCM command stream was skipped ahead (a lost frame); before 0.8.1 it could freeze the game for good
+device-lost	-	\[RSX vulkan\] device lost in 	the GPU was lost (driver reset or crash): look for the breadcrumbs and the driver's events
+sdl2-path-space	#195	linux-deps-build/sdl2/libSDL2\.so"?: No such file or directory	Linux folder: the libraries' build failed in a path with a space; fixed in 0.8.1
+moved-folder	#193	The build did not start \(no word from it in two minutes\)	the setup saw no word from the build: before 0.8.1, a port folder moved to another drive kept stale saved paths
+moved-folder-healed	#193	the port folder was moved or renamed \(it was |The port folder was moved	the first run found a moved port folder and pointed the saved paths at the new one (0.8.1)
+no-param-sfo	#202	No PARAM\.SFO in this folder	setup: the folder given is not the installed game (a disc copy, an .iso or a European PS3_GAME); 0.8.1 names the way to take it
