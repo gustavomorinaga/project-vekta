@@ -5,13 +5,13 @@ RPCS3).
     console_feed.py -- PROGRAM [ARGS...]      (the line comes on standard input, a pipe)
 
 Why: on Windows, RPCS3's --decrypt attaches to its parent's console (or opens a new one when the parent has none) and
-writes its questions there, but it reads the key it asks for from the standard input it was started with, one word at
-a time; an empty read (end of file) ends the run, and a refused key gets the question again. A key typed into the
+writes its questions there, but it reads the key it asks for from the standard input it was started with, one word at a
+time; an empty read (end of file) ends the run, and a refused key gets the question again. A key typed into the
 console's input (CONIN$) never reaches it: RPCS3 moves its input to the console only in a step it skips when it has
-already attached a console for its log, which it has by then. Seen on a Windows 11 machine with the pinned 0.0.43-20640 build of
-tools/release/rpcs3_disc.py and the player's RPCS3 (2026-12-16: a key typed there, RPCS3 read end of file at once and
-ended with 0); read for behaviour only in RPCS3's rpcs3/rpcs3.cpp (the --decrypt branch) and rpcs3/util/console.cpp,
-master 9b8974d. RPCS3 is GPL-2.0 and nothing of it is copied here.
+already attached a console for its log, which it has by then. Seen on a Windows 11 machine with the pinned 0.0.43-20640
+build of tools/release/rpcs3_disc.py and the player's RPCS3 (2026-12-16: a key typed there, RPCS3 read end of file at
+once and ended with 0); read for behaviour only in RPCS3's rpcs3/rpcs3.cpp (the --decrypt branch) and
+rpcs3/util/console.cpp, master 9b8974d. RPCS3 is GPL-2.0 and nothing of it is copied here.
 
 How: rpcs3_import._run_one starts this script with CREATE_NO_WINDOW: a console of its own with no window, so none is
 shown and none is handed to Windows Terminal. It reads the line from its standard input, starts the program on this

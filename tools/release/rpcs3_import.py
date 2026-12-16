@@ -576,8 +576,8 @@ def _place(src, copy):
 def decrypt(exe, sources, prep, watchdog=WATCHDOG, log=None, hdd0=None, step=None, title=TITLE, key=None):
     """Copies each (source path, (in name, out name, size, sha)) into prep/in, runs RPCS3 --decrypt on each copy and
     checks each output. hdd0: the player's dev_hdd0, for the licence RPCS3 may need (see _exdata_copies). key: the
-    32 hex digits of the key the game passed (tools/kzbuild.py data), given on RPCS3's input (on Windows typed
-    into its console; see the docstring) and kept out of every file. Returns {"ok", "files": {out name: path}, "problems"}. The copies and
+    32 hex digits of the key the game passed (tools/kzbuild.py data), given on RPCS3's input (on Windows through
+    console_feed.py; see the docstring) and kept out of every file. Returns {"ok", "files": {out name: path}, "problems"}. The copies and
     RPCS3's settings are removed afterwards, also after an error; the good outputs are moved to prep; RPCS3's own
     lines are kept in prep/rpcs3-decrypt.log."""
     try:

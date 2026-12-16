@@ -6,10 +6,10 @@
   - rpcs3_import._run_one(key=) gets that key to an RPCS3 that writes on its parent's console but reads the key from
     the standard input it was started with, never from CONIN$ (fake_rpcs3_console.exe, a GUI program, as rpcs3.exe
     --decrypt was seen to on Windows 11 on 2026-12-16): through console_feed.py, which runs it in a hidden console
-    with the key on a pipe. A key typed into that console (the feed before 2026-12-16) never reaches the fake, as it never
-    reached the real RPCS3;
+    with the key on a pipe. A key typed into that console (the feed before 2026-12-16) never reaches the fake, as it
+    never reached the real RPCS3;
   - a line of RPCS3's wider than the console comes out on one line of the log (the wrapped rows joined);
-  - the key is not on the console's screen (echo off), so not in the kept log;
+  - the key is not on the console's screen (it goes only through pipes), so not in the kept log;
   - a word that is not a key: RPCS3 asks again and stops at once (end of file on the pipe, or console_feed ends it
     when the question comes a second time), not at the watchdog;
   - the watchdog's stop also ends the RPCS3 under console_feed (its job).
