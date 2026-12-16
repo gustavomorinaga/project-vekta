@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-247 switches: 107 read in `port/kz1hd/`, 146 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 73 named in no doc.
+246 switches: 106 read in `port/kz1hd/`, 146 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -28,7 +28,6 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_CRASH_TEST` | [crash_report.c](../../port/kz1hd/crash_report.c); [main.cpp](../../port/kz1hd/main.cpp) | [crash-reports.md](crash-reports.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_CRASH_TEST_DELAY` | [crash_report.c](../../port/kz1hd/crash_report.c) | [crash-reports.md](crash-reports.md), [testing.md](testing.md) |
 | `KZ_CRASH_WER` | [crash_report.c](../../port/kz1hd/crash_report.c) | [crash-reports.md](crash-reports.md) |
-| `KZ_CTX_FRAME_END_SLEEP_MS` | [native_ppu/zz_stress_frame_end.cpp](../../port/kz1hd/native_ppu/zz_stress_frame_end.cpp) |  |
 | `KZ_DEBUG_GIVE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_DEBUG_GOD` | [main.cpp](../../port/kz1hd/main.cpp) | [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_DEBUG_MENU` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [trophies.md](trophies.md) |
