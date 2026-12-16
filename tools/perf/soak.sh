@@ -32,7 +32,8 @@ pid=$(cat "$pidfile")
 echo "t_s,rss_mb,threads,fds,vram_mb,loops" > "$out/samples.csv"
 t0=$(date +%s); end=$((t0 + $(awk "BEGIN{printf \"%d\", $hours * 3600}")))
 while kill -0 "$pid" 2>/dev/null && [ "$(date +%s)" -lt "$end" ]; do
-    rss=$(awk '/^VmRSS/{print $2/1024}' "/proc/$pid/status" 2>/dev/null)
+    # C locale: mawk prints the user's decimal comma (pt_BR), which splits the CSV row
+    rss=$(LC_ALL=C awk '/^VmRSS/{print $2/1024}' "/proc/$pid/status" 2>/dev/null)
     thr=$(awk '/^Threads/{print $2}' "/proc/$pid/status" 2>/dev/null)
     fds=$(find "/proc/$pid/fd" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)
     # the process table of nvidia-smi: "... <pid> <type> <name> <n>MiB |"

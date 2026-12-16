@@ -168,8 +168,9 @@ def edition_of(title):
 # file, and no other byte differs (with the word put back the SHA-256 is the EU edition's, EDITIONS above).
 PROC_PARAM_TYPE = 0x60000001
 PROC_PARAM_MAGIC = 0x13BCC5F6
-# The EU EBOOT's SDK version (measured as above). ASSUMPTION: the US EBOOT's is the same (not measured: no US copy
-# was at hand). Nothing rests on it: a file is only taken when its SHA-256, with this word in place, is the tested one.
+# The SDK version of both tested EBOOTs: the EU one's measured as above, the US one's (NPUA80856, the SHA-256 in
+# EDITIONS) measured 2026-12-11 with sdk_version_at: 0x00410001 at file offset 0x5AC38C. Nothing rests on it: a file
+# is only taken when its SHA-256, with this word in place, is the tested one.
 SDK_VERSION = 0x00410001
 
 
@@ -313,6 +314,7 @@ NOT_ADDRESSES = {
     "port/kz1hd/native/6b71.c": {0x10000},                                # an SPU local-store bound
     "port/kz1hd/native/flashmp3.c": {0x40000, 0x10600, 0x10000, 0x10010, 0x103E0, 0x10460, 0x10480},   # SPU ELF layout
     "port/kz1hd/native/jm.c": {0x10000, 0xF1000},
+    "port/kz1hd/native/skin_sync.h": {0x10000},                           # the guest address floor, a ticket bound
     "port/kz1hd/native/mlaa_ref.c": {0x7FFFF},                            # a mask                         # a size, guest bound; an RSX IO offset
     "port/kz1hd/native_ppu/hud.cpp": {0x10000},                           # a stack span
     "port/kz1hd/native_ppu/psgl_vp.cpp": {0x81E9C, 0x41FF0, 0x41EF8, 0x41478, 0x41FF4, 0x141EFC, 0x441EFC, 0x341EFC,

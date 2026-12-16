@@ -188,6 +188,65 @@ with tempfile.TemporaryDirectory() as tmp:
     check(not (root / "work" / "lift" / "gen" / "old_recomp_099.cpp").exists(),
           "a lift leaves no source of an earlier lift in work/lift/gen")
     check(not (root / "work" / "fw").exists(), "a lift removes the firmware libsre's work/fw of earlier versions")
+    # CO3: a lift cut short leaves the last complete lift in place, never half a folder
+    gen, spu = root / "work" / "lift" / "gen", root / "work" / "lift" / "spu"
+    (gen / "ppu_recomp_000.cpp").write_text("int whole;\n")
+    (spu / "spu_workloads.c").write_text("int whole;\n")
+    regcache = pt / "tools" / "ppu_regcache.py"
+    regcache.write_text("import sys\nsys.exit(1)\n")
+    try:
+        kzbuild.cmd_lift(e, None)
+        check(False, "a failing PPU step fails the lift")
+    except kzbuild.Fail:
+        pass
+    regcache.write_text(STUB)
+    check((gen / "ppu_recomp_000.cpp").read_text() == "int whole;\n" and not (gen / "old_recomp_099.cpp").exists()
+          and (spu / "spu_workloads.c").read_text() == "int whole;\n",
+          "a lift that failed half-way leaves the last lift's gen and spu as they were")
+    # the PPU half done, the SPU half failing: the new gen must not move in beside the old spu (a mixed lift)
+    bsw = pt / "tools" / "build_spu_workloads.py"
+    bsw.write_text("import sys\nsys.exit(1)\n")
+    try:
+        kzbuild.cmd_lift(e, None)
+        check(False, "a failing SPU step fails the lift")
+    except kzbuild.Fail:
+        pass
+    bsw.write_text(STUB)
+    check((gen / "ppu_recomp_000.cpp").read_text() == "int whole;\n"
+          and (spu / "spu_workloads.c").read_text() == "int whole;\n",
+          "a lift whose SPU half failed leaves the last lift's gen and spu, not the new gen beside the old spu")
+    kzbuild.cmd_lift(e, None)
+    check(not (gen / "ppu_recomp_000.cpp").exists() and (gen / "eboot_id.h").is_file() and
+          not (root / "work" / "lift" / "gen.new").exists() and not (root / "work" / "lift" / "spu.new").exists(),
+          "the next lift replaces both folders and leaves no gen.new or spu.new")
+
+    # CO3: where os.sync is missing (Windows) move_in flushes each file before it moves the folders in
+    src, dst = tmp / "mv.new", tmp / "mv"
+    (src / "sub").mkdir(parents=True)
+    (src / "sub" / "f.c").write_text("int x;\n")
+    dst.mkdir()
+    (dst / "old.c").write_text("")
+    flushed = []
+    real_sync, real_fsync = getattr(os, "sync", None), os.fsync
+    if real_sync:
+        del os.sync
+    os.fsync = lambda fd: flushed.append(fd) or real_fsync(fd)
+    try:
+        kzbuild.move_in((str(src), str(dst)))
+    finally:
+        os.fsync = real_fsync
+        if real_sync:
+            os.sync = real_sync
+    check(len(flushed) == 1 and (dst / "sub" / "f.c").read_text() == "int x;\n" and not (dst / "old.c").exists()
+          and not src.exists(), f"without os.sync each file is flushed, then the folder moves in: {flushed}")
+
+    # CO3: without KZ_JOBS, kzbuild.py run by hand takes firstrun.py's cap, not every core
+    sys.path.insert(0, str(ROOT / "tools" / "release"))
+    import firstrun
+    e2 = kzbuild.resolve(dict(base), root=str(root))
+    want = str(firstrun.jobs_for(firstrun.available_ram()))
+    check(kzbuild.jobs(e2) == want and e2["KZ_JOBS"] == want, f"jobs without KZ_JOBS: {kzbuild.jobs(e2)}, want {want}")
+    check(kzbuild.jobs(e) == "5", "KZ_JOBS still wins")
 
     # vfs
     game = files / "NPUA80856"

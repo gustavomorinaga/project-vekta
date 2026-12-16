@@ -7,6 +7,8 @@
 #   --except T    leave the listed test T out; may be given more than once. On a pull request, CI's checks job leaves
 #                 out tools/tests/test_upstream_suite.sh when the Actions cache says it already passed for the same
 #                 ps3recomp commit, patches and tools (.github/workflows/ci.yml).
+# KZ_SANITIZE=LIST (for example address,undefined): every test that compiles with CC and CXX (default cc and c++)
+# builds with -fsanitize=LIST through wrappers, and a sanitizer report fails the test (CI's sanitizers job).
 # (After Project Helghast's tools/run-host-tests.sh, MIT.)
 set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
@@ -38,6 +40,18 @@ for x in ${except[@]+"${except[@]}"}; do
 done
 
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+if [[ -n "${KZ_SANITIZE:-}" ]]; then
+  mkdir "$D/san"
+  flags="-fsanitize=$KZ_SANITIZE -fno-sanitize-recover=all -fno-omit-frame-pointer -g"
+  printf '#!/bin/sh\nexec %q %s "$@"\n' "${CC:-cc}" "$flags" > "$D/san/cc"
+  printf '#!/bin/sh\nexec %q %s "$@"\n' "${CXX:-c++}" "$flags" > "$D/san/c++"
+  chmod +x "$D/san/cc" "$D/san/c++"
+  export CC="$D/san/cc" CXX="$D/san/c++"
+  # no leak check: the tests' own buffers live until exit by design; leaks are a game run's question
+  # (KZ_ASAN=ON, docs/dev/measuring.md)
+  export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
+  echo "run-host-tests: sanitizers $KZ_SANITIZE (CC=${CC}, CXX=${CXX})"
+fi
 run_one() {   # index -> $D/INDEX.out and $D/INDEX.rc
   local t="${tests[$1]}"
   if [[ ! -f "$t" ]]; then echo missing >"$D/$1.rc"; return; fi
