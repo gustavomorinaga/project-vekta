@@ -110,8 +110,8 @@ python3 tools/kzbuild.py data   # only for the disc package's .edat: the data ar
   `setup-vfs.sh` places the `.edat` (the game is not played until the archive is made), and `kzbuild.py data` (after
   the build) starts the built game once without a window: the game hands that key to the step over a pipe
   (`KZ_KLIC_PIPE`, set by the step only), the step gives it to your RPCS3's `--decrypt` on its input (on Windows,
-  where RPCS3 reads it from a console, `tools/release/console_feed.py` types it into a hidden console that RPCS3
-  attaches to, with the echo off), keeps the result
+  `tools/release/console_feed.py` runs RPCS3 in a hidden console, whose text it keeps for the log, and passes the
+  key on RPCS3's input), keeps the result
   as `KZ_PSARC` when that is inside `work/`, else as `work/prep/data_ps3.psarc`, saved in `work/paths.env`, once its
   SHA-256 matches, and takes the movies out. Its RPCS3 is the disc route's pinned one, else the one "Use my RPCS3
   install" used, else the one in the RPCS3 folder the game is in, else `rpcs3` on `PATH`, an AppImage or the Flatpak

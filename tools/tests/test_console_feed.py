@@ -3,13 +3,15 @@
 
   - tools/kzbuild.py klic_from_game hands the game (fake_game_klic.exe, built on the real port/kz1hd/klic_pipe.h) the
     pipe's HANDLE and gets its 20-byte record;
-  - rpcs3_import._run_one(key=) gets that key to an RPCS3 that reads it from a console, not from its input
-    (fake_rpcs3_console.exe, a GUI program that attaches to its parent's console and reads CONIN$, as rpcs3.exe
-    --decrypt does): through console_feed.py's hidden console. Without that feed the fake never gets the key;
+  - rpcs3_import._run_one(key=) gets that key to an RPCS3 that writes on its parent's console but reads the key from
+    the standard input it was started with, never from CONIN$ (fake_rpcs3_console.exe, a GUI program, as rpcs3.exe
+    --decrypt was seen to on Windows 11 on 2026-12-16): through console_feed.py, which runs it in a hidden console
+    with the key on a pipe. A key typed into that console (the feed before 2026-12-16) never reaches the fake, as it never
+    reached the real RPCS3;
   - a line of RPCS3's wider than the console comes out on one line of the log (the wrapped rows joined);
   - the key is not on the console's screen (echo off), so not in the kept log;
-  - a word that is not a key: console_feed ends RPCS3 when it asks again, at once instead of at the watchdog (Ctrl+Z
-    is no end of file for a console reader on Windows);
+  - a word that is not a key: RPCS3 asks again and stops at once (end of file on the pipe, or console_feed ends it
+    when the question comes a second time), not at the watchdog;
   - the watchdog's stop also ends the RPCS3 under console_feed (its job).
 
     wine python.exe tools/tests/test_console_feed.py FAKE_RPCS3.exe FAKE_GAME.exe
@@ -85,7 +87,7 @@ def main(rpcs3, game):
                 got = f.read()
         except OSError:
             got = ""
-        check(not timed_out and got == key, f"the key reached RPCS3's console input (exit {rc}, {secs:.1f} s)")
+        check(not timed_out and got == key, f"the key reached RPCS3's input (exit {rc}, {secs:.1f} s)")
         check("Enter KLIC of data_ps3.psarc.edat" in text and f"Decrypted {src} -> {src}.unedat" in text,
               "RPCS3's console text is in the kept log, a line wider than the console on one line")
         check(key.lower() not in text.lower() and "<key>" not in text, "the key is not on the console or in the log")
@@ -93,7 +95,7 @@ def main(rpcs3, game):
 
         src, rc, timed_out, text, secs = run(rpcs3, tmp, "wrong", "not-a-key", watchdog=60)
         check(not timed_out and secs < 30 and not os.path.exists(src + ".unedat") and "retrying" in text,
-              f"a refused key: RPCS3 is ended when it asks again, not at the watchdog ({secs:.1f} s)")
+              f"a refused key: RPCS3 asks again and stops, not at the watchdog ({secs:.1f} s)")
 
         os.environ["FAKE_RPCS3_HANG"] = "1"
         src, rc, timed_out, text, secs = run(rpcs3, tmp, "hang", key, watchdog=5)

@@ -69,7 +69,7 @@ the lift, that what it made is still there as it left it (the sources' count and
             package's .edat (licence type 3, the archive still to make): the built game runs once without a window,
             hands the key it passes at start to this step over a pipe (KZ_KLIC_PIPE), and the player's RPCS3 (or the
             disc route's pinned one) decrypts the archive with it into work/prep, checked by SHA-256; the movies are
-            then taken out (on Windows the key is typed into RPCS3's hidden console: console_feed.py)
+            then taken out (on Windows RPCS3 runs in a hidden console: console_feed.py)
   stamp     work/build-stamp.json: the version, the patch set and the inputs this build was made from
 
 After a build, --desktop (or a yes to --interactive's question) writes the applications-menu entry

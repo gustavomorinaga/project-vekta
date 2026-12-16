@@ -59,8 +59,8 @@ run test_vk_disk_cache -std=gnu17 -I "$P/libs/video" "$KZ_ROOT/tools/tests/test_
 # the install's prepare mode (port/kz1hd/klic_pipe.h): a pipe HANDLE by number, kept from children, 20 bytes then EOF
 run test_klic_pipe -std=gnu17 -I "$KZ_ROOT/port/kz1hd" "$KZ_ROOT/tools/tests/test_klic_pipe.c"
 # the disc package's data step on Windows (tools/kzbuild.py klic_from_game, tools/release/console_feed.py), with the
-# Windows Python: the game's record over the pipe HANDLE, then the key typed into a hidden console that a stand-in
-# rpcs3.exe (a GUI program, as RPCS3 is) attaches to and reads, as rpcs3.exe --decrypt does
+# Windows Python: the game's record over the pipe HANDLE, then the key on the input of a stand-in rpcs3.exe (a GUI
+# program, as RPCS3 is) that writes on the hidden console it attaches to and reads its inherited input, not CONIN$
 n=$((n + 1))
 if build fake_rpcs3_console -std=gnu17 -mwindows "$KZ_ROOT/tools/tests/fake_rpcs3_console.c" \
      >"$O/test_console_feed.build.log" 2>&1 &&

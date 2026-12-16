@@ -1,10 +1,12 @@
 /* A stand-in for the player's rpcs3.exe --decrypt on Windows, for tools/tests/test_console_feed.py (run under Wine by
- * tools/wine-host-tests.sh). Built as a GUI program (-mwindows), as rpcs3.exe is. It takes the key the way RPCS3's
- * --decrypt does (its behaviour, read in rpcs3/rpcs3.cpp and rpcs3/util/console.cpp at commit 1808e241; no RPCS3 code
- * here): attach to the parent's console, or open one, read CONIN$ one word at a time, stop at an empty read (end of
- * file), ask again after a word that is not a key. A key here is any 32 hex digits: they are written to <input>.unedat
- * so that the test can compare them with what it sent. FAKE_RPCS3_HANG=1: never read (the watchdog's case). The
- * process id goes to <input>.pid. */
+ * tools/wine-host-tests.sh). Built as a GUI program (-mwindows), as rpcs3.exe is. It behaves as the real program was
+ * seen to on a Windows 11 machine with RPCS3 0.0.43-20640 (2026-12-16; its source, rpcs3/rpcs3.cpp and
+ * rpcs3/util/console.cpp, read for behaviour only; no RPCS3 code here): it attaches to the parent's console, or opens
+ * one, and writes its questions there, but it reads the key from the standard input it was started with, never from
+ * CONIN$ (a key typed into the console does not reach it). It reads one word at a time, stops at an empty read (end
+ * of file) and asks again after a word that is not a key. A key here is any 32 hex digits: they are written to
+ * <input>.unedat so that the test can compare them with what it sent. FAKE_RPCS3_HANG=1: never read (the watchdog's
+ * case). The process id goes to <input>.pid. */
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +28,7 @@ int main(int argc, char** argv)
     FILE* f = fopen(path, "w");
     if (f) { fprintf(f, "%lu\n", (unsigned long)GetCurrentProcessId()); fclose(f); }
     if (!(AttachConsole(ATTACH_PARENT_PROCESS) || AllocConsole())) return 3;
-    if (!freopen("CONOUT$", "w", stdout) || !freopen("CONIN$", "r", stdin)) return 4;
+    if (!freopen("CONOUT$", "w", stdout)) return 4;   /* stdin stays the inherited handle */
     printf("Decrypting binaries...\n");
     if (getenv("FAKE_RPCS3_HANG")) for (;;) Sleep(1000);
     for (;;) {

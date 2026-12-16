@@ -6,8 +6,8 @@ decrypted files the port needs (EBOOT.elf and data_ps3.psarc) by asking that sam
 copy's (licence type 2 or 1, bound to the buyer's .rap) is decrypted here. The disc package's (licence type 3, free)
 needs the key the game itself passes when it starts, which RPCS3 does not have: --prepare decrypts only the EBOOT and
 says `pending=key`, and the install's data step (tools/kzbuild.py data, after the build) starts the game once to get
-that key and gives it to the same RPCS3 on its input (decrypt(key=)). On Windows RPCS3's --decrypt reads it from a
-console, not from its input: there the key is typed into a hidden console of its own (console_feed.py).
+that key and gives it to the same RPCS3 on its input (decrypt(key=)). On Windows RPCS3 runs in a hidden console of
+its own, which console_feed.py reads for its output, and gets the key on its input from there.
 
     tools/release/rpcs3_import.py --detect  [--rpcs3 DIR] [--out FILE]
     tools/release/rpcs3_import.py --resolve [--rpcs3 DIR] [--exe PATH] [--out FILE]
@@ -514,7 +514,7 @@ def _run_one(exe, cfg, src, out, prep, logf, watchdog, key=None):
         kw.update(stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     else:
         kw.update(stdin=subprocess.DEVNULL, stdout=logf)
-    if key and WINDOWS:   # RPCS3 reads the key from a console, not from its input: console_feed types it there
+    if key and WINDOWS:   # RPCS3 writes on a console: console_feed gives it a hidden one and the key on its input
         import console_feed   # here: the setup's own copy of this module (vekta.iss, {tmp}\rp) has no console_feed
         argv = [console_feed.python_exe(), os.path.join(HERE, "console_feed.py"), "--"] + argv
     proc = subprocess.Popen(argv, cwd=prep, env=rpcs3_env(cfg), stderr=subprocess.STDOUT, **kw)

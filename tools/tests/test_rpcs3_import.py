@@ -243,8 +243,7 @@ with tempfile.TemporaryDirectory() as tmp:
           "a folder that is not RPCS3 is named so")
 
     # licence type 3 (the disc's package): RPCS3 has not the key, which the game passes when it starts, so only the EBOOT
-    # is decrypted here and the archive is left to the data step after the build (pending=key); on Windows, where RPCS3
-    # reads that key from its console, the copy is refused before anything runs. Licence type 2 (a PlayStation Store
+    # is decrypted here and the archive is left to the data step after the build (pending=key). Licence type 2 (a PlayStation Store
     # copy, bound to the buyer's .rap) goes to RPCS3 and the result is saved as the data archive.
     edat = game / "USRDIR" / "data_ps3.psarc.edat"
     disc_edat = edat.read_bytes()

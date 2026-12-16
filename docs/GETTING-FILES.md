@@ -34,9 +34,8 @@ when the game passes that key, as it does at every start, the port hands it over
 gives it to your RPCS3 (or the disc route's) on its input, and RPCS3 decrypts a copy of the `.edat` into
 `work/prep/data_ps3.psarc`, checked by SHA-256. The key is written to no file, log or command line. Measured on
 2026-12-11 on Linux with the US disc package and RPCS3 0.0.43-20284: the key came 2 s after the start, the whole step
-took 22 s, the archive matched, and no file in `work` held the key. On Windows RPCS3 reads that key from a console,
-not from its input, so the install step types it into a hidden console that RPCS3 attaches to; this is checked only
-under Wine with a stand-in RPCS3 so far ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Store copies (licence type 2, with the `.rap`) and the European disc (its
+took 22 s, the archive matched, and no file in `work` held the key. On Windows the install step runs RPCS3 in a hidden console and
+gives it the key on its input the same way; this is checked only under Wine with a stand-in RPCS3 so far ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Store copies (licence type 2, with the `.rap`) and the European disc (its
 archive is not encrypted) do not need it.
 
 **From your RPCS3.** `tools/install.sh`, the release folders' `Project Vekta.exe` and `./project-vekta` (with no question), `scripts\run.cmd` and

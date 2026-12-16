@@ -655,8 +655,8 @@ def cmd_data(e, a):
     work/vfs without a window and hands the key it passes for its data archive to this step over a pipe (main.cpp's
     prepare mode, patch 4024); the player's RPCS3 decrypts the archive with it into KZ_PSARC (rpcs3_import.decrypt
     with key=), checked by size and SHA-256; then work/vfs gets the archive and its movies (cmd_vfs). The key goes to
-    no file, log or command line; the game's log is work/prepare-data.log. On Windows RPCS3 reads the key from a
-    console, not from its input: rpcs3_import types it into a hidden console of its own (console_feed.py)."""
+    no file, log or command line; the game's log is work/prepare-data.log. On Windows RPCS3 runs in a hidden console
+    of its own and gets the key on its input from console_feed.py."""
     edat = pending_edat(e)
     if not edat:
         archive(e)

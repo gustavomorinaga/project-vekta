@@ -8,9 +8,10 @@ developers are linked.
 - **On Windows, a new install from the Killzone Trilogy disc's package is not yet tried with the real RPCS3
   (2026-12-11, not released).** That package's `data_ps3.psarc.edat` (licence type 3) is decrypted by RPCS3 with the
   key the game passes when it starts. On Linux the first run gets that key from one start of the game and gives it
-  to RPCS3 on its input (measured 2026-12-11). On Windows RPCS3's `--decrypt` reads the key from a console instead,
-  so the first run types it into a hidden console of RPCS3's own (`tools/release/console_feed.py`). That was checked
-  only under Wine, with a stand-in for `rpcs3.exe` that reads its console the same way. If it fails on your PC, the
+  to RPCS3 on its input (measured 2026-12-11). On Windows the first run does the same, with RPCS3 in a hidden console
+  of its own (`tools/release/console_feed.py`). Typing the key into that console did not reach the real RPCS3 on a
+  Windows 11 machine (2026-12-16); the input route is checked only under Wine so far, with a stand-in for `rpcs3.exe`
+  that reads its input the way RPCS3 was seen to. If it fails on your PC, the
   data step stops with exit code 79; give the decrypted `data_ps3.psarc` yourself. Store copies (with the `.rap`), the
   European disc and upgrades from 0.8.x are not affected. The Flatpak RPCS3 on Linux has not been tried yet. The port
   will not ship the key.

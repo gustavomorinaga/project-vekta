@@ -185,7 +185,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rows = cgf_run(3, True)
     check(len(rows) == 1 and rows[0].startswith("PENDING") and str(wk / "prep" / "data_ps3.psarc") in rows[0],
           f"licence 3 with an RPCS3: PENDING, made in work/prep: {rows}")
-    # Windows too: the data step types the key into RPCS3's console there (console_feed.py)
+    # Windows too: the data step runs RPCS3 in a hidden console there (console_feed.py)
     game, cgf.GAME = cgf.GAME, str(pg)
     with unittest.mock.patch.object(cgf.os, "name", "nt"):
         check(cgf.pending_edat(), "licence 3 on Windows: pending for the data step, not refused")

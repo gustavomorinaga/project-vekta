@@ -27,8 +27,8 @@ program and folder that build it. Until a release that calls itself playable
 - The Killzone Trilogy disc's package: its data archive needs the key the game passes when it starts, which RPCS3
   alone does not have. The first run now makes it in "Preparing the game's data", after the build: it starts the game
   once without a window, the game's key goes over a pipe to your RPCS3, and RPCS3 decrypts the archive (about 20 s
-  more on an SSD). The key is written to no file and no download holds it. On Windows, where RPCS3 reads the key from
-  a console, the first run types it into a hidden console of RPCS3's own; that is not yet tried with the real RPCS3
+  more on an SSD). The key is written to no file and no download holds it. On Windows the first run gives RPCS3 the key the
+  same way, with RPCS3 in a hidden console of its own; that is not yet tried with the real RPCS3
   ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)). A failed step ends with the new exit code 79.
 - The roadmap no longer plans FSR Frame Generation, and its shadows item is gone: the levels captured draw no shadow
   maps whose resolution or distance could be raised ([docs/dev/frame-map.md](docs/dev/frame-map.md)). The known
