@@ -115,6 +115,16 @@ with tempfile.TemporaryDirectory() as tmp:
     pkg, code = rd.find_pkg(disc)
     check(pkg == str(disc / "PS3_EXTRA" / "D0F4" / "DATA000.PKG") and code is None, f"found in PS3_EXTRA: {pkg} {code}")
     check(rd.find_pkg(disc / "PS3_EXTRA" / "D0F4" / "DATA000.PKG")[0], "the package file itself")
+    # is_disc (the game box's and the questions' test) takes what find_pkg takes: the disc's folder, PS3_EXTRA itself,
+    # the folder holding the package and the package; a Store copy's folder (.pkg with its .rap) is not the disc
+    check(all(rd.is_disc(str(d)) for d in (disc, disc / "PS3_EXTRA", disc / "PS3_EXTRA" / "D0F4",
+                                            disc / "PS3_EXTRA" / "D0F4" / "DATA000.PKG")),
+          "the disc's folder, PS3_EXTRA, the package's folder and the package are the disc")
+    store = tmp / "store"
+    store.mkdir()
+    for n in ("game.pkg", "game.rap"):
+        (store / n).write_bytes(b"x")
+    check(not rd.is_disc(str(store)) and not rd.is_disc(str(tmp / "nowhere")), "a Store copy's folder is not the disc")
     check(rd.find_pkg(disc / "PS3_GAME" / "other.pkg") == (None, "not_pkg"), "another game's package is refused")
     (tmp / "trilogy.iso").write_bytes(b"iso")
     check(rd.find_pkg(tmp / "trilogy.iso") == (None, "iso"), "an .iso is refused with its own text")

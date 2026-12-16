@@ -1144,7 +1144,8 @@ SHOW_ME_HOW = """How to give the port your game (every step: docs/INSTALL.md, al
        Nothing is written into the game's or RPCS3's folders.
   No RPCS3? Choose "From my disc" and give your Killzone Trilogy disc copied to this PC (its folder, with PS3_EXTRA
   in it, or the package PS3_EXTRA/.../DATA000.PKG) or a copy of the European Killzone disc (its folder, with
-  PS3_GAME in it). The official RPCS3 is downloaded into this folder's work/ to install and decrypt it there.
+  PS3_GAME in it). The official RPCS3 is downloaded into this folder's work/ to install the Trilogy disc's package
+  there, or only to decrypt the European disc's EBOOT.
   Or, with the decrypted files you already have: choose "I have the files ready" and give the installed game
   folder and EBOOT.elf (docs/GETTING-FILES.md says what each must be)."""
 
@@ -1184,7 +1185,7 @@ def offer_rpcs3(c, hint, ask=input, say=print):
             if d:
                 d = os.path.abspath(os.path.expanduser(d))
                 if rpcs3_disc().is_disc(d):   # the disc or its package, given where RPCS3's folder was asked
-                    say("That is a disc copy, not RPCS3's folder: the game is taken from the disc.")
+                    say("That is not RPCS3's folder but a disc copy or a package: it is tried as your disc.")
                     if disc(d):
                         return True
                     continue
@@ -1456,13 +1457,17 @@ def main(argv=None):
         what = "your RPCS3"
         try:
             hint, prob = a.rpcs3, None
-            if a.game and hint and same_dir(a.game, hint):
+            box = a.game and hint and same_dir(a.game, hint)
+            if box:
                 # the same folder as --game: launch.py's game box (firstrun_args), which never named RPCS3
                 hint, prob = rpcs3_import().game_field(hint)
             if prob:
                 what, probs = "the game", [prob["text"]]
             else:
                 probs = use_rpcs3(c, hint, say=r.emit, step=step)
+                imp = rpcs3_import()
+                if box and imp._game_of(hint) and probs and probs[0] in (imp.HELP["not_found"], imp.HELP["not_rpcs3"]):
+                    what, probs = "the game", [imp.HELP["game_no_rpcs3"]]   # the game is there, no RPCS3 has it
         except Exception as e:   # noqa: BLE001  (any surprise still ends the setup's wait)
             probs = [f"the RPCS3 step stopped: {type(e).__name__}: {e}"]
         if probs:

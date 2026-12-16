@@ -701,7 +701,7 @@ def classify(step, reasons, rc, timed_out=False):
         return EXIT["USAGE"][0]
     if "CPU: " in text:
         return EXIT_CPU
-    if any(rpcs3_import.HELP[k][:40] in text for k in ("not_found", "not_rpcs3", "no_exe")):
+    if any(rpcs3_import.HELP[k][:40] in text for k in ("not_found", "not_rpcs3", "no_exe", "game_no_rpcs3")):
         return NO_RPCS3
     if "DIFFERENT" in text or rpcs3_import.HELP["wrong_file"][:40] in text or \
             any(rpcs3_disc.HELP[k][:40] in text for k in ("not_pkg", "psn_pkg", "bad_pkg", "eu_pkg")):
