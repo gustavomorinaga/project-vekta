@@ -447,7 +447,11 @@ from the frame rate.
   SPU jobs) and about 19 % idle.
 - The game makes no time syscall per frame (`PS3_SYSCALL_HIST`); only semaphores and `usleep`. Even so, with the vblank
   at 144 Hz the character dies much earlier in the automatic test: part of the logic counts vblanks. A 144 Hz vblank is
-  no good for play without decoupling the logic.
+  no good for play without decoupling the logic. (Superseded 2026-12-11: no game logic counts vblanks.
+  The one vblank handler, PSGL's `func_00360DC4`, only steps the flip wait and calls a hook that is 0 in four
+  snapshots; game time comes from the time base (`port/kz1hd/pc_rates.h`). The earlier deaths were probably the game's
+  per-frame logic running more often, for example the aim-lag decay, which is per frame (re-kb note 31); inferred, not
+  re-run.)
 
 ### About 27 fps: the RSX thread was the critical path (2026-10-15)
 
@@ -828,7 +832,8 @@ Starting point: about 35.4 fps.
 - `KZ_TICK_HZ=<n>` (`main.cpp`): changes the double at `0x21C0F0` (ticks per ms) and `+0x54` together, and scales the cap
   `+0x74`; a tick still stands for the same game time in seconds. 30 is the original.
 - `KZ_GUEST_VBLANK_HZ=<hz>`: the vblank interrupt the game sees, apart from the flip cadence (`KZ_VBLANK_HZ`). Part of the
-  logic counts vblanks, so a 144 Hz screen must not hand the game 144 per second.
+  logic counts vblanks, so a 144 Hz screen must not hand the game 144 per second. (Superseded 2026-12-11: no logic counts
+  vblanks; see the 2026-10-14 entry and `port/kz1hd/pc_rates.h`.)
 - `PS3RECOMP_VK_DUMP_MS=<ms>`: a frame dump every <ms> of real time, named by tenths of a second since the first frame,
   to compare runs with different fps by time.
 - Validation with scripted input, frames compared at the same time: the tutorial hints' duration (about 3 s), turning

@@ -13,7 +13,8 @@ Ninja and llvm-mingw):
 
 tools/ps3recomp-patched.sh, tools/lift.sh, tools/setup-vfs.sh, tools/build.sh and tools/build-win.sh run these.
 The paths are tools/env.sh's: each KZ_* variable from the environment, else work/paths.env (written by
-tools/install.sh), else its default under Game/ and work/. KZ_JOBS: parallel jobs (default: every core).
+tools/install.sh), else its default under Game/ and work/. KZ_JOBS: parallel jobs (default: firstrun.py's cap from
+free memory and physical cores).
 KZ_PY: the Python that runs ps3recomp's lifters (default work/venv's, else this one: they need only the standard
 library). KZ_DLSS_SDK (default unset: no DLSS): the NVIDIA DLSS SDK folder, as tools/release/firstrun.py's dlss step
 fetches it into work/toolchain-cache/dlss-sdk after the player accepted NVIDIA's licence; the build then has DLSS and
@@ -104,12 +105,13 @@ def archive(e):
 
 
 def jobs(e):
-    if e.get("KZ_JOBS"):
-        return e["KZ_JOBS"]
-    try:
-        return str(len(os.sched_getaffinity(0)))   # what nproc counts
-    except AttributeError:
-        return str(os.cpu_count() or 4)
+    """KZ_JOBS, else firstrun.py's cap from free memory and physical cores (jobs_for): every core lifting and
+    compiling at once ran a Steam Deck out of memory (#209), whichever way the build was started."""
+    if not e.get("KZ_JOBS"):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "release"))
+        import firstrun
+        e["KZ_JOBS"] = str(firstrun.jobs_for(firstrun.available_ram()))
+    return e["KZ_JOBS"]
 
 
 # -------------------------------------------------------------------------------------------------------- running
@@ -379,8 +381,10 @@ def cmd_lift(e, a):
     # Functions port/kz1hd/native_ppu/ reimplements: the lifter emits them as <name>_lifted.
     e["PPU_LIFT_NATIVE"] = native_names(j(p, "native_ppu"), ".cpp", r"^void (func_[0-9A-F]*)\(ppu_context\* ctx\)$")
     # The build globs the folder's sources: a chunk an earlier lift left there (another version's chunk count) would be
-    # compiled in, so each lift starts from an empty folder, as the SPU one does.
-    shutil.rmtree(j(k, "gen"), ignore_errors=True)
+    # compiled in, so each lift starts from an empty folder, as the SPU one does. Both are written beside their place
+    # (gen.new, spu.new) and moved in only when complete, so a lift cut short never leaves half a folder (CO3).
+    gen = j(k, "gen.new")
+    shutil.rmtree(gen, ignore_errors=True)
     # Another edition's functions keep the US names the port calls (patch 3038's --func-names).
     names = []
     if rows:
@@ -393,17 +397,17 @@ def cmd_lift(e, a):
     run([py, j(t, "ppu_lifter.py"), eboot, "--functions", j(k, "analysis", "functions.json"), "--hle-stubs",
          j(k, "analysis", "EBOOT.imports.json"), "--setjmp", guest(ed, rows, 0x3B5CB0), "--longjmp",
          guest(ed, rows, 0x3B5DD4), "--code-end", guest(ed, rows, 0x52F740).lower(), *names, "--chunk-lines",
-         "150000", "-j", jobs(e), "--output", j(k, "gen") + os.sep], e, j(k, "lift.log"))
+         "150000", "-j", jobs(e), "--output", gen + os.sep], e, j(k, "lift.log"))
     tail_file(j(k, "lift.log"), 2)
     # Guest registers in host locals inside each function (see the tool's header): ~+7% in Level 1 at 144 Hz.
-    tail(run([py, j(t, "ppu_regcache.py"), j(k, "gen")], e, "capture"), 1)
-    write_eboot_id(eboot, j(k, "gen"), ed)
+    tail(run([py, j(t, "ppu_regcache.py"), gen], e, "capture"), 1)
+    write_eboot_id(eboot, gen, ed)
 
     print("== SPU", flush=True)
     # Functions port/kz1hd/native/ reimplements: the lifter emits them as <name>_lifted.
     e["SPU_LIFT_NATIVE"] = native_names(j(p, "native"), ".c",
                                         r"^void ([a-z0-9_]*_spu_func_[0-9A-F]*)\(spu_context\* ctx\)$")
-    s = j(k, "spu")
+    s = j(k, "spu.new")
     shutil.rmtree(s, ignore_errors=True)
     os.makedirs(j(s, "images"))
     run([py, j(t, "extract_spu_images.py"), eboot, "--output", j(s, "images")], e, "null")
@@ -415,12 +419,32 @@ def cmd_lift(e, a):
               j(s, "spu_workloads.c"), "--register-fn", "kz1_spu_register_all", "--constructor", "--title", "kz1hd"],
              e, "capture"), 1)
 
-    # Up to 0.5.x the firmware's MP3 decoder was lifted here; port/kz1hd/native/flashmp3.c answers its call now.
-    for old in ("flashmp3", "flashmp3_src"):
-        shutil.rmtree(j(s, old), ignore_errors=True)
+    # Both halves move in together, after the SPU one: a failed SPU lift keeps the old gen beside the old spu, never
+    # the new PPU code beside the SPU code of another EBOOT. With spu go the folders of the firmware's MP3 decoder,
+    # lifted here up to 0.5.x.
+    move_in((gen, j(k, "gen")), (s, j(k, "spu")))
 
     # work/fw held the firmware libsre lifted by the port before 0.6.0; the SPURS queue it ran is in the runtime now.
     shutil.rmtree(j(e["KZ_WORK"], "fw"), ignore_errors=True)
+
+
+def move_in(*pairs):
+    """Puts each finished folder new in its dst's place: their files flushed to disk first, so that a crash or a power
+    cut right after cannot leave the move done and a file empty (an empty spu_workloads.c, 2026-12-03)."""
+    if hasattr(os, "sync"):
+        os.sync()
+    else:   # Windows: no os.sync; each file is flushed (FlushFileBuffers wants the file open for writing)
+        for new, _ in pairs:
+            for d, _, files in os.walk(new):
+                for n in files:
+                    fd = os.open(os.path.join(d, n), os.O_RDWR | getattr(os, "O_BINARY", 0))
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+    for new, dst in pairs:
+        shutil.rmtree(dst, ignore_errors=True)
+        os.replace(new, dst)
 
 
 # ------------------------------------------------------------------------------------------------------------ vfs
@@ -571,7 +595,7 @@ def lift_defs(e):
 
 
 def ninja(e, b):
-    run(["ninja", "-C", b] + (["-j", e["KZ_JOBS"]] if e.get("KZ_JOBS") else []), e)
+    run(["ninja", "-C", b, "-j", jobs(e)], e)
 
 
 def march(e):

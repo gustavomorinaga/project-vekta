@@ -17,6 +17,13 @@
  * window's median. The thread table is CPU time over wall time, from
  * /proc/self/task: 100% is a thread that never waited (docs/dev/measuring.md).
  *
+ * KZ_STALL_MS=<frame ms>[,<wait ms>] (default 50,20; 0 turns that part off):
+ * a "[kz-stall]" line for every interval between presents of <frame ms> or
+ * more, naming what the port was doing (stall_log.h), and an "[rsx stall]"
+ * line for every single program or pipeline the RSX thread waited <wait ms>
+ * or more for (patch 2110). Always on, a window or not: a player's play.log
+ * then says whether a stutter was shaders, textures or something else.
+ *
  * KZ_RENDERDOC=<n>[,<count>]: in a run started under RenderDoc
  * (renderdoccmd capture, or qrenderdoc), capture <count> frames (default 1)
  * from present to present, starting at frame n of a replayed route
@@ -32,6 +39,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "stall_log.h"
 #ifdef __linux__
 #include <dirent.h>
 #include <dlfcn.h>
@@ -43,6 +51,11 @@
 #endif
 
 extern "C" volatile unsigned kz_route_frame;   /* route.cpp */
+extern "C" volatile unsigned kz_view_3d;       /* pcoptions.cpp: 3D pictures drawn */
+extern "C" int kz_sail_movie_size(int* w, int* h);   /* sail.cpp: 1 while a movie is open */
+/* patch 2110 (rsx_draw_engine.h) */
+extern "C" void rsx_stall_read(uint64_t* ns, uint32_t* count);
+extern "C" uint64_t rsx_stall_wait_log_ns;
 
 namespace {
 
@@ -232,12 +245,57 @@ void renderdoc_present()
 void renderdoc_present() {}
 #endif
 
+double s_stall_ms = -1;   /* KZ_STALL_MS's frame part; -1 unread, 0 off */
+
+void stall_init()
+{
+    s_stall_ms = 50;
+    double wait_ms = 20;
+    if (const char* e = getenv("KZ_STALL_MS")) {
+        s_stall_ms = atof(e);
+        const char* c = strchr(e, ',');
+        wait_ms = c ? atof(c + 1) : (s_stall_ms > 0 ? wait_ms : 0);
+    }
+    rsx_stall_wait_log_ns = wait_ms > 0 ? (uint64_t)(wait_ms * 1e6) : 0;
+}
+
+/* at each present, on the presenting thread: the last interval's line when it was long */
+void stall_present(Clock::time_point now)
+{
+    static Clock::time_point last;
+    static uint64_t ns0[STALL_CAUSES];
+    static uint32_t n0[STALL_CAUSES];
+    static unsigned frames, view0;
+    if (s_stall_ms < 0) stall_init();
+    if (s_stall_ms <= 0) return;
+    uint64_t ns[STALL_CAUSES];
+    uint32_t n[STALL_CAUSES];
+    rsx_stall_read(ns, n);
+    const unsigned view = kz_view_3d;
+    struct stall_frame f = {};
+    f.ms = std::chrono::duration<double, std::milli>(now - last).count();
+    if (frames++ && f.ms >= s_stall_ms) {
+        for (int i = 0; i < STALL_CAUSES; i++) { f.ns[i] = ns[i] - ns0[i]; f.n[i] = n[i] - n0[i]; }
+        int w, h;
+        f.movie = kz_sail_movie_size(&w, &h);
+        f.no_3d = view == view0;
+        char line[320];
+        stall_format(line, sizeof line, std::chrono::duration<double>(now.time_since_epoch()).count(), frames, &f);
+        fprintf(stderr, "%s\n", line);
+    }
+    memcpy(ns0, ns, sizeof ns0);
+    memcpy(n0, n, sizeof n0);
+    view0 = view;
+    last = now;
+}
+
 }  // namespace
 
 /* main.cpp, each guest frame handed to the backend */
 extern "C" void kz_perf_present(void)
 {
     renderdoc_present();
+    stall_present(Clock::now());
     if (!s_open) return;
     const Clock::time_point now = Clock::now();
     std::lock_guard<std::mutex> g(s_lock);
@@ -263,6 +321,7 @@ extern "C" void kz_perf_report(const char* tag)
 /* main.cpp at boot: KZ_PERF_EVERY=<secs>, a window every <secs> seconds */
 extern "C" void kz_perf_init(void)
 {
+    stall_init();
     const char* e = getenv("KZ_PERF_EVERY");
     const int every = e ? atoi(e) : 0;
     if (every <= 0) return;
