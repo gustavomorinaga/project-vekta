@@ -162,7 +162,11 @@ one program at its top for the launcher to start: `Project Vekta.exe` on Windows
 1. **Add the package** to the launcher (the zip or the `.tar.xz` of a release).
 2. **Give it your game** when it asks: the installed folder (NPUA80856, or the European NPEA00418), with
    `PARAM.SFO` and `USRDIR`; or, with no RPCS3, the copied disc's folder or its `DATA000.PKG`. A decrypted
-   `EBOOT.elf` is optional: leave it out when your RPCS3 has the game, and it makes the copy itself.
+   `EBOOT.elf` is optional: leave it out when your RPCS3 has the game, and it makes the copy itself. A folder that
+   holds the game folder one level down is taken too. When the game is not in the folder given, the reason says so
+   (no `PARAM.SFO` and no `USRDIR`), names the folders inside it that hold a game when there are several, and says
+   when the folder holds a PlayStation Store package and its `.rap`: install that in your RPCS3 once, then give the
+   folder RPCS3 installed it in.
 3. **Tick NVIDIA DLSS** (Windows only) only if you accept NVIDIA's licence; without it the port builds with AMD
    FSR 3.1. The Linux folder always builds with FSR 3.1: NVIDIA's Linux library does not link with its bundled
    toolchain. For DLSS on Linux, build with your system's compilers (docs/BUILDING.md).

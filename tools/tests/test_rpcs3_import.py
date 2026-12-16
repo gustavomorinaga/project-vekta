@@ -325,6 +325,46 @@ with tempfile.TemporaryDirectory() as tmp:
           and st[2].startswith("REASON your RPCS3 cannot be used"),
           f"and its status file ends with RESULT and the reason, which the setup's build page waits for: {st}")
 
+    # launch.py's game box passes the folder as --game and as --rpcs3 (firstrun_args). A folder that is neither the
+    # game's nor RPCS3's says the game is not there (report 209259: "not an RPCS3 folder", with no RPCS3 box seen);
+    # the one folder inside it that holds the game is taken; several are named by their folder names only; a Store
+    # copy's .pkg and .rap say RPCS3 is needed once. A real RPCS3 folder or game folder there is kept as it was.
+    box = tmp / "box"
+    for n in ("A", "B"):
+        (box / "two" / n).mkdir(parents=True)
+        (box / "two" / n / "PARAM.SFO").write_bytes(b"\0PSF")
+    (box / "one" / "Killzone HD").mkdir(parents=True)
+    (box / "one" / "Killzone HD" / "PARAM.SFO").write_bytes(b"\0PSF")
+    (box / "none").mkdir()
+    (box / "none" / "readme.txt").write_text("x")
+    (box / "psn").mkdir()
+    for n in ("game.pkg", "UP9000-NPUA80856_00-GKILLZONE1000001.rap"):
+        (box / "psn" / n).write_bytes(b"x")
+    check(ri.game_field(str(box / "one")) == (str(box / "one" / "Killzone HD"), None),
+          f"the game box: the one game folder inside is taken: {ri.game_field(str(box / 'one'))}")
+    h, p = ri.game_field(str(box / "two"))
+    check(p and p["code"] == "games_inside" and p["text"].endswith("(A, B)") and str(box) not in p["text"],
+          f"several game folders inside: named by their names only: {p}")
+    check(ri.game_field(str(box / "psn"))[1]["code"] == "store_pkg" and
+          ri.game_field(str(box / "psn" / "game.pkg"))[1]["code"] == "store_pkg",
+          "a Store copy's package and licence: RPCS3 is needed once")
+    check(ri.game_field(str(rp)) == (str(rp), None) and ri.game_field(str(game)) == (str(game), None),
+          "an RPCS3 folder or the game folder in the box is kept as it is")
+    err = io.StringIO()
+    so, sys.stderr = sys.stderr, err
+    so2, sys.stdout = sys.stdout, io.StringIO()
+    os.environ["KZ_WORK"] = str(tmp / "work6")
+    try:
+        rc = firstrun.main(["--game", str(box / "none"), "--rpcs3", str(box / "none"), "--root", str(ROOT),
+                            "--status-file", str(tmp / "status6")])
+    finally:
+        sys.stdout, sys.stderr = so2, so
+        del os.environ["KZ_WORK"]
+    st = (tmp / "status6").read_text() if (tmp / "status6").exists() else ""
+    check(rc == 1 and "REASON the game cannot be used: The game was not found in that folder" in st
+          and "RPCS3 folder" not in st and "RPCS3 folder" not in err.getvalue(),
+          f"firstrun: the game box with no game says the game is not there, not 'not an RPCS3 folder': {st}")
+
 # A portable RPCS3 unzipped two folders down a drive (D:\\Games\\PS3\\rpcs3-v0.0.28-..._win64, as in the report),
 # deeper than rpcs3_locate looks
 with tempfile.TemporaryDirectory() as tmp:

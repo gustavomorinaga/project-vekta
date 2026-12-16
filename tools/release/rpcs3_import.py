@@ -101,6 +101,13 @@ HELP = {
                    "(x64), start this setup from File Explorer rather than from another program, then try again.",
     "wrong_file": "RPCS3 made the file named below, but it is not the tested one: the game must be NPUA80856 or "
                   "NPEA00418, version 01.00.",
+    "no_game_here": "The game was not found in that folder: it has no PARAM.SFO and no USRDIR. Pick the installed "
+                    "game's folder (NPUA80856, or NPEA00418 in Europe), the one with PARAM.SFO and USRDIR in it.",
+    "games_inside": "The game was not found in that folder itself (no PARAM.SFO and no USRDIR), but in more than one "
+                    "folder inside it (named below). Pick the one to use.",
+    "store_pkg": "That folder holds a PlayStation Store copy (its .pkg and .rap), not the installed game. A Store copy "
+                 "needs your RPCS3 once: install the package in RPCS3 with its licence, then pick the game folder "
+                 "RPCS3 installed (dev_hdd0/game/NPUA80856, or NPEA00418 in Europe).",
 }
 
 
@@ -229,6 +236,24 @@ def _game_of(hint):
         if os.path.isfile(os.path.join(d, "PARAM.SFO")):
             return os.path.normcase(os.path.realpath(d))
     return None
+
+
+def game_field(path):
+    """A path from launch.py's game box, which it passes as --game and as the --rpcs3 hint. When it is neither a game
+    folder nor an RPCS3 folder: the one folder inside it that holds the game (PARAM.SFO), else a problem saying what
+    is there instead of "not an RPCS3 folder" (the player never saw an RPCS3 box). -> (hint, problem or None); any
+    other path is returned as it is, for resolve() to judge."""
+    p = os.path.abspath(os.path.expanduser(str(path)))
+    d = os.path.dirname(p) if os.path.isfile(p) else p
+    if not os.path.isdir(d) or _game_of(p) or detect(p)["status"] == "ok":
+        return path, None
+    names = sorted(os.listdir(d))
+    if any(n.lower().endswith(".rap") for n in names):
+        return path, _problem("store_pkg")
+    games = [n for n in names if os.path.isfile(os.path.join(d, n, "PARAM.SFO"))]
+    if len(games) == 1:
+        return os.path.join(d, games[0]), None
+    return path, _problem("games_inside", ", ".join(games)) if games else _problem("no_game_here")
 
 
 def _game_path(res, title=None):

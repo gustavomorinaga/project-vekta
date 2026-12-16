@@ -651,7 +651,8 @@ def firstrun_args(root, a, environ=None):
     nothing given or saved, --rpcs3: RPCS3 and the game in their usual places, so that a first start asks nothing.
     A game folder without a decrypted EBOOT (--game, no --eboot nor KZ_EBOOT) is the folder RPCS3 installed, with
     its encrypted EBOOT.BIN: it is also the hint of --rpcs3, so that the player's RPCS3 makes the decrypted copy (a
-    launcher such as RecompLauncher passes only the game folder). --disc PATH (the disc with no RPCS3 installed,
+    launcher such as RecompLauncher passes only the game folder); firstrun.py takes --game and --rpcs3 naming the same
+    folder as the game box's (rpcs3_import.game_field). --disc PATH (the disc with no RPCS3 installed,
     rpcs3_disc.py) is passed on as it is and wins over the RPCS3 route; a --game that is the disc (is_disc) is taken as
     --disc."""
     environ = os.environ if environ is None else environ

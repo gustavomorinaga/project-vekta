@@ -1453,13 +1453,21 @@ def main(argv=None):
         step = lambda i, n, name: r.emit(  # noqa: E731
             f"PROGRESS step=0/{len(STEPS)} name=rpcs3 done={i} total={n} elapsed={int(time.monotonic() - t0)} "
             f"pct=0.0 file={name}")
+        what = "your RPCS3"
         try:
-            probs = use_rpcs3(c, a.rpcs3, say=r.emit, step=step)
+            hint, prob = a.rpcs3, None
+            if a.game and hint and same_dir(a.game, hint):
+                # the same folder as --game: launch.py's game box (firstrun_args), which never named RPCS3
+                hint, prob = rpcs3_import().game_field(hint)
+            if prob:
+                what, probs = "the game", [prob["text"]]
+            else:
+                probs = use_rpcs3(c, hint, say=r.emit, step=step)
         except Exception as e:   # noqa: BLE001  (any surprise still ends the setup's wait)
             probs = [f"the RPCS3 step stopped: {type(e).__name__}: {e}"]
         if probs:
-            print("firstrun: your RPCS3 cannot be used:\n" + "\n".join("  " + p for p in probs), file=sys.stderr)
-            rc = r.failed("rpcs3", *("your RPCS3 cannot be used: " + p for p in probs))
+            print(f"firstrun: {what} cannot be used:\n" + "\n".join("  " + p for p in probs), file=sys.stderr)
+            rc = r.failed("rpcs3", *(f"{what} cannot be used: " + p for p in probs))
             log.close()
             return rc
     if a.stop_file:
