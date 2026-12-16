@@ -238,8 +238,9 @@ def main():
                 f"nothing at {path}" + moved_note(path, opt("--root"))
             if no_rpcs3:
                 where += ("\n         the game's data_ps3.psarc.edat (the disc's package) is decrypted after the build "
-                          "by RPCS3 with the key the game passes, and no RPCS3 was found: install RPCS3 (rpcs3 on PATH "
-                          f"or an AppImage), or {RPCS3_ROUTE}")
+                          "by RPCS3 with the key the game passes, and no RPCS3 was found: install RPCS3 (" +
+                          ("rpcs3.exe in the RPCS3 folder the game is in" if os.name == "nt" else
+                           "rpcs3 on PATH or an AppImage") + f"), or {RPCS3_ROUTE}")
             elif label == "data_ps3.psarc" and os.path.isfile(os.path.join(GAME, "USRDIR", "data_ps3.psarc.edat")):
                 where += f"\n         the game folder has only the encrypted data_ps3.psarc.edat; {RPCS3_ROUTE}"
             print(f"MISSING  {label} ({tag}): {where}\n         expected: {what}")
