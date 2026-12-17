@@ -178,6 +178,36 @@ def rpcs3_download(work, ident):
     return rpcs3_disc.PIN[rpcs3_disc.os_key()][1]
 
 
+def windows_build():
+    import platform
+    try:
+        return int(platform.version().split(".")[-1])
+    except (ValueError, IndexError):
+        return 0
+
+
+def sevenzr_download(work, windows=WINDOWS, build=None, sevens=None):
+    """Bytes of 7-Zip's 7zr.exe that the RPCS3 download brings along on this PC, else 0: Windows 10 (Windows 11's own
+    tar opens RPCS3's .7z) with no 7-Zip installed and no 7zr.exe in work/ yet (rpcs3_disc.fetch, #202)."""
+    if not windows:
+        return 0
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import rpcs3_disc   # noqa: E402
+    if (windows_build() if build is None else build) >= 22000:
+        return 0
+    if rpcs3_disc.seven_zip_exes() if sevens is None else sevens:
+        return 0
+    ver, _url, size, _sha = rpcs3_disc.SEVENZR
+    if os.path.isfile(os.path.join(work, "toolchain-cache", "7zr", ver, "7zr.exe")):
+        return 0
+    return size
+
+
+SEVENZR_LINE = ("Download: 7zr.exe, 7-Zip's small unpacker ({mb:.1f} MB, from 7-Zip's own GitHub releases). It unpacks "
+                "RPCS3 on this PC. It stays inside the port's folder.")
+
+
 def machine():
     """(physical cores, free memory in bytes or None, the build's jobs): what firstrun.py would use."""
     if HERE not in sys.path:
@@ -266,6 +296,12 @@ def summarise(root, work, ident, extra=(), checks=None):
         download = rpcs3_download(work, ident)
     except (ImportError, OSError, KeyError):
         download = 0
+    try:
+        seven = sevenzr_download(work) if download else 0
+    except (ImportError, OSError, AttributeError, ValueError):
+        seven = 0
+    if seven:
+        extra = [SEVENZR_LINE.format(mb=seven / 1e6)] + list(extra)
     try:
         mach = machine()
     except (ImportError, OSError):

@@ -228,6 +228,20 @@ with tempfile.TemporaryDirectory() as tmp:
           not any(ln.startswith("Space:") for ln in lines) and lines[-1].startswith("Warning: GitHub"),
           f"summarise: the download, the PC check; no space line of its own without the check's: {lines}")
     FakePrecheck.items = []
+    # Windows 10 with no 7-Zip: the RPCS3 download brings 7zr.exe along, and the confirmation says so
+    check(oneq.sevenzr_download(work, True, 19045, []) == 601088 and oneq.sevenzr_download(work, True, 22631, []) == 0
+          and oneq.sevenzr_download(work, True, 19045, ["C:/7-Zip/7z.exe"]) == 0 and
+          oneq.sevenzr_download(work, False) == 0, "7zr.exe: only Windows 10 without 7-Zip downloads it")
+    real_seven = oneq.sevenzr_download
+    oneq.sevenzr_download = lambda work: 601088
+    try:
+        lines, _ = oneq.summarise(root, work, {"kind": "iso", "edition": "eu", "need_rpcs3": 1, "need_bytes": GB})
+        lines2, _ = oneq.summarise(root, work, {"kind": "installed", "edition": "us", "need_rpcs3": 0})
+    finally:
+        oneq.sevenzr_download = real_seven
+    check("Download: 7zr.exe, 7-Zip's small unpacker (0.6 MB, from 7-Zip's own GitHub releases). It unpacks RPCS3 on "
+          "this PC. It stays inside the port's folder." in lines and not any("7zr" in ln for ln in lines2),
+          f"the confirmation names the 7zr.exe download, only with RPCS3's: {lines}")
     # the real precheck.py: the space is counted once (intake's need_bytes passed as they are, the check adds the
     # build's own), in one unit; 10 GB free and 6 GB for the route is enough (it was "9.2 GB needed, 10.0 GB free" and
     # then "Free at least 1.8 GB", with Install blocked)
