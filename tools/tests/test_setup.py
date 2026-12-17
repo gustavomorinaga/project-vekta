@@ -51,17 +51,38 @@ check('#define LauncherExe "Project Vekta.exe"' in text, "vekta.iss starts the l
 # Pascal #13#10 must not start a line
 check(not [ln for ln in text.splitlines() if re.match(r"\s*#\d", ln)],
       "no line of vekta.iss starts with a #13#10 character literal (ISPP takes it for a directive)")
-# The "Your game" page runs oneq.py from {tmp}\rp: every project module oneq.py imports (when it is used: inside its
-# functions), and every one the modules it reaches import at their top, is unpacked there too
-rp = set(re.findall(r'Source: "\{#Payload\}\\tools\\(?:release\\)?(\w+)\.py"; DestDir: "\{tmp\}\\rp"', text))
-own = {"oneq", "intake", "precheck"}
-for mod in ("oneq", "firstrun", "rpcs3_import", "rpcs3_disc", "intake", "precheck"):
-    if (ROOT / "tools" / "release" / f"{mod}.py").exists():
-        found = set(re.findall(r"^\s*import (\w+)" if mod == "oneq" else r"^import (\w+)",
-                               (ROOT / "tools" / "release" / f"{mod}.py").read_text(), re.M))
-        own |= {m for m in found if (ROOT / "tools" / f"{m}.py").exists() or
-                (ROOT / "tools" / "release" / f"{m}.py").exists()}
-check(own <= rp, f"vekta.iss unpacks every module the page's helper imports into {{tmp}}\\rp: {sorted(own - rp)}")
+# The "Your game" page runs oneq.py from {tmp}\rp, in the payload's layout (tools\, tools\release\): every project
+# module oneq.py and precheck.py reach (imported at the top or inside a function, or loaded by path as precheck.py
+# loads check-game-files.py) is unpacked there at its own place, with port\kz1hd\kz_exit.h, which launch.py reads
+# when it is imported (review m1: without launch.py, kzbuild.py and check-game-files.py the PC check said "not
+# checked" for the path, the CPU and Vulkan)
+rp = {}
+for src, dest in re.findall(r'Source: "\{#Payload\}\\([^"*]+)"; DestDir: "\{tmp\}\\rp\\([^"]+)"; Flags: dontcopy', text):
+    rp[src.replace("\\", "/")] = dest.replace("\\", "/")
+check(all(os.path.dirname(s) == d for s, d in rp.items()), f"the helper's files keep the payload's layout: {rp}")
+
+
+def own_module(name):
+    for d in ("tools/release", "tools"):
+        if (ROOT / d / f"{name}.py").exists():
+            return f"{d}/{name}.py"
+    return None
+
+
+reach, todo = set(), ["tools/release/oneq.py", "tools/release/precheck.py"]
+while todo:
+    rel = todo.pop()
+    if rel in reach:
+        continue
+    reach.add(rel)
+    body = (ROOT / rel).read_text()
+    names = set(re.findall(r"^\s*import (\w+)", body, re.M)) | set(re.findall(r"^\s*from (\w+) import", body, re.M))
+    todo += [m for m in map(own_module, names) if m]
+    todo += [f"tools/{f}" for f in re.findall(r'"(check-game-files\.py)"', body)]
+check({"tools/release/launch.py", "tools/kzbuild.py", "tools/check-game-files.py"} <= reach,
+      f"the helper reaches launch.py, kzbuild.py and check-game-files.py: {sorted(reach)}")
+check(reach <= set(rp), f"vekta.iss unpacks every module the page's helper reaches into {{tmp}}\\rp: {sorted(reach - set(rp))}")
+check(rp.get("port/kz1hd/kz_exit.h") == "port/kz1hd", "kz_exit.h, which launch.py reads, is unpacked beside them")
 check((ROOT / "installer" / "art" / "vekta.ico").is_file() and "SetupIconFile=art\\vekta-setup.ico" in text,
       "the setup icon is there")
 # The look: every image and icon the script names is in installer/art and matches art.json (installer_art.py --check)
@@ -107,7 +128,7 @@ check(all(f'"--{o}"' in osrc for o in ("hint", "rap", "decrypted", "root", "out"
 # answer), oneq.py check shows what was found and the confirmation; "I don't know what to pick" shows oneq.py's list,
 # "Advanced..." an RPCS3 elsewhere or the decrypted files; Install is on the page (no Ready page). The build gets
 # --copy (and --rap), or the decrypted files.
-check("Quote(ExpandConstant('{tmp}\\rp\\oneq.py')) + ' ' + Params + ' --out '" in text
+check("Quote(ExpandConstant('{tmp}\\rp\\tools\\release\\oneq.py')) + ' ' + Params + ' --out '" in text
       and "{tmp}\\rp\\python\\python.exe" in text and "P := 'find';" in text and "P := 'check ' + Quote(Answer);" in text
       and "DeleteFile(Res);" in text, "the page runs oneq.py find and check before the install, from a temporary copy")
 files_sec = text[text.index("[Files]"):text.index("[Icons]")]

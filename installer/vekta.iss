@@ -151,19 +151,32 @@ Type: files; Name: "{group}\Build again (your files, the lift, the compile).lnk"
 ; it reads nothing before it.
 Source: "{#Payload}\{#LauncherExe}"; DestDir: "{tmp}"; Flags: dontcopy
 ; The "Your game" page runs tools/release/oneq.py (the one question's helper: intake.py says what the copy is,
-; precheck.py checks the PC) before anything is installed: the bundled Python and the modules it imports go to a
-; temporary folder (after Project Pyrrhus's kz2.iss, MIT). They come first, and the payload starts a new solid block
-; (solidbreak): with solid compression, unpacking a file means decompressing everything before it, and as the last
-; entries they made the page freeze while ~750 MB was read.
-Source: "{#Payload}\tools\release\oneq.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\intake.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\precheck.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\firstrun.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\rpcs3_disc.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\rpcs3_import.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\rpcs3_locate.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-; rpcs3_import.py imports edition_map (which edition a PARAM.SFO is)
-Source: "{#Payload}\tools\edition_map.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
+; precheck.py checks the PC) before anything is installed: the bundled Python and the modules they import go to a
+; temporary folder (after Project Pyrrhus's kz2.iss, MIT), in the payload's own layout (tools\, tools\release\,
+; port\kz1hd\kz_exit.h, which launch.py reads), so that precheck.py finds launch.py, kzbuild.py and
+; check-game-files.py for its path, CPU and Vulkan items (tools/tests/test_setup.py checks that every module they
+; reach is here). They come first, and the payload starts a new solid block (solidbreak): with solid compression,
+; unpacking a file means decompressing everything before it, and as the last entries they made the page freeze
+; while ~750 MB was read.
+Source: "{#Payload}\tools\release\oneq.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\intake.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\precheck.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\firstrun.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\launch.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_disc.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_import.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_locate.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\install_record.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\console_feed.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\fetch_toolchain.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\sessions.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\support.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\symbols.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\version_check.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\kzbuild.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
+Source: "{#Payload}\tools\check-game-files.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
+Source: "{#Payload}\tools\edition_map.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
+Source: "{#Payload}\port\kz1hd\kz_exit.h"; DestDir: "{tmp}\rp\port\kz1hd"; Flags: dontcopy
 Source: "{#Payload}\work\toolchain-cache\python\*"; DestDir: "{tmp}\rp\python"; Flags: dontcopy recursesubdirs
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
 ; Named again: a wildcard skips hidden files, and Wine shows a name that starts with a dot as hidden (firstrun.py
@@ -559,7 +572,7 @@ begin
       Log('oneq: the helper could not be unpacked: ' + GetExceptionMessage);
     end;
     Py := ExpandConstant('{tmp}\rp\python\python.exe');
-    if Exec(Py, Quote(ExpandConstant('{tmp}\rp\oneq.py')) + ' ' + Params + ' --out ' + Quote(Res),
+    if Exec(Py, Quote(ExpandConstant('{tmp}\rp\tools\release\oneq.py')) + ' ' + Params + ' --out ' + Quote(Res),
             ExpandConstant('{tmp}\rp'), SW_HIDE, ewNoWait, RC) then begin
       Waited := 0;
       while not FileExists(Res) and (Waited < 1200) do begin
