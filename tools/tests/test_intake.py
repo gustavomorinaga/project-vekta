@@ -16,6 +16,7 @@ import shlex
 import struct
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
@@ -304,6 +305,26 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(a, "pkg", "the disc's package itself")
     check(a.get("content_id") == cid and a["args"] == ["--disc", str(pkg)] and a.get("edition") == "trilogy-us",
           f"the package: {a}")
+
+    # ---- a big folder with a stray package (no .rap): the search for the disc's package is bounded (it walked the
+    # whole folder, 5 levels deep, longer than the setup's 60 s wait)
+    broad = tmp / "downloads"
+    write(broad / "other.pkg", pkg_bytes("UP0000-OTHER0000_00-OTHERGAME0000001"))
+    for i in range(30):
+        (broad / f"a{i:02}" / "x" / "y").mkdir(parents=True)
+    write(broad / "zz" / "PS3_EXTRA" / "D0F4" / "DATA000.PKG", pkg_bytes(cid))
+    real_dirs = intake.WALK_DIRS
+    a = intake.identify(str(broad))
+    intake.WALK_DIRS = 20
+    try:
+        t0 = time.monotonic()
+        b = intake.identify(str(broad))
+        took = time.monotonic() - t0
+    finally:
+        intake.WALK_DIRS = real_dirs
+    check(a["result"] == "ok" and a["kind"] == "disc-us" and b["result"] == "problem" and took < 2,
+          f"the walk under a folder stops after WALK_DIRS folders: {a.get('kind')} {b.get('code')} {took:.1f} s")
+    check(intake.WALK_DEPTH <= 4 and intake.WALK_SECS <= 5, "and goes at most 4 levels deep, for a few seconds")
 
     # ---- the European disc copied to the PC
     eud = tmp / "eu-disc"

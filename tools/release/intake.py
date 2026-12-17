@@ -690,6 +690,35 @@ def _identify_disc_eu(p, work):
                ["--copy", p] if copy else ["--disc", p], "disc", 1, need, copy, title=rd.EU_DISC_TITLE, src=p, game=g)
 
 
+# How far the search for a disc's package looks under a folder (rpcs3_disc.find_pkg's walk had no limit but depth 5:
+# a stray .pkg in a big folder, such as Downloads, made identify walk it all, longer than the setup's 60 s wait).
+# PS3_EXTRA/<folder>/DATA000.PKG is 2 folders down, and the disc's folder may be one more below the answer.
+WALK_DEPTH, WALK_DIRS, WALK_SECS, WALK_PKGS = 4, 400, 3.0, 40
+
+
+def _find_pkg(p):
+    """The disc's package (the US content ID) under folder p, PS3_EXTRA first, looking at most WALK_DEPTH folders
+    deep, WALK_DIRS folders, WALK_SECS seconds and WALK_PKGS package headers: (path or None, None or "eu_pkg" or
+    "no_pkg", [the European Store packages seen])."""
+    hits, n, t0 = [], 0, time.monotonic()
+    for base, dirs, files in os.walk(p):
+        n += 1
+        if base[len(p):].count(os.sep) >= WALK_DEPTH:
+            dirs[:] = []
+        dirs.sort(key=lambda d: (d.upper() != "PS3_EXTRA", d.upper()))
+        hits += [os.path.join(base, f) for f in sorted(files) if f.lower().endswith(".pkg")]
+        if n >= WALK_DIRS or len(hits) >= WALK_PKGS or time.monotonic() - t0 > WALK_SECS:
+            break
+    eu = []
+    for h in hits[:WALK_PKGS]:
+        cid = rd.pkg_content_id(h)
+        if cid == US_CID:
+            return h, None, eu
+        if cid == EU_CID:
+            eu.append(h)
+    return None, "eu_pkg" if eu else "no_pkg", eu
+
+
 def _looks_like_disc(p):
     """A folder laid out as a PS3 disc (or a part of one) whatever the game: PS3_GAME, PS3_EXTRA or PS3_DISC.SFB in
     it, PS3_EXTRA itself, or a folder holding a .pkg and no .rap."""
@@ -758,7 +787,7 @@ def _identify_folder(p, rap, work, depth):
     if dec:
         return dec
     if _looks_like_disc(p):
-        pkg, code = rd.find_pkg(p)
+        pkg, code, eu = _find_pkg(p)
         if pkg:
             ident = _identify_pkg(pkg, rap, work)
             if ident["result"] == "ok" and ident["kind"] == "pkg":   # the disc's folder: the route takes it as it is
@@ -768,11 +797,8 @@ def _identify_folder(p, rap, work, depth):
                 ident["args"] = ["--copy", pkg] if copy else ["--disc", p]
                 ident["firstrun"] = quote_args(ident["args"])
             return ident
-        if code == "eu_pkg":
-            eu = [os.path.join(b, n) for b, _d, fs in os.walk(p) for n in fs if n.lower().endswith(".pkg")
-                  and rd.pkg_content_id(os.path.join(b, n)) == EU_CID]
-            if eu:
-                return _identify_pkg(eu[0], rap, work)
+        if code == "eu_pkg" and eu:
+            return _identify_pkg(eu[0], rap, work)
         title = edition_map.sfo_title(os.path.join(p, upper.get("PS3_GAME", "PS3_GAME"), "PARAM.SFO"))
         return _problem("unknown", p, "not_a_game", "That is a PS3 disc copy" + (f" of another game ({title})" if title
                         and title != TRILOGY_DISC else "") + ", but no Killzone HD package or game is in it. Point at "
