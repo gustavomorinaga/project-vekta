@@ -473,8 +473,10 @@ def _exdata_copies(cfg, hdd0):
     by name) to where
     RPCS3 looks under the redirected settings (RPCS3_CONFIG_DIR's dev_hdd0 on Windows, XDG_CONFIG_HOME/rpcs3/dev_hdd0
     on Linux): a PSN copy of the game needs it to decrypt the EBOOT and the .edat. The copies live in cfg and go with
-    it. Copies, not a link to the player's folder: on Windows neither a symbolic link nor a junction to exdata was
-    followed in a 0.5.3 test (2026-11-19). The player's folder is only read. Returns the names copied."""
+    it. Files, not a link to the player's folder: on Windows neither a symbolic link nor a junction to exdata was
+    followed in a 0.5.3 test (2026-11-19). Each file is a hard link where the drive allows (_place; it is a file like
+    any other to RPCS3, and the port never opens it), else a copy. The player's folder is only read. Returns the
+    names copied."""
     src = os.path.join(hdd0, *EXDATA)
     try:
         names = [n for n in os.listdir(src) if n.lower().endswith(".rap") and any(t in n.upper() for t in TITLES)]
@@ -483,7 +485,7 @@ def _exdata_copies(cfg, hdd0):
     for d in (os.path.join(cfg, "dev_hdd0", *EXDATA), os.path.join(cfg, "config", "rpcs3", "dev_hdd0", *EXDATA)):
         os.makedirs(d, exist_ok=True)
         for n in names:
-            shutil.copyfile(os.path.join(src, n), os.path.join(d, n))
+            _place(os.path.join(src, n), os.path.join(d, n))   # a hard link when it can: the file is not even opened
     return names
 
 
