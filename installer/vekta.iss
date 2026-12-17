@@ -525,6 +525,13 @@ begin
   Link.OnClick := @DlssLinkClick;
 end;
 
+{ An NVIDIA graphics driver is installed (its API library, which every NVIDIA driver puts in System32): only then is
+  the DLSS question asked (an RTX card needs one) }
+function NvidiaPresent: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{sys}\nvapi64.dll'));
+end;
+
 { firstrun.py's --dlss answer: the box, or /DLSS=accept on a silent install }
 function DlssChoice: String;
 begin
@@ -589,10 +596,10 @@ begin
   if not Result then Log('oneq: ' + Params + ': no answer in 60 s');
 end;
 
-{ What the note on the page was made for: the answer and its .rap }
+{ What the note on the page was made for: the answer, its .rap and the DLSS box (its download line) }
 function CheckKey: String;
 begin
-  Result := Answer + '|' + RapPath;
+  Result := Answer + '|' + RapPath + '|' + DlssChoice;
 end;
 
 { The page's button: Next until the answer has been looked at and can be used (what was found and the confirmation
@@ -646,13 +653,20 @@ end;
 
 procedure CheckCopy; forward;
 
+{ The confirmation's line for NVIDIA DLSS, when its box is ticked }
+function DlssLine: String;
+begin
+  Result := 'Download: NVIDIA DLSS, from NVIDIA''s own repository, during the build (you accepted its licence).';
+end;
+
 { What was found, and the confirmation: the edition, what is downloaded, the space, the time and the PC check's
   warnings (oneq.py check: intake.py and precheck.py), on the page }
 procedure LookAtCopy;
 var
   Lines: TArrayOfString;
   I: Integer;
-  P, Note: String;
+  P, Note, L: String;
+  Dlss: Boolean;
 begin
   CopyOK := False;
   CopyBlock := False;
@@ -694,9 +708,20 @@ begin
     Log('oneq: ' + ResultValue(Lines, 'kind') + ' ' + ResultValue(Lines, 'code'));
     Exit;
   end;
+  { oneq.py's lines (what was found, what is downloaded, the space, the time, the warnings), with NVIDIA DLSS's
+    download after the other downloads when its box is ticked }
   Note := '';
+  Dlss := DlssCheck.Checked;
   for I := 0 to GetArrayLength(Lines) - 1 do
-    if Pos('line=', Lines[I]) = 1 then Note := Note + Copy(Lines[I], 6, MaxInt) + #13#10;
+    if Pos('line=', Lines[I]) = 1 then begin
+      L := Copy(Lines[I], 6, MaxInt);
+      if Dlss and (Pos('Found:', L) <> 1) and (Pos('Download:', L) <> 1) then begin
+        Note := Note + DlssLine + #13#10;
+        Dlss := False;
+      end;
+      Note := Note + L + #13#10;
+    end;
+  if Dlss then Note := Note + DlssLine + #13#10;
   CopyBlock := ResultValue(Lines, 'block') = '1';
   if CopyBlock then begin
     CopyProblem := Note + #13#10 + 'Fix the problem above, then press Next again.';
@@ -915,6 +940,8 @@ begin
     SetBox(Pick('DISC', 'Disc'));
   { unticked unless the player accepted before (an upgrade) or passed /DLSS=accept }
   DlssCheck.Checked := CompareText(Pick('DLSS', 'Dlss'), 'accept') = 0;
+  { no NVIDIA driver, no question: an earlier yes is not used unseen (/DLSS=accept still is) }
+  if not NvidiaPresent and (ExpandConstant('{param:DLSS|}') = '') then DlssCheck.Checked := False;
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);
@@ -1084,10 +1111,12 @@ begin
   end;
 end;
 
-{ Silent installs never press Next: the page is skipped, and the answer is checked by the build itself }
+{ Silent installs never press Next: the page is skipped, and the answer is checked by the build itself. The DLSS
+  page only with an NVIDIA driver (NvidiaPresent). }
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := WizardSilent and ((PageID = CopyPage.ID) or (PageID = DlssPage.ID));
+  Result := (WizardSilent and ((PageID = CopyPage.ID) or (PageID = DlssPage.ID))) or
+    ((PageID = DlssPage.ID) and not NvidiaPresent);
 end;
 
 { Something to build from; silent installs with nothing given (or decrypted files that are not right) build nothing }

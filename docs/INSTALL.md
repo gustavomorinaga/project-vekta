@@ -98,8 +98,9 @@ administrator rights.
      `%APPDATA%\Project Vekta`. To change it later, run `scripts\play.cmd --move-data portable` (or `--move-data appdata`)
      in the install folder: it moves the saves and settings and remembers the choice, and moves nothing when the
      other folder already has some.
-3. **NVIDIA DLSS (optional).** The box is unticked by default. Ticking it accepts NVIDIA's DLSS SDK licence, and
-   the build then downloads DLSS from NVIDIA's repository. Left unticked, nothing of NVIDIA's is downloaded, and the
+3. **NVIDIA DLSS (optional).** This page shows only when an NVIDIA graphics driver is installed. The box is unticked
+   by default. Ticking it accepts NVIDIA's DLSS SDK licence, and the build then downloads DLSS from NVIDIA's
+   repository (the "Your game" page lists that download). Left unticked, nothing of NVIDIA's is downloaded, and the
    game uses AMD FSR 3.1 as its temporal upscaler.
 4. **Your game.** One page asks "Where is your game?". A copy found on your PC is already in the box. Otherwise
    press **Folder...** or **File...** and pick it. "I don't know what to pick" shows the list above; "Advanced..."

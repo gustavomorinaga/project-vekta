@@ -211,6 +211,16 @@ check("' --dlss ' + DlssChoice" in text and "work\\dlss-choice'), DlssChoice" in
       "SetPreviousData(PreviousDataKey, 'Dlss'" in text, "the answer goes to firstrun.py, work\\dlss-choice and "
       "the next setup")
 check(not re.search(r"(?im)^Source:.*(nvngx|nvsdk|dlss)", text), "setup names no NVIDIA file to install")
+# The DLSS page only with an NVIDIA driver (System32\nvapi64.dll), and its download on the confirmation when ticked
+# (review m6, UX)
+skip = text[text.index("function ShouldSkipPage("):]
+skip = skip[:skip.index("\nend;")]
+check("{sys}\\nvapi64.dll" in text and "((PageID = DlssPage.ID) and not NvidiaPresent)" in skip
+      and "if not NvidiaPresent and (ExpandConstant('{param:DLSS|}') = '') then DlssCheck.Checked := False;" in text,
+      "the DLSS page is skipped without an NVIDIA driver, and no earlier yes is used unseen")
+check("'Download: NVIDIA DLSS, from NVIDIA''s own repository" in text and "Dlss := DlssCheck.Checked;" in text
+      and "Result := Answer + '|' + RapPath + '|' + DlssChoice;" in text,
+      "ticked, NVIDIA DLSS's download is on the confirmation, which is made again when the box changes")
 check('Name: "{app}\\work\\toolchain-cache\\dlss-sdk"' in text, "the uninstaller removes the DLSS download")
 
 for rel in ("installer/run.cmd", "installer/play.cmd", "installer/prepare.cmd", "installer/support.cmd"):
