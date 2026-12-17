@@ -20,6 +20,9 @@ program and folder that build it. Until a release that calls itself playable
 - CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container and on
   Windows on another drive: everything but the final link, from a stand-in lift (`tools/stub_lift.py`,
   `tools/hostile-path-build.sh`; `KZ_NO_LINK=1` in `tools/kzbuild.py`).
+- `tools/install-matrix.py`: every accepted copy form through a clean install of a release candidate, in Linux
+  containers and a Windows virtual machine, up to the end of the compile; a new release gate
+  ([docs/RELEASE-CRITERIA.md](docs/RELEASE-CRITERIA.md)).
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
   line, as on Linux (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded
