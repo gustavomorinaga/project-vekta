@@ -529,11 +529,20 @@ with tempfile.TemporaryDirectory() as tmp:
         check(launch.ask_first(str(lroot), A()) == 0 and builds[-1][0] == ["--copy", "/g.iso"] and
               isinstance(builds[-1][1], Gui), "a window: the answer goes to firstrun.py --copy, with the window's bar")
         launch.run_build = lambda root, args, ui=None: (1, "RESULT ok=0 step=check", ["MISSING EBOOT.elf"])
-        check(launch.ask_first(str(lroot), A()) == launch.FILE_MISSING and Gui.infos and
-              "MISSING EBOOT.elf" in Gui.infos[-1], "a failed build is told in the window, with its code")
+        packages = []
+        real_sp = launch.support_package
+        launch.support_package = lambda root_, out="", environ=None, note=None: packages.append(note) or 0
+        check(launch.ask_first(str(lroot), A()) == launch.FILE_MISSING and Gui.asked and
+              "MISSING EBOOT.elf" in Gui.asked[-1] and Gui.asked[-1].endswith(launch.SUPPORT_OFFER) and not packages,
+              "a failed build is told in the window, with its code, and a support package is offered")
+        Gui.yes_no = lambda self, text: True
+        launch.ask_first(str(lroot), A())
+        check(packages == [""], "yes: the support package is made (no note asked: there is no terminal)")
+        launch.support_package = real_sp
+        Gui.yes_no = lambda self, text: Gui.asked.append(text) and False
 
         # once paths are saved (no question), a build with no terminal shows in the window's progress bar (it ran
-        # out of sight for 20 minutes)
+        # out of sight for 20 minutes), and a failure offers the support package
         (lroot / "work").mkdir(exist_ok=True)
         (lroot / "work" / "paths.env").write_text("")
         launch.run_build = lambda root, args, ui=None: builds.append((args, ui)) or (0, "RESULT ok=1 step=-", [])
@@ -541,6 +550,13 @@ with tempfile.TemporaryDirectory() as tmp:
               f"first_run with saved paths and no terminal: the window's progress: {builds[-1]}")
         check(launch.update_build(str(lroot)) is True and builds[-1] == ([], builds[-1][1]) and
               isinstance(builds[-1][1], Gui), "a rebuild after an update with no terminal: the window's progress too")
+        launch.run_build = lambda root, args, ui=None: (1, "RESULT ok=0 step=compile", ["error: x"])
+        offers = []
+        real_offer = launch.offer_report
+        launch.offer_report = lambda root_, text: offers.append(text)
+        launch.first_run(str(lroot), A())
+        launch.offer_report = real_offer
+        check(offers and "error: x" in offers[-1], f"a failed first run offers the support package: {offers}")
         (lroot / "work" / "paths.env").unlink()
         oneq.choose = lambda ui, root, work, dlss=None: None
         check(launch.ask_first(str(lroot), A()) == launch.STOPPED, "Quit: stopped, nothing built")

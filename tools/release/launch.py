@@ -517,15 +517,18 @@ def desktop(environ=None):
 
 def can_ask():
     """Whether a yes or no can be asked: a message box on Windows, a terminal on Linux (a launcher's pipe never
-    answers)."""
+    answers), or on Linux with no terminal a zenity or kdialog window (ask() uses it)."""
     if kzbuild.WINDOWS:
         return True
-    return sys.stdin is not None and sys.stdin.isatty() and sys.stdout is not None
+    if sys.stdin is not None and sys.stdin.isatty() and sys.stdout is not None:
+        return True
+    import oneq
+    return sys.stdin is not None and oneq.linux_tool() is not None
 
 
 def ask_note():
-    """report.txt's text: a line typed in a terminal (Enter skips); nothing under a message box."""
-    if not can_ask() or sys.stdin is None or sys.stdout is None:
+    """report.txt's text: a line typed in a terminal (Enter skips); nothing under a message box or a window."""
+    if kzbuild.WINDOWS or sys.stdin is None or sys.stdout is None or not in_terminal():
         return ""
     try:
         return input("What were you doing when it happened? One line for report.txt in the package (Enter skips): ")
@@ -859,6 +862,10 @@ def run_build(root, args, ui=None, popen=subprocess.Popen, run=subprocess.run):
     return rc, result, reasons
 
 
+SUPPORT_OFFER = ("Make a support package now? It is a zip of the logs for a bug report. Nothing is sent "
+                 "anywhere.")
+
+
 def run_in_terminal(root, argv, popen=None, sleep=time.sleep, start_wait=20.0, alive=None):
     """argv (the first run's console questions) in a new terminal window (oneq.terminal_argv with its markers),
     waited for until the questions end, even when the terminal program returns at once (gnome-terminal): 0 when
@@ -943,8 +950,8 @@ def ask_first(root, a=None):
         return 0
     step = re.search(r"step=(\S+)", result)
     code = classify(step.group(1) if step else "", reasons, rc)
-    if code != STOPPED:
-        ui.info("\n".join([EXIT_TEXT[code]] + reasons[:3]), error=True)
+    if code != STOPPED and ui.yes_no("\n".join([EXIT_TEXT[code]] + reasons[:3]) + "\n\n" + SUPPORT_OFFER):
+        support_package(root, note="")
     return code
 
 
@@ -971,7 +978,10 @@ def first_run(root, a=None):
         argv = ["cmd.exe", "/c", script] if kzbuild.WINDOWS else ["sh", script]
         rc = subprocess.run(argv, cwd=root, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0)).returncode
         return 0 if rc == 0 else (STOPPED if rc == 130 else NOT_PREPARED)
-    notify("\n".join([EXIT_TEXT[code]] + reasons[:3]))
+    if code == STOPPED:
+        notify("\n".join([EXIT_TEXT[code]] + reasons[:3]))
+    else:
+        offer_report(root, "\n".join([EXIT_TEXT[code]] + reasons[:3]))
     return code
 
 
