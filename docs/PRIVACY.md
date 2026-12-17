@@ -6,17 +6,19 @@ The short version is in the [README](../README.md#what-goes-online-and-where-you
 
 Nothing, unless you choose it. The port, the setup program and the build make no network connection of their own.
 The downloads are the ones you start: the release you download, or this repository with its ps3recomp submodule,
-your system's packages and the build tools' Python packages. Three more happen only when you choose them:
+your system's packages and the build tools' Python packages. Three more happen only when you choose them, or press
+Install after being told:
 
 - **NVIDIA DLSS**: only if you accept NVIDIA's DLSS SDK licence when `tools/install.sh` or `scripts\run.cmd` asks,
   tick the Windows setup's DLSS box (unticked by default), or pass `--dlss accept`. The build then downloads the DLSS
   SDK's files from NVIDIA's repository on GitHub (`raw.githubusercontent.com/NVIDIA/DLSS`, pinned to v310.9.16 and
   checked by SHA-256) into `work/toolchain-cache/dlss-sdk/`. The question first downloads the licence's text from
   there, for you to read. Declined, nothing is downloaded and the build has no DLSS.
-- **The official RPCS3, for a game straight from the disc**: only when you choose `--disc` or the setup's "From my
-  disc" (no RPCS3 of yours installed), the build downloads RPCS3 0.0.43-20640 from RPCS3's own
+- **The official RPCS3, when your copy needs it**: when the copy you point at is not in an RPCS3 of yours (a disc
+  copy, a `.pkg`, an `.iso`, a game folder copied from a PS3), the screen before Install says so, with its size (37 MB
+  on Windows, 83 MB on Linux), and after Install the build downloads RPCS3 0.0.43-20640 from RPCS3's own
   GitHub releases (`github.com/RPCS3/rpcs3-binaries-linux` or `-win`, checked by SHA-256) into
-  `work/toolchain-cache/rpcs3/`, to install the disc's package and decrypt its EBOOT there. On Windows, when neither
+  `work/toolchain-cache/rpcs3/`, to install the package and decrypt the game's files there. On Windows, when neither
   Windows nor an installed 7-Zip unpacks that download (Windows 10 without 7-Zip), 7-Zip's own `7zr.exe` 26.00 is
   downloaded too, from 7-Zip's GitHub releases (`github.com/ip7z/7zip`, checked by SHA-256), into
   `work/toolchain-cache/7zr/`. Nothing is downloaded from Sony.

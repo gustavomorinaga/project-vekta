@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""Host test for tools/release/oneq.py, the one question ("Where is your game?") of every way in, and the doors in
+tools/release/launch.py that ask it: the console's flow with scripted answers (the copy found offered as the answer,
+"I don't know what to pick", Advanced, a .rap asked for a PlayStation Store package, a copy that is no game asked
+again, quit); the confirmation's text (the edition, the official RPCS3's download line only when the copy needs it and
+it is not in work/ yet, the space, the time estimate's arithmetic, the PC check's warnings, and the problems that stop
+it); which window a door uses (zenity, kdialog, none; a terminal or not; Windows) and the commands those windows run
+(subprocess replaced); the Windows window's answer file; the key=value command line the setup reads; and the
+launcher's first start (the question with nothing given, the console in a terminal, a new terminal with no window,
+the messages that were stderr only on Linux without a terminal). tools/release/intake.py and precheck.py (packages
+1 and 2) are stand-ins here. No game, no network, no display."""
+import io
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "release"))
+import oneq  # noqa: E402
+
+fails = 0
+
+
+def check(cond, what):
+    global fails
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond:
+        fails += 1
+
+
+GB = 1000 ** 3
+
+
+class FakeIntake:
+    """intake.py's contract: identify / find / prepare, with the contract's keys."""
+    found = []
+    calls = []
+
+    @classmethod
+    def find(cls, hint=None):
+        cls.calls.append(("find", hint))
+        return list(cls.found) if not hint else [dict(kind="installed", edition="eu", title="NPEA00418",
+                                                      path=os.path.join(hint, "NPEA00418"), result="ok")]
+
+    @classmethod
+    def identify(cls, path, rap=None):
+        cls.calls.append(("identify", path, rap))
+        name = os.path.basename(path)
+        if name == "holiday.jpg":
+            return {"kind": "unknown", "result": "problem", "code": "not_a_game", "path": path,
+                    "message": "That is a picture, not a game. Pick the folder of your copy."}
+        if name.endswith(".pkg"):
+            return {"kind": "pkg-store", "edition": "eu", "title": "NPEA00418", "path": path, "need_rpcs3": "1",
+                    "need_rap": "0" if rap else "1", "need_bytes": str(7 * GB), "result": "ok",
+                    "content_id": "EP9000-NPEA00418_00-GKILLZONE1000001"}
+        if name.endswith(".iso"):
+            return {"kind": "iso", "edition": "eu", "title": "BCES01743", "path": path, "need_rpcs3": 1,
+                    "need_rap": 0, "need_bytes": 4 * GB, "result": "ok"}
+        return {"kind": "installed", "edition": "us", "title": "NPUA80856", "path": path, "need_rpcs3": 0,
+                "need_rap": 0, "need_bytes": 0, "result": "ok"}
+
+
+class FakePrecheck:
+    items = []
+
+    @classmethod
+    def check(cls, root, work, game=None, need_bytes=None):
+        return list(cls.items)
+
+
+oneq.intake = lambda: FakeIntake
+oneq.precheck = lambda: FakePrecheck
+oneq.machine = lambda: (8, 16 * GB, 8)
+oneq.rpcs3_download = lambda work, ident: (37334950 if oneq.flag(ident.get("need_rpcs3", 0)) else 0)
+
+
+def console(replies):
+    answers = iter(replies)
+    asked, said = [], []
+
+    def ask(q):
+        asked.append(q)
+        try:
+            return next(answers)
+        except StopIteration:
+            raise EOFError(f"no answer for {q!r}; asked {asked}") from None
+    return oneq.ConsoleUi(ask, said.append), asked, said
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    root, work = str(tmp / "port"), str(tmp / "port" / "work")
+    installed = str(tmp / "rpcs3" / "dev_hdd0" / "game" / "NPUA80856")
+
+    # ---- the console's flow
+    FakeIntake.found = [dict(kind="installed", edition="us", title="NPUA80856", path=installed, result="ok")]
+    ui, asked, said = console(["", ""])
+    ch = oneq.choose(ui, root, work)
+    text = "\n".join(said)
+    check(ch is not None and ch.kind == "copy" and ch.args == ["--copy", installed],
+          f"one copy found: it is the answer, Enter takes it, Enter installs: {ch}")
+    check(asked[0] == f"Your game [{installed}]: " and asked[-1] == "Install now? [Y/n] " and len(asked) == 2,
+          f"two questions in all, the found copy in brackets: {asked}")
+    check(f"\n{oneq.QUESTION}\n{oneq.QUESTION_HINT}" in text and f"1. Killzone HD, USA edition (NPUA80856): {installed}"
+          in text, "the question, its hint and the copy found are shown")
+    check("Download:" not in text and "Found: Killzone HD, USA edition (NPUA80856), from an installed game folder." in text,
+          "a copy that needs no RPCS3 download has no download line")
+
+    FakeIntake.found = []
+    pkg = str(tmp / "dl" / "Killzone HD.pkg")
+    rap = str(tmp / "dl" / "licence.rap")
+    ui, asked, said = console(["?", str(tmp / "holiday.jpg"), f'"{pkg}"', rap, "y"])
+    ch = oneq.choose(ui, root, work)
+    text = "\n".join(said)
+    check(oneq.help_text() in text and all(f"- {w}: {p}" in text for w, p in oneq.HELP_ROWS),
+          "? shows what to pick for each kind of copy")
+    check("That is a picture, not a game. Pick the folder of your copy." in text and
+          sum(q.startswith("Your game") for q in asked) == 3, "a copy that is no game says why, then asks again")
+    check(ch.kind == "copy" and ch.args == ["--copy", pkg, "--rap", rap] and oneq.RAP_QUESTION + ": " in asked and
+          ("identify", pkg, rap) in FakeIntake.calls, f"a Store package asks for its .rap, then passes both: {ch}")
+    check("Download: the official RPCS3 (37 MB) from RPCS3's GitHub page." in text and
+          "Found: Killzone HD, European edition (NPEA00418), from a PlayStation Store package (.pkg)." in text,
+          "a copy that needs the official RPCS3 says it is downloaded, and its size")
+
+    ui, asked, said = console(["q"])
+    check(oneq.choose(ui, root, work) is None, "q quits")
+    ui, asked, said = console([installed, "n", "q"])
+    check(oneq.choose(ui, root, work) is None and sum(q.startswith("Your game") for q in asked) == 2,
+          "No at the confirmation goes back to the question")
+
+    # Advanced: RPCS3 in another place (the search runs there) and decrypted files
+    ui, asked, said = console(["a", "1", str(tmp / "portable-rpcs3"), "", ""])
+    ch = oneq.choose(ui, root, work)
+    check(ch.args == ["--copy", str(tmp / "portable-rpcs3" / "NPEA00418")] and
+          ("find", str(tmp / "portable-rpcs3")) in FakeIntake.calls,
+          f"Advanced, RPCS3 elsewhere: the search runs there and its copy becomes the answer: {ch}")
+    g, e, p = str(tmp / "files" / "NPUA80856"), str(tmp / "files" / "EBOOT.elf"), str(tmp / "files" / "data_ps3.psarc")
+    ui, asked, said = console(["a", "2", g, e, p, ""])
+    ch = oneq.choose(ui, root, work)
+    check(ch.kind == "files" and ch.args == ["--game", g, "--eboot", e, "--psarc", p] and
+          "from your decrypted files." in "\n".join(said), f"Advanced, decrypted files: the three paths: {ch}")
+    check(any(oneq.ADVANCED_ROWS[0] in s and oneq.ADVANCED_ROWS[1] in s for s in said), "Advanced lists both ways")
+
+    # the files saved by an earlier run are offered first
+    os.makedirs(g)
+    pathlib.Path(e).touch()
+    pathlib.Path(p).touch()
+    ui, asked, said = console(["", ""])
+    ch = oneq.choose(ui, root, work, saved={"game": g, "eboot": e, "psarc": p})
+    check(ch.kind == "saved" and ch.args == [] and asked[0] == f"Your game [{g}]: ",
+          f"the files used last time are the answer when nothing else is found: {ch}")
+
+    # DLSS: asked once, before the first confirmation; its line goes into the confirmation
+    asks = []
+    ui, asked, said = console([installed, "n", installed, ""])
+    ch = oneq.choose(ui, root, work, dlss=lambda: asks.append(1) or "NVIDIA DLSS: downloaded.")
+    check(asks == [1] and sum("NVIDIA DLSS: downloaded." in s for s in said) == 2, "the DLSS question is asked once")
+
+    # ---- the confirmation
+    ident = {"kind": "disc-us", "edition": "trilogy-us", "title": "NPUA80856", "need_rpcs3": 1, "need_bytes": 7 * GB}
+    lines, probs = oneq.confirmation(ident, download=83306630, free=100 * GB, need=8.6 * GB, machine_=(4, 12 * GB, 4))
+    check(lines == ["Found: Killzone HD from the Killzone Trilogy disc (USA) (NPUA80856), from a copy of the Killzone "
+                    "Trilogy disc.",
+                    "Download: the official RPCS3 (83 MB) from RPCS3's GitHub page. It opens your copy's files for "
+                    "the port. It is not installed anywhere else.",
+                    "Space: 8.6 GB needed, 100.0 GB free.",
+                    "Time: about 8 to 20 minutes on this PC (4 cores, 12 GB of free memory). Longer on a hard disk. "
+                    "You can stop and go on later."] and probs == [], f"the confirmation, line by line: {lines}")
+    lines, probs = oneq.confirmation(ident, download=0, free=3 * GB, need=8.6 * GB, checks=[
+        {"item": "vulkan", "status": "warn", "fix": "Install your graphics card's driver."},
+        {"item": "path", "status": "fail", "fix": "Move the folder out of OneDrive."},
+        {"item": "cpu", "status": "ok", "fix": ""}])
+    check(not any(ln.startswith("Download") for ln in lines) and
+          "Space: 8.6 GB needed, only 3.0 GB free. Free up 5.6 GB and try again." in probs and
+          "Problem: Move the folder out of OneDrive." in probs and
+          "Warning: Install your graphics card's driver." in lines and
+          "Warning: Install your graphics card's driver." not in probs and len(probs) == 2,
+          f"no download line without one; too little space and a failed check stop it, a warning does not: {lines}")
+    # the estimate: the jobs firstrun.py would run (cores and free memory), against the measured installs
+    check([oneq.estimate(j) for j in (16, 8, 7, 4, 3, 2, 1, 0)] ==
+          [(4, 8), (4, 8), (8, 20), (8, 20), (15, 25), (15, 25), (20, 30), (20, 30)],
+          "the time estimate by jobs: 8+ 4-8 min, 4-7 8-20, 2-3 15-25, 1 20-30")
+    import firstrun  # noqa: E402
+    for what, cores, free, minutes in (("fast Windows PC, 238 s", 8, 24 * GB, 4), ("Linux desktop, 5-7 min", 8, 28 * GB, 6),
+                                       ("Steam Deck, about 20 min", 4, 11 * 2**30, 20),
+                                       ("4-core 8 GB VM on a hard disk, 22-24 min", 4, int(6.5 * 2**30), 23)):
+        lo, hi = oneq.estimate(firstrun.jobs_for(free, cores))
+        check(lo <= minutes <= hi, f"{what}: {lo} to {hi} minutes holds it")
+    FakePrecheck.items = [{"item": "github", "status": "warn", "fix": "GitHub cannot be reached. Check the connection."}]
+    lines, probs = oneq.summarise(root, work, {"kind": "iso", "edition": "eu", "title": "BCES01743", "need_rpcs3": 1,
+                                               "need_bytes": 4 * GB})
+    check(any(ln.startswith("Download: the official RPCS3 (37 MB)") for ln in lines) and
+          any("Space: 5.6 GB needed" in ln for ln in lines) and lines[-1].startswith("Warning: GitHub"),
+          f"summarise: intake's need_bytes and the build's 1.6 GB, the download, the PC check: {lines}")
+    FakePrecheck.items = []
+
+    # ---- which window
+    zen = lambda t: t == "zenity"   # noqa: E731
+    kde = lambda t: t == "kdialog"   # noqa: E731
+    both = lambda t: t in ("zenity", "kdialog")   # noqa: E731
+    disp = {"DISPLAY": ":0"}
+    check(oneq.pick_ui(work, True, disp, both, windows=False) == "console", "a terminal: the console's question")
+    check(isinstance(oneq.pick_ui(work, False, {}, both, windows=True), oneq.WinUi), "Windows: its own window")
+    check(oneq.pick_ui(work, False, disp, zen, windows=False).tool == "zenity", "no terminal, zenity: zenity")
+    check(oneq.pick_ui(work, False, disp, kde, windows=False).tool == "kdialog", "no terminal, kdialog: kdialog")
+    check(oneq.pick_ui(work, False, dict(disp, XDG_CURRENT_DESKTOP="KDE"), both, windows=False).tool == "kdialog" and
+          oneq.pick_ui(work, False, disp, both, windows=False).tool == "zenity",
+          "both: kdialog on KDE (the Steam Deck's desktop), zenity elsewhere")
+    check(oneq.pick_ui(work, False, disp, lambda t: False, windows=False) is None and
+          oneq.pick_ui(work, False, {}, both, windows=False) is None, "neither, or no display: none")
+    check(oneq.terminal_argv(["sh", "run.sh"], disp, lambda t: t == "konsole") == ["konsole", "-e", "sh", "run.sh"]
+          and oneq.terminal_argv(["sh"], {}, lambda t: True) is None, "a new terminal for the console's question")
+
+    # ---- zenity and kdialog: the commands, with subprocess replaced
+    class Run:
+        def __init__(self, replies):
+            self.replies, self.argvs = list(replies), []
+
+        def __call__(self, argv, **kw):
+            self.argvs.append(argv)
+            rc, out = self.replies.pop(0) if self.replies else (1, "")
+            return subprocess.CompletedProcess(argv, rc, out, "")
+    found = [dict(kind="installed", edition="us", title="NPUA80856", path=installed, result="ok")]
+    r = Run([(0, "0\n")])
+    check(oneq.LinuxUi("zenity", run=r).question(found, installed) == installed and r.argvs[0][0] == "zenity" and
+          "--list" in r.argvs[0] and f"Use Killzone HD, USA edition (NPUA80856): {installed}" in r.argvs[0],
+          f"zenity: a list with the copy found; picking it answers: {r.argvs}")
+    r = Run([(0, "1|\n"), (0, "/media/disc\n")])
+    check(oneq.LinuxUi("zenity", run=r).question(found, "") == "/media/disc" and "--directory" in r.argvs[1],
+          "zenity: Pick a folder... opens the folder picker")
+    r = Run([(0, "2\n"), (0, "/dl/kz.iso\n")])
+    check(oneq.LinuxUi("zenity", run=r).question(found, "") == "/dl/kz.iso" and
+          any(a.startswith("--file-filter=") and "*.iso" in a and "*.pkg" in a for a in r.argvs[1]),
+          "zenity: Pick a .pkg or .iso file... opens the file picker for those")
+    r = Run([(0, "3\n")])
+    check(oneq.LinuxUi("zenity", run=r).question(found, "") == oneq.HELP, "zenity: the help row")
+    r = Run([(1, "")])
+    check(oneq.LinuxUi("zenity", run=r).question(found, "") is None, "zenity: Quit")
+    r = Run([(0, "")])
+    check(oneq.LinuxUi("zenity", run=r).confirm("Found: x") and "--ok-label=Install" in r.argvs[0] and
+          "--cancel-label=Back" in r.argvs[0], "zenity: the confirmation's buttons are Install and Back")
+    r = Run([(0, "4\n")])
+    check(oneq.LinuxUi("kdialog", run=r).question(found, "") == oneq.ADVANCED and r.argvs[0][:4] ==
+          ["kdialog", "--title", "Project Vekta", "--menu"], "kdialog: a menu; Advanced")
+    r = Run([(0, "/home/p/game\n")])
+    check(oneq.LinuxUi("kdialog", run=r).pick_folder("x") == "/home/p/game" and "--getexistingdirectory" in r.argvs[0],
+          "kdialog: the folder picker")
+    r = Run([(0, "")])
+    check(oneq.LinuxUi("kdialog", run=r).confirm("y") and r.argvs[0][3:7] == ["--yes-label", "Install", "--no-label",
+                                                                              "Back"], "kdialog: Install and Back")
+    r = Run([(0, "")])
+    oneq.LinuxUi("zenity", run=r).info("a <b> & c", error=True)
+    check(r.argvs[0][2] == "--error" and "--text=a &lt;b&gt; &amp; c" in r.argvs[0], "zenity: messages escaped")
+
+    class Popen:
+        def __init__(self, argv, **kw):
+            self.argv, self.stdin = argv, io.StringIO()
+            Popen.last = self
+    zui = oneq.LinuxUi("zenity", popen=Popen)
+    show, close = zui.progress()
+    show(42.6, "Compiling")
+    fed = Popen.last.stdin.getvalue()
+    check("--progress" in Popen.last.argv and fed == "42\n# Compiling\n", f"zenity's progress window is fed: {fed!r}")
+    kui = oneq.LinuxUi("kdialog", run=Run([(0, "org.kde.kdialog-1 /ProgressDialog\n")]), which=lambda t: t == "qdbus6")
+    prog = kui.progress()
+    check(prog is not None, "kdialog: a progress window through qdbus")
+    check(oneq.LinuxUi("kdialog", which=lambda t: False).progress() is None, "kdialog without qdbus: none")
+
+    # Linux with no terminal: messages and questions in a window, else a notification
+    r = Run([(0, "")])
+    check(oneq.linux_message("No RPCS3", True, disp, zen, r) and r.argvs[0][:3] == ["zenity", "--title=Project Vekta",
+                                                                                     "--error"], "a message in zenity")
+    r = Run([(0, "")])
+    check(oneq.linux_message("x", True, disp, lambda t: t == "notify-send", r) and r.argvs[0][0] == "notify-send",
+          "no zenity nor kdialog: notify-send")
+    check(not oneq.linux_message("x", True, {}, both, Run([])), "no display: nothing can be shown")
+    check(oneq.linux_ask("Rebuild?", disp, kde, Run([(0, "")])) is True and
+          oneq.linux_ask("Rebuild?", disp, kde, Run([(1, "")])) is False and
+          oneq.linux_ask("Rebuild?", {}, kde, Run([])) is None, "yes or no in kdialog")
+
+    # ---- Windows: the window writes its answer to a file (PowerShell replaced)
+    def ps(answer):
+        def run(argv, **kw):
+            assert argv[0] == "powershell.exe" and "-EncodedCommand" in argv
+            if answer is not None:
+                pathlib.Path(kw["env"]["KZ_Q_OUT"]).write_text(answer + "\n", encoding="utf-8")
+            run.env = kw["env"]
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        return run
+    w = oneq.WinUi(work, run=ps("path=D:\\Spiele\\Killzone HD.iso"))
+    check(w.question(found, installed) == "D:\\Spiele\\Killzone HD.iso" and w.run.env["KZ_Q_HEAD"] == oneq.QUESTION
+          and w.run.env["KZ_Q_DEFAULT"] == installed and w.run.env["KZ_Q_ITEMS"] == installed
+          and "*.pkg;*.iso" in w.run.env["KZ_Q_FILTER"], "Windows: the question's window answers a path")
+    check(oneq.WinUi(work, run=ps("action=help")).question(found, "") == oneq.HELP and
+          oneq.WinUi(work, run=ps("action=cancel")).question(found, "") is None, "Windows: help and quit")
+    check(oneq.WinUi(work, run=ps("action=ok")).confirm("x") and not oneq.WinUi(work, run=ps("action=cancel")).confirm("x"),
+          "Windows: Install and Back")
+    w = oneq.WinUi(work, run=ps(None))
+    check(w.question(found, "") is None and w.failed, "Windows: no answer file means PowerShell failed (the console then)")
+    check(all(k in oneq.WIN_FORM for k in ("FolderBrowserDialog", "OpenFileDialog", "KZ_Q_OUT", "LinkLabel")),
+          "the window has a folder button, a file button and the two links")
+
+    # ---- the command line the setup reads
+    out = tmp / "answer.txt"
+    FakeIntake.found = found
+    oneq.main(["find", "--out", str(out)])
+    raw = out.read_bytes()
+    lines = raw.decode("utf-8-sig").splitlines()
+    check(raw.startswith(b"\xef\xbb\xbfoneq=1") and f"copy={installed}|Killzone HD, USA edition (NPUA80856)" in lines
+          and lines[-1] == "result=ok", f"find: copy=PATH|EDITION lines, BOM, result last: {lines}")
+    oneq.main(["check", pkg, "--root", root, "--out", str(out)])
+    lines = out.read_text(encoding="utf-8-sig").splitlines()
+    check("need_rap=1" in lines and "kind=pkg-store" in lines and not any(ln.startswith("line=") for ln in lines),
+          f"check: a package without its .rap says so first: {lines}")
+    oneq.main(["check", pkg, "--rap", rap, "--root", root, "--out", str(out)])
+    lines = out.read_text(encoding="utf-8-sig").splitlines()
+    check(any(ln.startswith("line=Found: Killzone HD, European edition") for ln in lines) and "block=0" in lines and
+          lines[-1] == "result=ok", f"check: the confirmation's lines: {lines}")
+    oneq.main(["check", str(tmp / "holiday.jpg"), "--out", str(out)])
+    lines = out.read_text(encoding="utf-8-sig").splitlines()
+    check("result=problem" in lines and "message=That is a picture, not a game. Pick the folder of your copy." in lines,
+          "check: a problem's message")
+
+    # ---- the launcher's first start (launch.py)
+    import launch  # noqa: E402
+
+    class A:
+        game = eboot = psarc = rpcs3 = copy = rap = disc = dlss = jobs = None
+    lroot = tmp / "folder"
+    (lroot / "scripts").mkdir(parents=True)
+    (lroot / "scripts" / "run.sh").write_text("")
+    check(launch.nothing_given(str(lroot), A(), {}), "nothing given or saved: the question")
+    check(launch.nothing_given(str(lroot), None, {}) and launch.firstrun_args(str(lroot), None, {}) == ["--rpcs3"],
+          "first_run(root) with no arguments, as update_build calls it, works (it raised TypeError before)")
+    a = A()
+    a.copy = "/x.iso"
+    check(not launch.nothing_given(str(lroot), a, {}), "a copy given: no question")
+    real = {k: getattr(launch, k) for k in ("in_terminal", "run_build")}
+    real_pick, real_choose, real_term = oneq.pick_ui, oneq.choose, oneq.terminal_argv
+    ran = []
+    real_run = subprocess.run
+    try:
+        launch.kzbuild.WINDOWS = False
+        subprocess.run = lambda argv, **kw: ran.append(argv) or subprocess.CompletedProcess(argv, 0)
+        launch.in_terminal = lambda: True
+        check(launch.ask_first(str(lroot), A()) == 0 and ran[-1] == ["sh", str(lroot / "scripts" / "run.sh")],
+              f"Linux in a terminal: scripts/run.sh's question in this terminal: {ran}")
+        launch.in_terminal = lambda: False
+        oneq.pick_ui = lambda work, tty: None
+        oneq.terminal_argv = lambda argv: ["xterm", "-e", *argv]
+        check(launch.ask_first(str(lroot), A()) == 0 and ran[-1][:2] == ["xterm", "-e"],
+              "no terminal and no zenity or kdialog: the question in a new terminal")
+        oneq.terminal_argv = lambda argv: None
+        check(launch.ask_first(str(lroot), A()) is None, "nothing at all can be shown: None (the automatic search)")
+
+        class Gui:
+            infos = []
+
+            def info(self, text, error=False):
+                Gui.infos.append(text)
+        oneq.pick_ui = lambda work, tty: Gui()
+        oneq.choose = lambda ui, root, work, dlss=None: oneq.Choice("copy", {"path": "/g.iso"}, ["--copy", "/g.iso"])
+        builds = []
+        launch.run_build = lambda root, args, ui=None: builds.append((args, ui)) or (0, "RESULT ok=1 step=-", [])
+        check(launch.ask_first(str(lroot), A()) == 0 and builds[-1][0] == ["--copy", "/g.iso"] and
+              isinstance(builds[-1][1], Gui), "a window: the answer goes to firstrun.py --copy, with the window's bar")
+        launch.run_build = lambda root, args, ui=None: (1, "RESULT ok=0 step=check", ["MISSING EBOOT.elf"])
+        check(launch.ask_first(str(lroot), A()) == launch.FILE_MISSING and Gui.infos and
+              "MISSING EBOOT.elf" in Gui.infos[-1], "a failed build is told in the window, with its code")
+        oneq.choose = lambda ui, root, work, dlss=None: None
+        check(launch.ask_first(str(lroot), A()) == launch.STOPPED, "Quit: stopped, nothing built")
+        # notify(): on Linux with no terminal the text is shown in a window too (it went only to stderr before)
+        shown = []
+        real_msg = oneq.linux_message
+        oneq.linux_message = lambda text, error=True: shown.append(text) or True
+        err, sys.stderr = sys.stderr, io.StringIO()
+        try:
+            launch.notify("No RPCS3 with Killzone HD was found.")
+        finally:
+            sys.stderr = err
+            oneq.linux_message = real_msg
+        check(shown == ["No RPCS3 with Killzone HD was found."], "notify with no terminal on Linux: a window too")
+    finally:
+        subprocess.run = real_run
+        for k, v in real.items():
+            setattr(launch, k, v)
+        oneq.pick_ui, oneq.choose, oneq.terminal_argv = real_pick, real_choose, real_term
+        launch.kzbuild.WINDOWS = os.name == "nt"
+
+    # run_build with a progress window: the PROGRESS lines feed it, labelled by step
+    class Proc:
+        def __init__(self, argv, **kw):
+            self.stdout = iter(["PROGRESS step=0/9 name=copy done=0 total=2 elapsed=0 pct=0.0 file=EBOOT.BIN\n",
+                                "PROGRESS step=7/9 name=compile done=3 total=9 elapsed=9 pct=55.0\n"])
+            Proc.argv = argv
+
+        def wait(self):
+            return 0
+    fed = []
+
+    class ProgUi:
+        def progress(self):
+            return (lambda pct, t: fed.append((pct, t))), (lambda: fed.append("closed"))
+    rc, result, reasons = launch.run_build(str(lroot), ["--copy", "/g.iso"], ProgUi(), popen=Proc)
+    check(fed == [(0.0, "Getting your game ready (EBOOT.BIN)"), (55.0, "Compiling"), "closed"] and
+          "--bar" not in Proc.argv and "--copy" in Proc.argv, f"run_build feeds the window's bar: {fed}")
+
+print("test_oneq:", "FAIL" if fails else "ok")
+sys.exit(1 if fails else 0)
