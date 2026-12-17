@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-247 switches: 105 read in `port/kz1hd/`, 147 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
+248 switches: 105 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -242,6 +242,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `RSX_HASH_BYTES` | patch 2026 | [performance.md](performance.md) |
 | `RSX_PIPE_STATS` | patch 2044 |  |
 | `RSX_TEMPORAL_STATS` | patch 2047 |  |
+| `RSX_TEX_NEW_LOG` | patch 2119 | [measuring.md](measuring.md) |
 | `RSX_VK_DRAW_STATS` | patch 2007 | [port-journal.md](port-journal.md) |
 | `RSX_VK_SYNC` | patch 0001 | [performance.md](performance.md) |
 | `RSX_VK_WAIT_STATS` | patch 0001 | [port-journal.md](port-journal.md) |
