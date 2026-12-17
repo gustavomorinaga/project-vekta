@@ -23,10 +23,11 @@ Install after being told:
   downloaded too, from 7-Zip's GitHub releases (`github.com/ip7z/7zip`, checked by SHA-256), into
   `work/toolchain-cache/7zr/`. Nothing is downloaded from Sony.
 - **Is GitHub reachable, before a download** (since 0.9.0): when an install needs a download (the official RPCS3,
-  the DLSS SDK) and you are about to start it, the PC exam (`tools/release/precheck.py --online`) sends one `HEAD`
-  request to `https://github.com/` and waits at most 5 seconds, so that a blocked connection is said before the
-  install starts instead of halfway. The request carries no identifier and nothing is downloaded. Without a download
-  to make, the exam makes no connection.
+  the DLSS SDK), after you press Install and before that download starts, the PC exam
+  (`tools/release/precheck.py --online`) sends one `HEAD` request to `https://github.com/` and waits at most
+  5 seconds, so that a blocked connection is said at once instead of halfway. The request carries no identifier and
+  nothing is downloaded. The screen before Install makes no connection, and without a download to make the exam makes
+  none either.
 - **New-version check** (off by default): turned on with `KZ_VERSION_CHECK=1`, or with
   `tools/release/version_check.py --enable` in an install made by the setup program. The launcher then asks GitHub's
   public API for this project's latest release (`api.github.com/repos/gustavomorinaga/project-vekta/releases`) at

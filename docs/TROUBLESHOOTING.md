@@ -8,8 +8,8 @@ bug report. The codes and their one-line texts are `port/kz1hd/kz_exit.h` (the s
 |---|---|---|---|
 | The launcher says the game is not built yet | 70 | Start Project Vekta again and let it check your files and build (5 to 30 minutes), or run its prepare step (`scripts/prepare.cmd`, `scripts/prepare.sh`). | Nothing yet; if the build then fails, see below. |
 | "These files are another edition or version of the game" | 71 | The port works with NPUA80856 (disc or PlayStation Store), NPEA00418 (European PlayStation Store) and a copy of the European disc (BCES-01743), each at version 01.00. A copy whose `EBOOT.BIN` was signed again for an older system software is taken when nothing else in it differs. [GETTING-FILES.md](GETTING-FILES.md) has the sizes and SHA-256 of each file. | The `DIFFERENT` line of the newest `work/logs/firstrun-*.log`. |
-| "A file the port needs is missing or still encrypted" | 72 | Answer "Where is your game?" again with your copy: start Project Vekta, or run `scripts\run.cmd` (`scripts/run.sh`). "I don't know what to pick" (`?` in the console) says what to pick for each kind of copy. | The `MISSING` or `WRONG` lines of the newest `work/logs/firstrun-*.log`. |
-| "No RPCS3 with the game installed was found" | 73 | Give RPCS3's folder (`--rpcs3 DIR`: where `rpcs3.exe` is, its config folder on Linux, or the game folder RPCS3 installed), or your own files (`--game`, `--eboot`). | Where your RPCS3 is (no files from it). |
+| "Your copy of the game could not be used, or a file is missing" | 72 | Answer "Where is your game?" again with your copy: start Project Vekta, or run `scripts\run.cmd` (`scripts/run.sh`). "I don't know what to pick" (`?` in the console) says what to pick for each kind of copy. | The `MISSING` or `WRONG` lines of the newest `work/logs/firstrun-*.log`. |
+| "No RPCS3 with the game was found" | 73 | Answer "Where is your game?" with your copy (a folder, a .pkg or an .iso): start Project Vekta, or run `scripts\run.cmd` (`scripts/run.sh`). The game installed in your RPCS3 is found by itself; RPCS3 in another place: "Advanced" (`a` in the console) and its folder (where `rpcs3.exe` is, its config folder on Linux). | Where your RPCS3 is (no files from it). |
 | The build stops partway (the bar stops, or the setup shows an error) | 74 | Read the end of the newest `work/logs/firstrun-*.log`: it names the step and the error. Fix what it says (free disk space, a folder path without `[ ] ;`, outside OneDrive, a PC clock that is right), then start again: the build resumes where it stopped. | That log, or the support package (Start menu: "Make a support package"). |
 | "This CPU is too old" (or, before 0.6.0, a crash right at the start) | 75 | The build needs x86-64-v3 (AVX2, FMA, BMI2): Intel Haswell or AMD Excavator and later. There is no build for older CPUs in the release; a source build with `KZ_MARCH=""` is untested ([BUILDING.md](BUILDING.md)). | Your CPU's name. |
 | "This build was made from another EBOOT.elf" | 76 | The game folder's `EBOOT.elf` is not the one the build was made from (another copy, or a file replaced after the build). Run "Verify and rebuild" (Windows Start menu) or `./project-vekta --prepare` (Linux). | The two `[kz] EBOOT check:` lines of `work/play.log`. |
@@ -27,7 +27,11 @@ bug report. The codes and their one-line texts are `port/kz1hd/kz_exit.h` (the s
 ## Before the install: the PC exam
 
 `tools/release/precheck.py` (since 0.9.0) examines the PC in a few seconds, before anything is downloaded, and says
-for each problem what to do. `fail`: the install cannot work until it is fixed; `warn`: it can go on.
+for each problem what to do. `fail`: the install cannot work until it is fixed; `warn`: it can go on. It runs by
+itself before every install, whichever way you install: its warnings are on the screen before Install, and it runs
+again when the install starts (also from a launcher's prepare step, a silent setup and `--copy`), where a `fail`
+stops the install with its fix (`RESULT ok=0 step=precheck` in the newest `work/logs/firstrun-*.log`, which also
+lists the warnings).
 
 | Item | What it looks at | What to do when it is not ok |
 |---|---|---|
@@ -38,7 +42,7 @@ for each problem what to do. `fail`: the install cannot work until it is fixed; 
 | `vulkan` | A Vulkan loader (`vulkan-1.dll`, `libvulkan.so.1`). The build does not need it, the game does. | Install or update the graphics card's driver before playing. |
 | `vcruntime` (Windows) | Microsoft's Visual C++ 2015-2022 runtime (x64), which RPCS3 needs (else it stops with 0xC0000135). It cannot ship with the port. | Install it from [Microsoft's page](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). |
 | `unpack` (Windows) | How RPCS3's `.7z` download will be unpacked: Windows 11's own `tar`, an installed 7-Zip, or 7-Zip's `7zr.exe`, downloaded with it. Always ok. | Nothing. |
-| `github` | Only when the install needs a download and you are about to start it: GitHub answers within 5 seconds ([PRIVACY.md](PRIVACY.md)). | Check the connection, and that no firewall or antivirus blocks Python, then start again. |
+| `github` | Only when the install needs a download, after you press Install and before the download starts (never on the screen before it): GitHub answers within 5 seconds ([PRIVACY.md](PRIVACY.md)). | Check the connection, and that no firewall or antivirus blocks Python, then start again. |
 | `python`, `sdl2` (Linux) | Python 3.10 or newer; the system's SDL2 (`libSDL2-2.0.so.0`), which the game opens. | Install them from your distribution's packages (`python3`; `libsdl2-2.0-0` on Debian and Ubuntu, `SDL2` on Fedora, `sdl2` on Arch). |
 
 Run it by hand from the port's folder: `python3 tools/release/precheck.py` (Windows release folder:

@@ -149,7 +149,7 @@ with tempfile.TemporaryDirectory() as tmp:
     out = __import__("subprocess").run([sys.executable, str(ROOT / "tools" / "check-game-files.py"), "--quick"],
                                        capture_output=True, text=True, env=env).stdout
     check("MISSING  EBOOT.elf (required): " + str(game) + " is the installed game's folder" in out
-          and "Use my RPCS3 install" in out and f"nothing at {game}\n" not in out,
+          and "found by itself" in out and f"nothing at {game}\n" not in out,
           f"check-game-files on the report's paths says the folder is the encrypted game and how to go on: {out}")
 
     # prepare: the copies decrypted in work/prep, settings redirected there, stdin empty, folders untouched
@@ -457,7 +457,7 @@ with tempfile.TemporaryDirectory() as tmp:
         r = ri.resolve(str(rp4))
         codes = [p["code"] for p in r["problems"]]
         check(r["status"] != "ok" and codes[:2] == ["no_game", "eu_disc_listed"]
-              and str(listed) in r["problems"][1]["text"] and "From my disc" in r["problems"][1]["text"],
+              and str(listed) in r["problems"][1]["text"] and "Where is your game?" in r["problems"][1]["text"],
               f"the EU disc in games.yml ({listed.name}): named, with the way to take it: {r}")
     (rp4 / "config" / "games.yml").write_text("")
     check([p["code"] for p in ri.resolve(str(rp4))["problems"]][:1] == ["no_game"]

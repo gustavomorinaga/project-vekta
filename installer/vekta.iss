@@ -24,7 +24,7 @@
 ; upgrade; running setup again (or scripts\run.cmd --dlss accept|decline) changes it.
 ; Silent install: setup /VERYSILENT /SUPPRESSMSGBOXES [/DIR=<folder>] [/COPY=<your game: folder, .pkg or .iso>
 ; [/RAP=<file>]] [/GAME=<dir> /EBOOT=<file> /PSARC=<file>] [/DLSS=accept] [/MERGETASKS="!buildnow"] /LOG=<file>
-; (0.8.x's /DISC= is taken as /COPY=). The pages are skipped; with a game given it builds (the log says how it went),
+; (0.8.x's /DISC= and /RPCS3=<RPCS3 folder> are taken as /COPY=). The pages are skipped; with a game given it builds (the log says how it went),
 ; without one it builds nothing and the first start asks. The saves and settings go to %APPDATA%\Project Vekta, or with the "portable" task (/MERGETASKS="portable")
 ; to the install folder's work\vfs; vekta-install.ini [install] portable tells launch.py which. The uninstaller removes
 ; what the build made (the lift, the build, the logs, the copies of your game files in the game folder) and keeps your
@@ -83,6 +83,7 @@ DisableDirPage=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 ; The "Your game" page is the last one, with Install on it: what was found is shown there, so no Ready page after it
+; (without "Build now" that page is skipped, and Inno names the button of the page before it Install)
 DisableReadyPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -151,19 +152,32 @@ Type: files; Name: "{group}\Build again (your files, the lift, the compile).lnk"
 ; it reads nothing before it.
 Source: "{#Payload}\{#LauncherExe}"; DestDir: "{tmp}"; Flags: dontcopy
 ; The "Your game" page runs tools/release/oneq.py (the one question's helper: intake.py says what the copy is,
-; precheck.py checks the PC) before anything is installed: the bundled Python and the modules it imports go to a
-; temporary folder (after Project Pyrrhus's kz2.iss, MIT). They come first, and the payload starts a new solid block
-; (solidbreak): with solid compression, unpacking a file means decompressing everything before it, and as the last
-; entries they made the page freeze while ~750 MB was read.
-Source: "{#Payload}\tools\release\oneq.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\intake.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\precheck.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\firstrun.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\rpcs3_disc.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\rpcs3_import.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\rpcs3_locate.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-; rpcs3_import.py imports edition_map (which edition a PARAM.SFO is)
-Source: "{#Payload}\tools\edition_map.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
+; precheck.py checks the PC) before anything is installed: the bundled Python and the modules they import go to a
+; temporary folder (after Project Pyrrhus's kz2.iss, MIT), in the payload's own layout (tools\, tools\release\,
+; port\kz1hd\kz_exit.h, which launch.py reads), so that precheck.py finds launch.py, kzbuild.py and
+; check-game-files.py for its path, CPU and Vulkan items (tools/tests/test_setup.py checks that every module they
+; reach is here). They come first, and the payload starts a new solid block (solidbreak): with solid compression,
+; unpacking a file means decompressing everything before it, and as the last entries they made the page freeze
+; while ~750 MB was read.
+Source: "{#Payload}\tools\release\oneq.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\intake.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\precheck.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\firstrun.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\launch.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_disc.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_import.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_locate.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\install_record.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\console_feed.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\fetch_toolchain.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\sessions.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\support.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\symbols.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\version_check.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\kzbuild.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
+Source: "{#Payload}\tools\check-game-files.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
+Source: "{#Payload}\tools\edition_map.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
+Source: "{#Payload}\port\kz1hd\kz_exit.h"; DestDir: "{tmp}\rp\port\kz1hd"; Flags: dontcopy
 Source: "{#Payload}\work\toolchain-cache\python\*"; DestDir: "{tmp}\rp\python"; Flags: dontcopy recursesubdirs
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
 ; Named again: a wildcard skips hidden files, and Wine shows a name that starts with a dot as hidden (firstrun.py
@@ -186,7 +200,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#LauncherExe}"; WorkingDir: 
 
 [Run]
 Filename: "{app}\{#LauncherExe}"; WorkingDir: "{app}"; Description: "&Play {#AppName} now"; Flags: postinstall nowait skipifsilent; Check: BuildSucceeded
-Filename: "{app}\scripts\run.cmd"; WorkingDir: "{app}"; Description: "&Build now in a console (it asks again where your game is)"; Flags: postinstall shellexec skipifsilent unchecked; Check: BuildNotDone
+Filename: "{app}\scripts\run.cmd"; WorkingDir: "{app}"; Description: "&Build now in a console (it asks where your game is)"; Flags: postinstall shellexec skipifsilent unchecked; Check: BuildNotDone
 
 [Messages]
 ; The licence page shows the port's own licence (LICENSE, MIT). Its label also says that the game's licence is the
@@ -252,6 +266,7 @@ var
   FoundLooked: Boolean;    { the search for a copy ran once, when the page was first shown }
   Updating: Boolean;       { the box is filled by the code, not typed in: OnChange keeps the check }
   CopyChecked, CheckedDir: String;   { the answer (and install folder) the note was made for }
+  FoundFill: String;       { the answer the search filled in: shown as found, looked at when the player presses Next }
   CopyOK, CopyBlock: Boolean;
   CopyProblem, RapPath: String;
   FilesMode: Boolean;      { Advanced: the decrypted files (FGame, FEboot, FPsarc) instead of a copy }
@@ -274,8 +289,18 @@ begin
   Result := not BuildSucceeded;
 end;
 
+{ One command-line argument in double quotes, read back whole by the Microsoft C runtime (Python's argv): a
+  backslash right before the closing quote would escape it (E:\ gave E:" and the rest of the line), so the trailing
+  backslashes are doubled. Paths hold no double quote (Windows refuses it in a name). }
 function Quote(S: String): String;
+var
+  I: Integer;
 begin
+  I := Length(S);
+  while (I > 0) and (S[I] = '\') do begin
+    S := S + '\';
+    I := I - 1;
+  end;
   Result := '"' + S + '"';
 end;
 
@@ -501,6 +526,13 @@ begin
   Link.OnClick := @DlssLinkClick;
 end;
 
+{ An NVIDIA graphics driver is installed (its API library, which every NVIDIA driver puts in System32): only then is
+  the DLSS question asked (an RTX card needs one) }
+function NvidiaPresent: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{sys}\nvapi64.dll'));
+end;
+
 { firstrun.py's --dlss answer: the box, or /DLSS=accept on a silent install }
 function DlssChoice: String;
 begin
@@ -549,7 +581,7 @@ begin
       Log('oneq: the helper could not be unpacked: ' + GetExceptionMessage);
     end;
     Py := ExpandConstant('{tmp}\rp\python\python.exe');
-    if Exec(Py, Quote(ExpandConstant('{tmp}\rp\oneq.py')) + ' ' + Params + ' --out ' + Quote(Res),
+    if Exec(Py, Quote(ExpandConstant('{tmp}\rp\tools\release\oneq.py')) + ' ' + Params + ' --out ' + Quote(Res),
             ExpandConstant('{tmp}\rp'), SW_HIDE, ewNoWait, RC) then begin
       Waited := 0;
       while not FileExists(Res) and (Waited < 1200) do begin
@@ -565,6 +597,23 @@ begin
   if not Result then Log('oneq: ' + Params + ': no answer in 60 s');
 end;
 
+{ What the note on the page was made for: the answer, its .rap and the DLSS box (its download line) }
+function CheckKey: String;
+begin
+  Result := Answer + '|' + RapPath + '|' + DlssChoice;
+end;
+
+{ The page's button: Next until the answer has been looked at and can be used (what was found and the confirmation
+  are on the page), then Install }
+procedure SetCopyButton;
+begin
+  if WizardForm.CurPageID <> CopyPage.ID then Exit;
+  if CopyOK and (CopyChecked = CheckKey) and (CheckedDir = WizardDirValue) then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall)
+  else
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonNext);
+end;
+
 { The search before the question (intake.py find: RPCS3's usual places and its game list, the root of each drive; no
   wide search): the box's list. Exactly one copy found, and nothing answered yet: it is the answer. Hint: an RPCS3
   folder the player picked (Advanced). }
@@ -572,7 +621,7 @@ procedure FindCopies(Hint: String);
 var
   Lines: TArrayOfString;
   I, N: Integer;
-  P, First: String;
+  P, First, Ed: String;
 begin
   FoundLooked := True;
   P := 'find';
@@ -584,6 +633,7 @@ begin
   for I := 0 to GetArrayLength(Lines) - 1 do
     if Pos('copy=', Lines[I]) = 1 then begin
       P := Copy(Lines[I], 6, MaxInt);
+      if (N = 0) and (Pos('|', P) > 0) then Ed := Copy(P, Pos('|', P) + 1, MaxInt);
       if Pos('|', P) > 0 then P := Copy(P, 1, Pos('|', P) - 1);
       CopyBox.Items.Add(P);
       if N = 0 then First := P;
@@ -591,6 +641,12 @@ begin
     end;
   Log('oneq: ' + IntToStr(N) + ' copies found');
   if (N = 1) and ((Answer = '') or (Hint <> '')) then SetBox(First);
+  if (N = 1) and (Answer = First) then begin
+    FoundFill := First;
+    if Ed = '' then Ed := 'Killzone HD';
+    CopyNote.Text := 'Found on this PC: ' + Ed + '. Press Next to use it, or pick another copy.';
+  end else if N > 1 then
+    CopyNote.Text := 'Found ' + IntToStr(N) + ' copies on this PC: open the list to choose one.';
   if (N = 0) and (Hint <> '') then
     MsgBox('No Killzone HD was found in that RPCS3. Install the game in that RPCS3 first, or answer the question ' +
       'with your copy.', mbError, MB_OK);
@@ -598,13 +654,20 @@ end;
 
 procedure CheckCopy; forward;
 
+{ The confirmation's line for NVIDIA DLSS, when its box is ticked }
+function DlssLine: String;
+begin
+  Result := 'Download: NVIDIA DLSS, from NVIDIA''s own repository, during the build (you accepted its licence).';
+end;
+
 { What was found, and the confirmation: the edition, what is downloaded, the space, the time and the PC check's
   warnings (oneq.py check: intake.py and precheck.py), on the page }
-procedure CheckCopy;
+procedure LookAtCopy;
 var
   Lines: TArrayOfString;
   I: Integer;
-  P, Note: String;
+  P, Note, L: String;
+  Dlss: Boolean;
 begin
   CopyOK := False;
   CopyBlock := False;
@@ -616,7 +679,7 @@ begin
     if RapPath <> '' then P := P + ' --rap ' + Quote(RapPath);
   end;
   P := P + ' --root ' + Quote(WizardDirValue);
-  CopyChecked := Answer + '|' + RapPath;
+  CopyChecked := CheckKey;
   CheckedDir := WizardDirValue;
   if not RunHelper(P, 'Looking at your game...', Lines) then begin
     CopyProblem := 'Your game could not be looked at (the setup log says more). Try again, or pick it again.';
@@ -624,7 +687,10 @@ begin
     CopyChecked := '';
     Exit;
   end;
-  if (ResultValue(Lines, 'result') = 'ok') and (ResultValue(Lines, 'need_rap') = '1') and (RapPath = '') then begin
+  { A PlayStation Store package without its licence: intake.py says need_rap=1 with code=no_rap (as a problem), so
+    the .rap is asked for whatever the result }
+  if (ResultValue(Lines, 'need_rap') = '1') and
+     ((ResultValue(Lines, 'code') = 'no_rap') or (ResultValue(Lines, 'result') = 'ok')) and (RapPath = '') then begin
     MsgBox('This is a PlayStation Store package. Pick its licence file (.rap) next.', mbInformation, MB_OK);
     if GetOpenFileName('The licence file (.rap) of your package', RapPath, ExtractFileDir(Answer),
                        'Licence files (*.rap)|*.rap|All files|*.*', 'rap') then
@@ -643,13 +709,24 @@ begin
     Log('oneq: ' + ResultValue(Lines, 'kind') + ' ' + ResultValue(Lines, 'code'));
     Exit;
   end;
+  { oneq.py's lines (what was found, what is downloaded, the space, the time, the warnings), with NVIDIA DLSS's
+    download after the other downloads when its box is ticked }
   Note := '';
+  Dlss := DlssCheck.Checked;
   for I := 0 to GetArrayLength(Lines) - 1 do
-    if Pos('line=', Lines[I]) = 1 then Note := Note + Copy(Lines[I], 6, MaxInt) + #13#10;
+    if Pos('line=', Lines[I]) = 1 then begin
+      L := Copy(Lines[I], 6, MaxInt);
+      if Dlss and (Pos('Found:', L) <> 1) and (Pos('Download:', L) <> 1) then begin
+        Note := Note + DlssLine + #13#10;
+        Dlss := False;
+      end;
+      Note := Note + L + #13#10;
+    end;
+  if Dlss then Note := Note + DlssLine + #13#10;
   CopyBlock := ResultValue(Lines, 'block') = '1';
   if CopyBlock then begin
-    CopyProblem := Note + #13#10 + 'Fix the problem above, then press Install again.';
-    Note := Note + #13#10 + 'Fix the problem above, then press Install again.';
+    CopyProblem := Note + #13#10 + 'Fix the problem above, then press Next again.';
+    Note := Note + #13#10 + 'Fix the problem above, then press Next again.';
   end else
     Note := Note + #13#10 + 'Press Install to start.';
   CopyOK := not CopyBlock;
@@ -658,13 +735,20 @@ begin
     ResultValue(Lines, 'block'));
 end;
 
+procedure CheckCopy;
+begin
+  LookAtCopy;
+  SetCopyButton;
+end;
+
 procedure CopyChange(Sender: TObject);
 begin
   if Updating then Exit;
   FilesMode := False;
   RapPath := '';
   CopyOK := False;
-  CopyNote.Text := 'Press Install: setup first shows what it found.';
+  CopyNote.Text := 'Press Next: setup first shows what it found.';
+  SetCopyButton;
 end;
 
 procedure FolderClick(Sender: TObject);
@@ -699,13 +783,14 @@ end;
 procedure HelpClick(Sender: TObject);
 begin
   MsgBox('What to pick, for each kind of copy:' + #13#10#13#10 +
-    '- Killzone HD installed in RPCS3: Nothing. It is found by itself. Or pick its folder: ' +
-    'dev_hdd0/game/NPUA80856 (NPEA00418 in Europe).' + #13#10 +
+    '- Killzone HD installed in RPCS3: It is found by itself. If it was not, pick your RPCS3 folder (where ' +
+    'rpcs3.exe is).' + #13#10 +
     '- The Killzone Trilogy disc, copied to this PC: The disc''s folder (it has PS3_EXTRA in it), or the file ' +
     'DATA000.PKG.' + #13#10 +
     '- The European Killzone HD disc (BCES-01743): The disc''s folder (it has PS3_GAME in it).' + #13#10 +
     '- A disc image: The .iso file.' + #13#10 +
-    '- A PlayStation Store download: The .pkg file. Keep its .rap licence file in the same folder.' + #13#10 +
+    '- A PlayStation Store download: The .pkg file. If its .rap licence file is not in the same folder, you are ' +
+    'asked for it.' + #13#10 +
     '- A game folder copied from a PS3: That folder (it has PARAM.SFO and USRDIR in it).' + #13#10#13#10 +
     'Not sure? Pick the top folder of your copy. You see what was found before anything happens.' + #13#10#13#10 +
     'Every step: {#InstallDoc}', mbInformation, MB_OK);
@@ -723,7 +808,7 @@ begin
     D := '';
     if BrowseForFolder('Your RPCS3 folder (where rpcs3.exe is):', D, False) then begin
       FindCopies(D);
-      if CopyBox.Items.Count > 0 then CheckCopy;
+      if CopyBox.Items.Count = 1 then CheckCopy;
     end;
   end else if R = IDNO then begin
     G := FGame;
@@ -847,15 +932,30 @@ begin
   FPsarc := Pick('PSARC', 'Psarc');
   RapPath := Pick('RAP', 'Rap');
   FilesMode := (FGame <> '') and (FEboot <> '') and (ExpandConstant('{param:COPY|}') = '') and
+    (ExpandConstant('{param:DISC|}') = '') and (ExpandConstant('{param:RPCS3|}') = '') and
     ((ExpandConstant('{param:GAME|}') <> '') or (GetPreviousData('Source', '') = 'files'));
+  { The command line first, then the last install's answer. 0.8.x's /DISC= and /RPCS3= (an RPCS3 folder: intake.py
+    takes the game installed in it) are answers too; an upgrade from 0.8.x keeps what its source was: the disc it
+    built from (Source=disc), or the RPCS3 folder picked then (Source=rpcs3; none picked: the search finds it). The
+    disc field of an RPCS3 install is not filled in, as it would hide the copy found. }
   if FilesMode then
     SetBox(FGame)
-  else if Pick('COPY', 'Copy') <> '' then
-    SetBox(Pick('COPY', 'Copy'))
-  else
-    SetBox(Pick('DISC', 'Disc'));
+  else if ExpandConstant('{param:COPY|}') <> '' then
+    SetBox(ExpandConstant('{param:COPY|}'))
+  else if ExpandConstant('{param:DISC|}') <> '' then
+    SetBox(ExpandConstant('{param:DISC|}'))
+  else if ExpandConstant('{param:RPCS3|}') <> '' then
+    SetBox(ExpandConstant('{param:RPCS3|}'))
+  else if GetPreviousData('Copy', '') <> '' then
+    SetBox(GetPreviousData('Copy', ''))
+  else if GetPreviousData('Source', '') = 'disc' then
+    SetBox(GetPreviousData('Disc', ''))
+  else if GetPreviousData('Source', '') = 'rpcs3' then
+    SetBox(GetPreviousData('Rpcs3Dir', ''));
   { unticked unless the player accepted before (an upgrade) or passed /DLSS=accept }
   DlssCheck.Checked := CompareText(Pick('DLSS', 'Dlss'), 'accept') = 0;
+  { no NVIDIA driver, no question: an earlier yes is not used unseen (/DLSS=accept still is) }
+  if not NvidiaPresent and (ExpandConstant('{param:DLSS|}') = '') then DlssCheck.Checked := False;
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);
@@ -908,14 +1008,17 @@ begin
     DirNoteShown := True;
   end;
   if CurPageID = CopyPage.ID then begin
-    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
     if FilesMode then begin
       FGame := MovedPath(FGame);
       FEboot := MovedPath(FEboot);
       FPsarc := MovedPath(FPsarc);
     end;
     if not FoundLooked then FindCopies('');
-    if (Answer <> '') and ((CopyChecked <> Answer + '|' + RapPath) or (CheckedDir <> WizardDirValue)) then CheckCopy;
+    { an answer given before (the last install's, /COPY=) is looked at now; the one the search filled in waits for
+      Next, with its "Found on this PC" note }
+    if (Answer <> '') and (Answer <> FoundFill) and ((CopyChecked <> CheckKey) or (CheckedDir <> WizardDirValue)) then
+      CheckCopy;
+    SetCopyButton;
   end;
 end;
 
@@ -1008,21 +1111,29 @@ begin
       MsgBox('Where is your game? Pick its folder, its .pkg or its .iso first (Folder... or File...). Not sure? ' +
         'Press "I don''t know what to pick".', mbInformation, MB_OK);
       Result := False;
-    end else if (CopyChecked <> Answer + '|' + RapPath) or (CheckedDir <> WizardDirValue) then begin
-      { a new answer: what was found comes first, and Install starts on the next press }
+    end else if (CopyChecked <> CheckKey) or (CheckedDir <> WizardDirValue) then begin
+      { a new answer: what was found comes first (the button then reads Install), and Install starts on the next
+        press }
       CheckCopy;
       Result := False;
     end else if not CopyOK then begin
-      if CopyProblem <> '' then MsgBox(CopyProblem, mbError, MB_OK);
+      { the player fixed the problem (freed space, closed programs) and presses again: look again first }
+      CheckCopy;
+      if not CopyOK and (CopyProblem <> '') then MsgBox(CopyProblem, mbError, MB_OK);
       Result := False;
     end;
   end;
 end;
 
-{ Silent installs never press Next: the page is skipped, and the answer is checked by the build itself }
+{ Silent installs never press Next: the page is skipped, and the answer is checked by the build itself. The DLSS
+  page only with an NVIDIA driver (NvidiaPresent). "Your game" only with "Build now": without it the launcher's first
+  start asks the question (once: setup keeps only decrypted files, firstrun.py --save-paths), so it is not asked here
+  too. }
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := WizardSilent and ((PageID = CopyPage.ID) or (PageID = DlssPage.ID));
+  Result := (WizardSilent and ((PageID = CopyPage.ID) or (PageID = DlssPage.ID))) or
+    ((PageID = DlssPage.ID) and not NvidiaPresent) or
+    ((PageID = CopyPage.ID) and not WizardIsTaskSelected('buildnow'));
 end;
 
 { Something to build from; silent installs with nothing given (or decrypted files that are not right) build nothing }

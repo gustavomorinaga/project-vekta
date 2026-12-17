@@ -23,11 +23,11 @@ Downloads, your Desktop or a whole disk. When it finds one copy, that copy is al
 
 | Your copy | What to pick |
 |---|---|
-| Killzone HD installed in RPCS3 | Nothing. It is found by itself. Or pick its folder: `dev_hdd0/game/NPUA80856` (`NPEA00418` in Europe). |
+| Killzone HD installed in RPCS3 | It is found by itself. If it was not, pick your RPCS3 folder (where `rpcs3.exe` is). |
 | The Killzone Trilogy disc, copied to this PC | The disc's folder (it has `PS3_EXTRA` in it), or the file `DATA000.PKG`. |
 | The European Killzone HD disc (BCES-01743) | The disc's folder (it has `PS3_GAME` in it). |
 | A disc image | The `.iso` file. |
-| A PlayStation Store download | The `.pkg` file. Keep its `.rap` licence file in the same folder. |
+| A PlayStation Store download | The `.pkg` file. If its `.rap` licence file is not in the same folder, you are asked for it. |
 | A game folder copied from a PS3 | That folder (it has `PARAM.SFO` and `USRDIR` in it). |
 
 Not sure? Pick the top folder of your copy. You see what was found before anything happens. A copy the port cannot
@@ -68,10 +68,10 @@ RPCS3 downloaded as above); a copy on a removable drive or a mounted image is co
 box sends a Store package (with its `.rap` beside it) or an image this way too. The list of what is accepted:
 [GETTING-FILES.md](GETTING-FILES.md#which-copy-to-point-at).
 
-This project gives no instructions for decrypting anything. The setup and the scripts only read your files; on the
-RPCS3 route your own RPCS3 decrypts copies of them, and the disc's data archive is opened by the port's runtime with
-the key your game passes when it starts ([GETTING-FILES.md](GETTING-FILES.md)). Nothing is written into the game's or
-RPCS3's folders.
+This project gives no instructions for decrypting anything. The setup and the scripts only read your files; your
+own RPCS3, or the official one, decrypts copies of them into the port's `work` folder. The port itself opens no
+encrypted file: for the Killzone Trilogy disc's data archive, the install hands RPCS3 the key your game passes when it
+starts ([GETTING-FILES.md](GETTING-FILES.md)). Nothing is written into the game's or RPCS3's folders.
 
 Your PC: Windows x64 or Linux x64, a CPU with AVX2, and a Vulkan graphics card and driver
 ([requirements.md](requirements.md)). Beside the 4 GB of game files, keep free about 2.4 GB on Windows (3.2 GB
@@ -93,23 +93,28 @@ administrator rights.
    Desktop, Downloads or your profile folder, or a path with `[`, `]` or `;` in it.
 2. **Pick the tasks.**
    - "Create a desktop shortcut".
-   - "Build now, in this wizard": on by default. Untick it to build on the first start instead.
+   - "Build now, in this wizard": on by default. Untick it to build on the first start instead: the setup then
+     does not ask where your game is, the first start does.
    - "Portable": off by default. Ticked, saves and settings stay in the install folder; left off, they go to
      `%APPDATA%\Project Vekta`. To change it later, run `scripts\play.cmd --move-data portable` (or `--move-data appdata`)
      in the install folder: it moves the saves and settings and remembers the choice, and moves nothing when the
      other folder already has some.
-3. **NVIDIA DLSS (optional).** The box is unticked by default. Ticking it accepts NVIDIA's DLSS SDK licence, and
-   the build then downloads DLSS from NVIDIA's repository. Left unticked, nothing of NVIDIA's is downloaded, and the
+3. **NVIDIA DLSS (optional).** This page shows only when an NVIDIA graphics driver is installed. The box is unticked
+   by default. Ticking it accepts NVIDIA's DLSS SDK licence, and the build then downloads DLSS from NVIDIA's
+   repository (the "Your game" page lists that download). Left unticked, nothing of NVIDIA's is downloaded, and the
    game uses AMD FSR 3.1 as its temporal upscaler.
-4. **Your game.** One page asks "Where is your game?". A copy found on your PC is already in the box. Otherwise
-   press **Folder...** or **File...** and pick it. "I don't know what to pick" shows the list above; "Advanced..."
+4. **Your game.** One page asks "Where is your game?". A copy found on your PC is already in the box, and the page
+   names it ("Found on this PC: ..."; several found: open the list). Otherwise press **Folder...** or **File...** and
+   pick it. "I don't know what to pick" shows the list above; "Advanced..."
    is for an RPCS3 in another place or decrypted files. For a PlayStation Store `.pkg` without its `.rap` beside it,
    the setup asks for the `.rap`.
-5. **Check what it found.** The page shows the edition, the download, the space, the time and any warning. Press
-   **Install**. With "Build now", the wizard then builds the port with one progress bar and a Stop button. When the
+5. **Check what it found.** Press **Next**: the page shows the edition, the downloads, the space, the time and any
+   warning, and the button becomes **Install**. Press it. A problem that stops the install (too little space, for
+   example) keeps the button on **Next**: fix it and press **Next** again. With "Build now", the wizard then builds the port with one progress bar and a Stop button. When the
    build stops, the wizard says why and opens its log.
 6. **Play.** At the end, tick "Play Project Vekta now", or start **Project Vekta** from the Start menu or the desktop.
-   If the build did not run in the wizard, the first start asks where your game is again, then builds.
+   If the build did not run in the wizard, the first start asks where your game is, then builds; a build that
+   stopped goes on where it stopped.
 
 The Start menu also has:
 

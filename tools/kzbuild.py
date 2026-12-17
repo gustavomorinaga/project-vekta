@@ -109,8 +109,8 @@ def archive(e):
     if os.path.isfile(e["KZ_PSARC"]):
         return e["KZ_PSARC"]
     edat = os.path.join(e["KZ_GAME"], "USRDIR", EDAT_NAME)
-    more = (f"; the game's {edat} is encrypted: have your RPCS3 decrypt it (the setup's \"Use my RPCS3 install\" or "
-            "\"From my disc\", tools/release/firstrun.py --rpcs3 or --disc)") if os.path.isfile(edat) else ""
+    more = (f"; the game's {edat} is encrypted: install it in your RPCS3, then start again: it is found by itself "
+            "(or answer \"Where is your game?\" with your copy)") if os.path.isfile(edat) else ""
     raise Fail(f"no {e['KZ_PSARC']} (KZ_PSARC; docs/GETTING-FILES.md){more}")
 
 

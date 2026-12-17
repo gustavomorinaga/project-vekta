@@ -16,11 +16,12 @@ developers are linked.
   European disc and upgrades from 0.8.x are not affected. The Flatpak RPCS3 on Linux has not been tried yet. The port
   will not ship the key.
 
-- **A PlayStation Store package with its `.rap` (`--copy`) is not yet tried with a real package and the real
-  RPCS3 (2026-12-17, not released).** The official RPCS3 installs the package and its licence from a staging folder
-  of `work/prep`; only a stand-in RPCS3 has run it. If it fails, install the package in your own RPCS3 and choose
-  "Use my RPCS3 install". An encrypted disc image is recognised by its files' first bytes, a rule not yet checked on
-  a real image: a decrypted image wrongly refused, or an encrypted one taken, ends at the check step instead.
+- **A PlayStation Store package with its `.rap` is not yet tried with a real package and the real RPCS3
+  (2026-12-17, not released).** The official RPCS3 installs the package and its licence from a staging folder of
+  `work/prep`; only a stand-in RPCS3 has run it. If it fails, install the package in your own RPCS3, then start
+  again: it is found by itself. An encrypted disc image is recognised by its files' first bytes, a rule not yet
+  checked on a real image: a decrypted image wrongly refused, or an encrypted one taken, ends at the check step
+  instead.
 
 ## Game
 
