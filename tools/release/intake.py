@@ -241,14 +241,23 @@ class IsoError(Exception):
 
 
 class Iso:
-    """A read-only ISO 9660 image: its directory tree from the primary volume descriptor, and the bytes of a file.
-    Written for this module from ECMA-119 (sectors of 2048 bytes, the primary volume descriptor at sector 16,
-    directory records with little-endian extent and size); a file larger than 4 GB has several records with the
-    "more extents" flag, read one after another."""
+    """A read-only ISO 9660 image: its directory tree and the bytes of a file. Written for this module from ECMA-119
+    (sectors of 2048 bytes, the volume descriptors from sector 16, directory records with little-endian extent and
+    size); a file larger than 4 GB has several records with the "more extents" flag, read one after another. The
+    Joliet tree (a supplementary volume descriptor with a UCS-2 escape sequence, names as the disc has them, lower
+    case included) is read when there is one, else the primary one (upper-case names: CANON_NAMES puts back the ones
+    the port reads by name). An image is the player's file, not ours: a directory larger than MAX_DIR_BYTES, deeper
+    than MAX_DEPTH, a walk over MAX_ENTRIES entries or a directory that leads back to itself is refused (IsoError),
+    and a name with a path separator or a dot-dot is left out."""
     SECTOR = 2048
+    MAX_DIR_BYTES = 1 << 20     # a PS3 disc's biggest folder holds a few hundred names: a few sectors
+    MAX_DEPTH = 16
+    MAX_ENTRIES = 200000
+    JOLIET = (b"%/@", b"%/C", b"%/E")
 
     def __init__(self, path):
         self.path = path
+        self.joliet = False
         self.f = open(path, "rb")
         try:
             self.root = self._find_root()
@@ -270,17 +279,28 @@ class Iso:
         return self.f.read(n)
 
     def _find_root(self):
+        primary = joliet = None
         for i in range(16, 32):
             d = self._read(i * self.SECTOR, self.SECTOR)
             if len(d) < self.SECTOR or d[1:6] != b"CD001":
+                if primary or joliet:
+                    break
                 raise IsoError("not an ISO 9660 image")
-            if d[0] == 1:   # the primary volume descriptor
+            if d[0] in (1, 2):
                 rec = self._record(d, 156)
-                if rec is None:
-                    raise IsoError("no root directory")
-                return {"name": "", "dir": True, "extents": [(rec[0], rec[1])], "size": rec[1]}
+                if rec is not None:
+                    root = {"name": "", "dir": True, "extents": [(rec[0], rec[1])], "size": rec[1]}
+                    if d[0] == 1 and primary is None:
+                        primary = root
+                    elif d[0] == 2 and d[88:91] in self.JOLIET and joliet is None:
+                        joliet = root
             if d[0] == 255:
                 break
+        if joliet:
+            self.joliet = True
+            return joliet
+        if primary:
+            return primary
         raise IsoError("no primary volume descriptor")
 
     @staticmethod
@@ -293,9 +313,15 @@ class Iso:
         flags, nlen = buf[at + 25], buf[at + 32]
         return extent, size, flags, buf[at + 33:at + 33 + nlen]
 
+    def _name(self, raw):
+        name = raw.decode("utf-16-be", "replace") if self.joliet else raw.decode("ascii", "replace")
+        return name.split(";")[0].rstrip(".")
+
     def listdir(self, entry):
         """{UPPER-CASE NAME: entry} of a directory entry (names without their ";1" version)."""
         out, last = {}, None
+        if sum(size for _ext, size in entry["extents"]) > self.MAX_DIR_BYTES:
+            raise IsoError(f"a directory of {entry['size']} bytes: not a disc image this port reads")
         for extent, size in entry["extents"]:
             data = self._read(extent * self.SECTOR, size)
             at = 0
@@ -310,7 +336,9 @@ class Iso:
                 ext, sz, flags, raw = rec
                 if raw in (b"\0", b"\1"):
                     continue
-                name = raw.decode("ascii", "replace").split(";")[0].rstrip(".")
+                name = self._name(raw)
+                if not name or name in (".", "..") or any(c in name for c in "/\\:\0"):
+                    continue   # never a path out of the folder it is extracted to
                 key = name.upper()
                 if last is not None and last["name"].upper() == key and last.get("more"):
                     last["extents"].append((ext, sz))   # the next extent of a file larger than 4 GB
@@ -325,7 +353,10 @@ class Iso:
     def lookup(self, rel):
         """The entry at rel ("PS3_GAME/PARAM.SFO", any case), or None."""
         e = self.root
-        for part in [p for p in rel.replace("\\", "/").split("/") if p]:
+        parts = [p for p in rel.replace("\\", "/").split("/") if p]
+        if len(parts) > self.MAX_DEPTH:
+            return None
+        for part in parts:
             if not e["dir"]:
                 return None
             e = self.listdir(e).get(part.upper())
@@ -337,12 +368,22 @@ class Iso:
         ext, size = entry["extents"][0]
         return self._read(ext * self.SECTOR, min(n, size))
 
-    def walk(self, entry, rel=""):
-        """(relative path, file entry) of every file under a directory entry."""
+    def walk(self, entry, rel="", _state=None):
+        """(relative path, file entry) of every file under a directory entry (bounded: see the class)."""
+        state = _state or {"seen": set(), "count": 0}
+        key = entry["extents"][0][0]
+        if key in state["seen"]:
+            raise IsoError("a directory of the image leads back to itself")
+        state["seen"].add(key)
+        if rel.count("/") >= self.MAX_DEPTH:
+            raise IsoError(f"folders more than {self.MAX_DEPTH} deep")
         for e in self.listdir(entry).values():
+            state["count"] += 1
+            if state["count"] > self.MAX_ENTRIES:
+                raise IsoError(f"more than {self.MAX_ENTRIES} files")
             r = f"{rel}/{e['name']}" if rel else e["name"]
             if e["dir"]:
-                yield from self.walk(e, r)
+                yield from self.walk(e, r, state)
             else:
                 yield r, e
 
@@ -363,8 +404,8 @@ class Iso:
         os.replace(tmp, dest)
 
 
-# An image's ISO 9660 names are upper case; the files the port reads by name get the name a copy of the disc's folder
-# has (rpcs3_disc.py, tools/kzbuild.py vfs). ASSUMPTION: the other names' case does not matter to the port (it reads
+# An image's ISO 9660 names (without a Joliet tree) are upper case; the files the port reads by name get the name a
+# copy of the disc's folder has (rpcs3_disc.py, tools/kzbuild.py vfs). ASSUMPTION: the other names' case does not matter to the port (it reads
 # only PARAM.SFO, TROPDIR, EBOOT.BIN and the data archive from the disc's game).
 CANON_NAMES = {"DATA_PS3.PSARC": "data_ps3.psarc"}
 

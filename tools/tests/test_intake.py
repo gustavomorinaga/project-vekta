@@ -99,9 +99,10 @@ def write(path, data):
 
 
 # ---- a small ISO 9660 writer (the test's own; the reader under test is intake.Iso)
-def make_iso(path, files):
-    """An ISO 9660 image of files ({"A/B.TXT": bytes}): one primary volume descriptor, a terminator, then the
-    directories and the files, each from a sector of its own."""
+def make_iso(path, files, joliet=False, loop=False):
+    """An ISO 9660 image of files ({"A/B.TXT": bytes}): one primary volume descriptor (upper-case names), with joliet a
+    Joliet one too (the names as given), a terminator, then the directories and the files, each from a sector of its
+    own. loop: the root holds a folder LOOP that is the root itself (a hostile image)."""
     S = 2048
     tree = {}
     for rel, data in files.items():
@@ -118,8 +119,10 @@ def make_iso(path, files):
         lba[0] += max(1, -(-n // S))
         return at
 
+    enc = ["ascii"]
+
     def rec(name, extent, size, isdir):
-        nm = name if isinstance(name, bytes) else (name if isdir else name + ";1").encode()
+        nm = name if isinstance(name, bytes) else (name if isdir else name + ";1").encode(enc[0])
         n = 33 + len(nm) + (1 - len(nm) % 2)
         return (bytes([n, 0]) + struct.pack("<I", extent) + struct.pack(">I", extent) + struct.pack("<I", size)
                 + struct.pack(">I", size) + bytes(7) + bytes([2 if isdir else 0, 0, 0]) + struct.pack("<H", 1)
@@ -136,26 +139,39 @@ def make_iso(path, files):
         here = place(S)
         entries = []
         for name, k in kids.items():
+            shown = name if enc[0] != "ascii" else name.upper()
             if k[0] == "dir":
                 ext, size = lay(k[1], here)
-                entries.append(rec(name, ext, size, True))
+                entries.append(rec(shown, ext, size, True))
             else:
                 blobs.append((k[2], k[1]))
-                entries.append(rec(name, k[2], len(k[1]), False))
+                entries.append(rec(shown, k[2], len(k[1]), False))
+        if loop and parent is None:
+            entries.append(rec("LOOP", here, S, True))
         body = rec(b"\0", here, S, True) + rec(b"\1", parent or here, S, True) + b"".join(entries)
         assert len(body) <= S
         blobs.append((here, body))
         return here, S
 
+    lba[0] = 19   # sector 16 the primary descriptor, 17 the Joliet one (or a terminator), 18 the terminator
     root, size = lay(tree, None)
     pvd = bytearray(S)
     pvd[0:6] = b"\x01CD001"
     pvd[156:156 + 34] = rec(b"\0", root, size, True)
     term = bytearray(S)
     term[0:6] = b"\xffCD001"
+    svd = term
+    if joliet:
+        enc[0] = "utf-16-be"
+        jroot, jsize = lay(tree, None)
+        svd = bytearray(S)
+        svd[0:6] = b"\x02CD001"
+        svd[88:91] = b"%/E"
+        svd[156:156 + 34] = rec(b"\0", jroot, jsize, True)
     img = bytearray(lba[0] * S)
     img[16 * S:17 * S] = pvd
-    img[17 * S:18 * S] = term
+    img[17 * S:18 * S] = svd
+    img[18 * S:19 * S] = term
     for at, data in blobs:
         img[at * S:at * S + len(data)] = data
     pathlib.Path(path).write_bytes(bytes(img))
@@ -450,6 +466,37 @@ with tempfile.TemporaryDirectory() as tmp:
     check(res["status"] == "ok" and (out / "PS3_GAME" / "USRDIR" / "data_ps3.psarc").read_bytes() == PSARC
           and (out / "PS3_GAME" / "TROPDIR" / "NPWR03819_00" / "TROPHY.TRP").read_bytes() == b"t" * 5000
           and res["eboot"] == str(work / "prep" / "EBOOT.elf"), f"extracted and prepared, no mount: {res}")
+    # the Joliet tree's names, as the disc has them (lower case too), and a hostile image's limits
+    jiso = tmp / "images" / "joliet.iso"
+    make_iso(jiso, {"PS3_GAME/USRDIR/data_ps3.psarc": PSARC, "PS3_GAME/USRDIR/movies/Intro.bik": b"m"}, joliet=True)
+    with intake.Iso(str(jiso)) as iso:
+        got = sorted(r for r, _e in iso.walk(iso.lookup("PS3_GAME")))
+        check(iso.joliet and got == ["USRDIR/data_ps3.psarc", "USRDIR/movies/Intro.bik"],
+              f"the Joliet tree is read: names in the disc's own case: {got}")
+    liso = tmp / "images" / "loop.iso"
+    make_iso(liso, {"A/B.TXT": b"b"}, loop=True)
+    with intake.Iso(str(liso)) as iso:
+        try:
+            list(iso.walk(iso.root))
+            check(False, "a folder that leads back to itself is refused")
+        except intake.IsoError as err:
+            check("itself" in str(err), f"a folder that leads back to itself is refused: {err}")
+        big = dict(iso.root, extents=[(iso.root["extents"][0][0], 64 << 20)], size=64 << 20)
+        try:
+            iso.listdir(big)
+            check(False, "a directory larger than MAX_DIR_BYTES is refused")
+        except intake.IsoError:
+            pass
+        check(iso.lookup("/".join(["A"] * 40)) is None, "a path deeper than MAX_DEPTH is not looked up")
+    check(intake.identify(str(liso))["result"] == "problem", "identify answers a hostile image with a problem")
+    jbad = tmp / "images" / "dots.iso"
+    make_iso(jbad, {"PS3_GAME/x.txt": b"x"}, joliet=True)
+    raw = bytearray(jbad.read_bytes())
+    at = raw.rfind("x.txt;1".encode("utf-16-be"))
+    raw[at:at + 14] = "..;1\0\0\0".encode("utf-16-be")
+    jbad.write_bytes(bytes(raw))
+    with intake.Iso(str(jbad)) as iso:
+        check(list(iso.walk(iso.lookup("PS3_GAME"))) == [], "a name with dots or a separator is left out")
     enc = tmp / "images" / "encrypted.iso"
     make_iso(enc, iso_files(b"\x8a\x11 scrambled sfo", eboot=b"\x01\x02 scrambled"))
     a = intake.identify(str(enc))
