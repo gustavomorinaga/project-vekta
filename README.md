@@ -92,9 +92,11 @@ The full dated table is [docs/STATUS.md](docs/STATUS.md).
    on Linux. Check it against `SHA256SUMS`.
 2. Start it: the setup, `Project Vekta.exe` in the zip or `./project-vekta` in the Linux folder. It asks one
    question: **Where is your game?** Pick its folder, its `.pkg` or its `.iso`. A copy it finds by itself (in your
-   RPCS3, or a disc in a drive) is already filled in. Not sure what to pick? Press **I don't know what to pick**.
-3. Check what it found: the edition, what it downloads (only the official RPCS3, and only when your copy needs it),
-   the space it needs and about how long it takes. Press **Install**. One bar shows the rest: 5 to 30 minutes,
+   RPCS3, or a disc in a drive) is already filled in. A PlayStation Store `.pkg` whose `.rap` licence file is not
+   beside it: you are asked for the `.rap`. Not sure what to pick? Press **I don't know what to pick**.
+3. Check what it found: the edition, what it downloads (the official RPCS3 only when your copy needs it, NVIDIA DLSS
+   only if you ask for it), the space it needs, about how long it takes and any problem with your PC, with its fix.
+   Press **Install**. One bar shows the rest: 5 to 30 minutes,
    longer on a hard disk or an older CPU. Nothing of the game is shipped or downloaded, and nothing is written into
    your game files.
 4. Play: **Project Vekta** in the Start menu, or the same program again. You should see the intro movies, then the

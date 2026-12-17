@@ -27,7 +27,11 @@ bug report. The codes and their one-line texts are `port/kz1hd/kz_exit.h` (the s
 ## Before the install: the PC exam
 
 `tools/release/precheck.py` (since 0.9.0) examines the PC in a few seconds, before anything is downloaded, and says
-for each problem what to do. `fail`: the install cannot work until it is fixed; `warn`: it can go on.
+for each problem what to do. `fail`: the install cannot work until it is fixed; `warn`: it can go on. It runs by
+itself before every install, whichever way you install: its warnings are on the screen before Install, and it runs
+again when the install starts (also from a launcher's prepare step, a silent setup and `--copy`), where a `fail`
+stops the install with its fix (`RESULT ok=0 step=precheck` in the newest `work/logs/firstrun-*.log`, which also
+lists the warnings).
 
 | Item | What it looks at | What to do when it is not ok |
 |---|---|---|
@@ -38,7 +42,7 @@ for each problem what to do. `fail`: the install cannot work until it is fixed; 
 | `vulkan` | A Vulkan loader (`vulkan-1.dll`, `libvulkan.so.1`). The build does not need it, the game does. | Install or update the graphics card's driver before playing. |
 | `vcruntime` (Windows) | Microsoft's Visual C++ 2015-2022 runtime (x64), which RPCS3 needs (else it stops with 0xC0000135). It cannot ship with the port. | Install it from [Microsoft's page](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). |
 | `unpack` (Windows) | How RPCS3's `.7z` download will be unpacked: Windows 11's own `tar`, an installed 7-Zip, or 7-Zip's `7zr.exe`, downloaded with it. Always ok. | Nothing. |
-| `github` | Only when the install needs a download and you are about to start it: GitHub answers within 5 seconds ([PRIVACY.md](PRIVACY.md)). | Check the connection, and that no firewall or antivirus blocks Python, then start again. |
+| `github` | Only when the install needs a download, after you press Install and before the download starts (never on the screen before it): GitHub answers within 5 seconds ([PRIVACY.md](PRIVACY.md)). | Check the connection, and that no firewall or antivirus blocks Python, then start again. |
 | `python`, `sdl2` (Linux) | Python 3.10 or newer; the system's SDL2 (`libSDL2-2.0.so.0`), which the game opens. | Install them from your distribution's packages (`python3`; `libsdl2-2.0-0` on Debian and Ubuntu, `SDL2` on Fedora, `sdl2` on Arch). |
 
 Run it by hand from the port's folder: `python3 tools/release/precheck.py` (Windows release folder:
