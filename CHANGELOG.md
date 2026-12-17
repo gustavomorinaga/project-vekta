@@ -8,6 +8,13 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Added
+- One option for any copy of the game: `--copy PATH [--rap FILE]` (`firstrun.py`, the launchers) says what you
+  pointed at (the game in your RPCS3, an installed folder, the Trilogy or European disc's folder or package, a
+  PlayStation Store `.pkg` with its `.rap`, a decrypted disc image `.iso`, decrypted files) and prepares it. Store
+  packages and disc images no longer need RPCS3 installed beforehand or the image opened by hand, and a copy on a USB
+  drive or a mounted image is copied in first; anything else gets one sentence saying what to point at
+  (`tools/release/intake.py`, [docs/GETTING-FILES.md](docs/GETTING-FILES.md#which-copy-to-point-at)). The Store
+  package route and the encrypted-image check are not yet tried with a real package or image.
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
   line, as on Linux (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded

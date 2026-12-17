@@ -13,10 +13,11 @@ your system's packages and the build tools' Python packages. Three more happen o
   SDK's files from NVIDIA's repository on GitHub (`raw.githubusercontent.com/NVIDIA/DLSS`, pinned to v310.9.16 and
   checked by SHA-256) into `work/toolchain-cache/dlss-sdk/`. The question first downloads the licence's text from
   there, for you to read. Declined, nothing is downloaded and the build has no DLSS.
-- **The official RPCS3, for a game straight from the disc**: only when you choose `--disc` or the setup's "From my
-  disc" (no RPCS3 of yours installed), the build downloads RPCS3 0.0.43-20640 from RPCS3's own
+- **The official RPCS3, for a game straight from the disc**: only when you choose `--disc`, the setup's "From my
+  disc" (no RPCS3 of yours installed) or `--copy` with a copy your own RPCS3 does not hold (a disc copy, a Store
+  package, a disc image), the build downloads RPCS3 0.0.43-20640 from RPCS3's own
   GitHub releases (`github.com/RPCS3/rpcs3-binaries-linux` or `-win`, checked by SHA-256) into
-  `work/toolchain-cache/rpcs3/`, to install the disc's package and decrypt its EBOOT there. On Windows, when neither
+  `work/toolchain-cache/rpcs3/`, to install the disc's or the Store's package and decrypt its EBOOT there. On Windows, when neither
   Windows nor an installed 7-Zip unpacks that download (Windows 10 without 7-Zip), 7-Zip's own `7zr.exe` 26.00 is
   downloaded too, from 7-Zip's GitHub releases (`github.com/ip7z/7zip`, checked by SHA-256), into
   `work/toolchain-cache/7zr/`. Nothing is downloaded from Sony.

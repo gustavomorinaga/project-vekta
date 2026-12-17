@@ -94,9 +94,9 @@ HELP = {
                "the game's package from the Killzone Trilogy disc, or your PlayStation Store copy with its licence, "
                "in RPCS3 (see its documentation), then check again.",
     "eu_disc_listed": "RPCS3 has the European Killzone HD disc (BCES01743) in its game list, at the place named "
-                      "below. A disc game is not installed in dev_hdd0/game, so this way cannot take it: choose "
-                      "\"From my disc\" and pick that disc folder (the one with PS3_GAME in it). A disc image "
-                      "(.iso) must be opened as a drive or extracted with 7-Zip first.",
+                      "below. A disc game is not installed in dev_hdd0/game, so this way cannot take it: give "
+                      "that disc folder (the one with PS3_GAME in it) or its decrypted image (.iso) as your copy "
+                      "(\"From my disc\", or --copy PATH).",
     "game_incomplete": "The Killzone HD folder in RPCS3 is missing a file (named below). Install the game again in "
                        "RPCS3, then check again.",
     "no_exe": "The RPCS3 program itself was not found (rpcs3.exe, the rpcs3 command, an AppImage or the Flatpak). "
@@ -116,9 +116,10 @@ HELP = {
                     "RPCS3, your copied disc's folder (with PS3_EXTRA or PS3_GAME in it) or its DATA000.PKG.",
     "games_inside": "It is not in that folder itself (no PARAM.SFO and no USRDIR), but in more than one folder "
                     "inside it (named below). Pick the one to use.",
-    "store_pkg": "That folder holds a PlayStation Store copy's licence (a .rap file), not the installed game. A Store "
-                 "copy needs your RPCS3 once: install the package in RPCS3 with its licence, then pick the game folder "
-                 "RPCS3 installed (dev_hdd0/game/NPUA80856, or NPEA00418 in Europe).",
+    "store_pkg": "That folder holds a PlayStation Store copy's licence (a .rap file), not the installed game. Give the "
+                 "Store package (.pkg) as your copy with that .rap (--copy PKG --rap FILE): the official RPCS3 installs "
+                 "it in the port's folder. Or install it in your RPCS3 and pick the game folder RPCS3 installed "
+                 "(dev_hdd0/game/NPUA80856, or NPEA00418 in Europe).",
     "game_no_rpcs3": "Its EBOOT.BIN in that folder is encrypted, and no RPCS3 with this game was found to make the "
                      "decrypted copy. Pick the game folder your RPCS3 installed (dev_hdd0/game/NPUA80856, or NPEA00418 "
                      "in Europe), give a decrypted EBOOT.elf too, or pick your copied disc instead.",
@@ -285,8 +286,9 @@ def game_field(path):
     d = os.path.dirname(p) if os.path.isfile(p) else p
     if not os.path.isdir(d) or _game_of(p) or detect(p)["status"] == "ok":
         return path, None
+    import intake   # here: intake imports this module. The same rule as every entry door's (intake.identify)
     names = sorted(os.listdir(d))
-    games = [n for n in names if edition_map.sfo_title(os.path.join(d, n, "PARAM.SFO")) in TITLES + (EU_DISC_TITLE,)]
+    games = intake.games_inside(d)
     if len(games) == 1:
         return os.path.join(d, games[0]), None
     if games:

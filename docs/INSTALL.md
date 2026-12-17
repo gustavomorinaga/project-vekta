@@ -65,6 +65,14 @@ says where RPCS3 has it. On Windows the RPCS3 download is unpacked by Windows 11
 (found wherever it is installed), else by 7-Zip's own `7zr.exe` 26.00 (0.6 MB, downloaded from 7-Zip's GitHub
 releases and checked by SHA-256).
 
+**Any copy, one option.** `Project Vekta.exe --copy PATH`, `./project-vekta --copy PATH` and
+`tools/release/firstrun.py --copy PATH [--rap FILE]` take whatever you point at: the installed game folder, a copied
+disc's folder or its package, a PlayStation Store `.pkg` with its `.rap`, or a decrypted disc image (`.iso`, read
+without mounting it). The port says what it found, then prepares it by the right way (your RPCS3, or the official
+RPCS3 downloaded as above); a copy on a removable drive or a mounted image is copied into `work\prep` first. RecompLauncher's game
+box sends a Store package (with its `.rap` beside it) or an image this way too. The list of what is accepted:
+[GETTING-FILES.md](GETTING-FILES.md#which-copy-to-point-at).
+
 This project gives no instructions for decrypting anything. The setup and the scripts only read your files; on the
 RPCS3 route your own RPCS3 decrypts copies of them, and the disc's data archive is opened by the port's runtime with
 the key your game passes when it starts ([GETTING-FILES.md](GETTING-FILES.md)). Nothing is written into the game's or

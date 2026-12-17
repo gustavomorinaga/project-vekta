@@ -93,6 +93,29 @@ official RPCS3, downloaded at a pinned version, install the package into `work/p
 (3,182,645,568 bytes, SHA-256 `94e8db935dca69b5c8b46f21196a923da957fcaf123c895c51cdc6dde4f50179`); the installed files
 are checked against the table below. A copy of the European disc is taken from its folder too (see above).
 
+## Which copy to point at
+
+`tools/release/firstrun.py --copy PATH [--rap FILE]` (and every entry door that asks where your game is) takes the
+copy you have as it is and works out what it is (`tools/release/intake.py identify PATH` says so without doing
+anything). Accepted, each with what happens to it:
+
+| You point at | Recognised by | What the port does |
+|---|---|---|
+| The game installed in your RPCS3 (`dev_hdd0/game/NPUA80856` or `NPEA00418`, or RPCS3's folder) | the title in `PARAM.SFO` | your RPCS3 decrypts copies into `work/prep` ("From your RPCS3", above) |
+| An installed game folder no RPCS3 of yours has (`PARAM.SFO` and `USRDIR`, copied from a PS3) | the title in `PARAM.SFO` | the official RPCS3 (downloaded, pinned) decrypts the copies; a Store copy's archive needs its `.rap` (given with `--rap`, or beside the folder named after the content ID) |
+| The Killzone Trilogy disc copied to your PC (its folder with `PS3_EXTRA`, or `DATA000.PKG`) | the content ID in the package's header | the disc route ("From the disc", below) |
+| The European disc BCES-01743 (its folder with `PS3_GAME`, or kept as an installed folder) | `PARAM.SFO` | the disc route; nothing is installed |
+| A PlayStation Store `.pkg` with its `.rap` | the content ID in the package's header (`UP9000-NPUA80856_00-GKILLZONE1000001` or `EP9000-NPEA00418_00-GKILLZONE1000001`); the `.rap` given with `--rap`, or beside the package named `<content ID>.rap` | both are linked (or copied) into a staging folder of `work/prep` and the official RPCS3 installs them there (`--installpkg`), then decrypts the copies; the staging folder is removed. The port never opens the `.rap` |
+| A decrypted disc image (`.iso`, US Trilogy or European disc) | its own ISO 9660 reader finds `PS3_GAME/PARAM.SFO` and `USRDIR/EBOOT.BIN` | the files the route needs are extracted into `work/prep/iso` (the European disc's game, about 3.5 GB more), without mounting the image or any other program; then the disc route |
+| A disc listed in RPCS3's game list (`games.yml`) | RPCS3's folder | that disc, as above |
+| Decrypted files (`EBOOT.elf` and `data_ps3.psarc`) | their first bytes and size | used as they are; the check below compares them by SHA-256 |
+
+A copy on a removable drive or a mounted disc image is copied into `work/prep/copy` first (a stick pulled out or an
+image unmounted during the build would stop it). A still-encrypted disc image (its `PARAM.SFO` does not start as a
+`PARAM.SFO` does, or its `EBOOT.BIN` does not start with `SCE`) is refused with a sentence saying so; this detection is a design, not
+yet checked on a real image (2026-12-17). The Store package route has not yet been run with a real Store package and
+the real RPCS3 (2026-12-17). Anything else gets one sentence: what was found there, and what to point at instead.
+
 ## Checking them
 
 ```sh

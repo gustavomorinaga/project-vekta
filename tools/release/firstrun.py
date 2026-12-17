@@ -7,6 +7,7 @@ with one progress bar, and remember where the files are.
                               [--bar] [--dry-run]
     tools/release/firstrun.py --rpcs3 [DIR] [other options]   (the game from the player's RPCS3)
     tools/release/firstrun.py --disc PATH [other options]     (the game from the disc, no RPCS3 installed)
+    tools/release/firstrun.py --copy PATH [--rap FILE] [other options]   (any copy: intake.py says what it is)
     tools/release/firstrun.py --interactive [same options: they become the answers it offers]
     tools/release/firstrun.py --remove-desktop
     tools/release/firstrun.py --save-paths [--game DIR] [--eboot FILE] ...   (the Windows setup program)
@@ -39,6 +40,10 @@ the package into work/prep/disc and decrypts a copy of its EBOOT.BIN into work/p
 decrypted by the same RPCS3 in the data step, after the build; the paths are saved like --rpcs3's.
 A folder copy of the European Killzone disc (BCES-01743) needs no install: only its EBOOT.BIN is decrypted, and its
 data_ps3.psarc is used where it is.
+
+--copy PATH [--rap FILE] (tools/release/intake.py): whatever the player points at (an installed game folder, the
+Trilogy or European disc's folder or package, a PlayStation Store .pkg with its .rap, a decrypted disc image .iso,
+decrypted files) is identified and prepared by its route into work/prep, and the paths are saved like --disc's.
 
 The steps, each skipped when its marker in work/.firstrun says its inputs have not changed and, for the patch and
 the lift, that what it made is still there as it left it (the sources' count and size; since 0.8.2):
@@ -1179,6 +1184,33 @@ def use_disc(c, disc, say=print, step=None):
     return []
 
 
+def intake():
+    """tools/release/intake.py (beside this file; the tests replace this function with a stand-in)."""
+    import intake as m   # noqa: E402
+    return m
+
+
+def use_copy(c, path, rap=None, say=print, step=None):
+    """--copy: whatever copy of the game the player points at (intake.identify), prepared by its route
+    (intake.prepare); the paths saved in work/paths.env like --disc's. Returns [] when done, else the problems'
+    texts."""
+    m = intake()
+    ident = m.identify(path, rap=rap, work=c.work)
+    if ident["result"] != "ok":
+        return [ident["message"]]
+    say(ident["message"])
+    r = m.prepare(c.work, ident, log=say, step=step)
+    if r["status"] != "ok":
+        return [p["text"] for p in r["problems"]]
+    for k in ("game", "eboot", "psarc"):
+        if r.get(k):
+            c.paths[k] = r[k]
+    write_paths(c.work, c.paths, getattr(c, "root", None))
+    say(f"Your copy is ready: EBOOT.elf in {os.path.dirname(r['eboot'])}"
+        + ("; data_ps3.psarc is made after the build, with the key the game passes" if r.get("pending") else ""))
+    return []
+
+
 INSTALL_DOC = "https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md"
 SHOW_ME_HOW = """How to give the port your game (every step: docs/INSTALL.md, also at """ + INSTALL_DOC + """):
   The easy way, through RPCS3:
@@ -1292,22 +1324,9 @@ def in_folder(name, path):
 
 def rpcs3_hint(paths):
     """The RPCS3 folder one of the given paths lies in (the player pointed into RPCS3's dev_hdd0 or dev_flash), else
-    None."""
-    m = rpcs3_import()
-    root_of = getattr(m, "rpcs3_root_of", None)
-    for name in ("game", "eboot", "psarc"):
-        r = root_of(paths.get(name)) if root_of and paths.get(name) else None
-        if r:
-            return r
-    # a game folder that RPCS3's vfs.yml keeps outside the RPCS3 folder: the RPCS3 that has that very folder
-    game_of = getattr(m, "_game_of", None)
-    for name in ("game", "eboot"):
-        p = paths.get(name)
-        if game_of and p and game_of(p):
-            r = m.resolve(p)
-            if r.get("root") and r.get("game"):
-                return p
-    return None
+    None: intake.rpcs3_hint, with this module's rpcs3_import()."""
+    import intake   # noqa: E402
+    return intake.rpcs3_hint(paths, rpcs3_import())
 
 
 DLSS_QUESTION = """NVIDIA DLSS (optional, for NVIDIA RTX graphics cards): this build can download the DLSS SDK from
@@ -1411,6 +1430,13 @@ def main(argv=None):
                          "European Killzone disc (a copy of its folder) with no RPCS3 "
                          "installed: the official RPCS3 is downloaded (pinned, SHA-256 checked) to install and decrypt "
                          "it into work/")
+    ap.add_argument("--copy", metavar="PATH",
+                    help="your copy of the game, whatever it is (an installed game folder, a disc copy's folder or "
+                         "package, a PlayStation Store .pkg, a disc image .iso): tools/release/intake.py says what it "
+                         "is and prepares it into work/ (with the official RPCS3, downloaded pinned, when needed)")
+    ap.add_argument("--rap", metavar="FILE",
+                    help="with --copy: the PlayStation Store licence (.rap) of the .pkg, when it is not beside it "
+                         "named after the content ID (never opened: handed to the official RPCS3)")
     ap.add_argument("--jobs", type=int, help="parallel jobs (default: KZ_JOBS, else from free memory)")
     ap.add_argument("--cleanup", action="store_true",
                     help="after a good build, remove what no later build reads (the toolchain's downloaded archives, "
@@ -1433,6 +1459,9 @@ def main(argv=None):
     for s in (sys.stdout, sys.stderr):   # a tool's message in another code page must not stop the run
         if hasattr(s, "reconfigure"):
             s.reconfigure(errors="replace")
+    if a.rap and not a.copy:
+        print("firstrun: --rap goes with --copy", file=sys.stderr)
+        return 2
     if a.jobs is not None and a.jobs < 1:
         print("firstrun: --jobs must be 1 or more", file=sys.stderr)
         return 2
@@ -1472,11 +1501,26 @@ def main(argv=None):
     r.emit(f"LOG {log.path}")
     # after the LOG line: whatever happens next, the setup's build page and the launchers have the log (issue #193)
     say_moved(heal_moved_paths(c), r.emit)
-    if a.disc or a.rpcs3 is not None:
+    if a.copy or a.disc or a.rpcs3 is not None:
         said = legacy_archive(c)   # before the routes: with this archive they decrypt only the EBOOT
         if said:
             r.emit(said)
-    if a.disc:
+    if a.copy:
+        r.emit(f"PROGRESS step=0/{len(STEPS)} name=copy done=0 total=0 elapsed=0 pct=0.0")
+        t0 = time.monotonic()
+        step = lambda i, n, name: r.emit(  # noqa: E731
+            f"PROGRESS step=0/{len(STEPS)} name=copy done={i} total={n} elapsed={int(time.monotonic() - t0)} "
+            f"pct=0.0 file={name}")
+        try:
+            probs = use_copy(c, a.copy, a.rap, say=r.emit, step=step)
+        except Exception as e:   # noqa: BLE001  (any surprise still ends the setup's wait)
+            probs = [f"the copy step stopped: {type(e).__name__}: {e}"]
+        if probs:
+            print("firstrun: your copy cannot be used:\n" + "\n".join("  " + p for p in probs), file=sys.stderr)
+            rc = r.failed("copy", *("your copy cannot be used: " + p for p in probs))
+            log.close()
+            return rc
+    elif a.disc:
         r.emit(f"PROGRESS step=0/{len(STEPS)} name=disc done=0 total=0 elapsed=0 pct=0.0")
         t0 = time.monotonic()
         step = lambda i, n, name: r.emit(  # noqa: E731

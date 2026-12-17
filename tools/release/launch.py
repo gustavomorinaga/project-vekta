@@ -645,10 +645,18 @@ INPUTS = (("game", "KZ_GAME"), ("eboot", "KZ_EBOOT"), ("psarc", "KZ_PSARC"))
 
 
 def is_disc(path):
-    """rpcs3_disc.is_disc: RecompLauncher's one game box takes the disc or its package too (recomplauncher.json), so a
+    """intake.is_disc: RecompLauncher's one game box takes the disc or its package too (recomplauncher.json), so a
     disc given as --game goes the --disc way."""
-    import rpcs3_disc
-    return rpcs3_disc.is_disc(path)
+    import intake
+    return intake.is_disc(path)
+
+
+def copy_route(path):
+    """intake.identify's firstrun options when they are --copy (a Store package with its .rap beside it, a disc
+    image, a game folder that no RPCS3 of the player's has, a copy on a removable drive), else None."""
+    import intake
+    a = intake.identify(path)
+    return a["args"] if a["result"] == "ok" and a["args"][:1] == ["--copy"] else None
 
 
 def firstrun_args(root, a, environ=None):
@@ -660,10 +668,16 @@ def firstrun_args(root, a, environ=None):
     launcher such as RecompLauncher passes only the game folder); firstrun.py takes --game and --rpcs3 naming the same
     folder as the game box's (rpcs3_import.game_field). --disc PATH (the disc with no RPCS3 installed,
     rpcs3_disc.py) is passed on as it is and wins over the RPCS3 route; a --game that is the disc (is_disc) is taken as
-    --disc."""
+    --disc, and one that intake.py maps to --copy (a Store package with its .rap, a disc image) as --copy."""
     environ = os.environ if environ is None else environ
     game, disc = getattr(a, "game", None), getattr(a, "disc", None)
-    if game and not disc and is_disc(game):
+    copy = copy_route(game) if game and not disc and not getattr(a, "eboot", None) else None
+    if getattr(a, "copy", None):   # given as it is: firstrun.py --copy says what is wrong with it, if anything
+        copy = ["--copy", os.path.abspath(a.copy)] + (["--rap", os.path.abspath(a.rap)] if getattr(a, "rap", None)
+                                                      else [])
+    if copy:
+        game = None
+    elif game and not disc and is_disc(game):
         game, disc = None, game
     out = []
     for name, _ in INPUTS:
@@ -672,7 +686,9 @@ def firstrun_args(root, a, environ=None):
             out += ["--" + name, os.path.abspath(v)]
     given = bool(out)
     rpcs3 = getattr(a, "rpcs3", None)
-    if disc:
+    if copy:
+        out += copy
+    elif disc:
         out += ["--disc", os.path.abspath(disc)]
     elif rpcs3 is not None:
         out += ["--rpcs3"] + ([os.path.abspath(rpcs3)] if rpcs3 else [])
@@ -714,7 +730,7 @@ def classify(step, reasons, rc, timed_out=False):
     if "DIFFERENT" in text or rpcs3_import.HELP["wrong_file"][:40] in text or \
             any(rpcs3_disc.HELP[k][:40] in text for k in ("not_pkg", "psn_pkg", "bad_pkg", "eu_pkg")):
         return WRONG_EDITION
-    if step in ("check", "rpcs3", "disc"):
+    if step in ("check", "rpcs3", "disc", "copy"):
         return FILE_MISSING
     return BUILD_FAILED
 
@@ -729,6 +745,7 @@ def prepare(root, a, out=None, popen=subprocess.Popen, poll=1.0):
     labels = {st.name: st.label for st in firstrun.STEPS}
     labels["rpcs3"] = "Making the decrypted copies with your RPCS3"
     labels["disc"] = "Installing the game from your disc with the official RPCS3"
+    labels["copy"] = "Preparing your copy of the game"
     stop = os.path.join(root, "work", "logs", "prepare-stop")
     os.makedirs(os.path.dirname(stop), exist_ok=True)
     if os.path.exists(stop):
@@ -832,6 +849,10 @@ def parser():
                     help="install the game from your Killzone Trilogy disc (its folder, or PS3_EXTRA's package) or "
                          "your European Killzone disc (a copy of its folder) with the official RPCS3, downloaded for "
                          "this (no RPCS3 of yours needed)")
+    ap.add_argument("--copy", metavar="PATH",
+                    help="any copy of the game (an installed folder, a disc copy or its package, a PlayStation Store "
+                         ".pkg, a disc image .iso): tools/release/intake.py says what it is (firstrun.py --copy)")
+    ap.add_argument("--rap", metavar="FILE", help="with --copy: the Store package's licence (.rap), never opened")
     ap.add_argument("--dlss", choices=("accept", "decline"),
                     help="accept: you accept NVIDIA's DLSS SDK licence and the build downloads it (firstrun.py --dlss)")
     ap.add_argument("--repair", action="store_true", help='"Verify and rebuild": check the install, then rebuild')
