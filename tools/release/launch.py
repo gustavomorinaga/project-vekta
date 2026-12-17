@@ -821,8 +821,9 @@ def dlss_question(root, ui):
     work = os.path.join(root, "work")
 
     def ask_once():
-        if firstrun.dlss_unavailable():
-            return None
+        import oneq
+        if firstrun.dlss_unavailable() or not oneq.nvidia_present():
+            return None   # no NVIDIA driver on this Windows PC: DLSS could not run, so it is not asked
         choice = firstrun.read_dlss(work)
         if not choice:
             choice = "accept" if ui.yes_no(DLSS_GUI.format(url=firstrun.DLSS_LICENSE_URL)) else "decline"

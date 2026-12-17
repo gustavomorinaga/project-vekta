@@ -1423,7 +1423,7 @@ def interactive(c, a, ask=input, say=print, out=sys.stdout):
     accepted = "NVIDIA DLSS: downloaded from NVIDIA during the build (you accepted its licence)."
 
     def dlss():
-        if not c.dlss and not dlss_unavailable():
+        if not c.dlss and not dlss_unavailable() and q.nvidia_present():   # Windows: only with an NVIDIA driver
             ask_dlss(c, ask, say)
         return accepted if c.dlss_on() else None
     extra = [BUILD_TOOLS] if cmd_venv(c) else []

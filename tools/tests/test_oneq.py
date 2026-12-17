@@ -192,6 +192,23 @@ with tempfile.TemporaryDirectory() as tmp:
     ch = oneq.choose(ui, root, work, dlss=lambda: asks.append(1) or "NVIDIA DLSS: downloaded.")
     check(asks == [1] and sum("NVIDIA DLSS: downloaded." in s for s in said) == 2, "the DLSS question is asked once")
 
+    # DLSS is asked on Windows only with an NVIDIA driver (System32\\nvapi64.dll); on Linux as before
+    sysroot = tmp / "Windows"
+    (sysroot / "System32").mkdir(parents=True)
+    check(not oneq.nvidia_present(True, {"SystemRoot": str(sysroot)}) and oneq.nvidia_present(False, {}),
+          "no nvapi64.dll on Windows: no DLSS question; Linux: asked")
+    (sysroot / "System32" / "nvapi64.dll").write_bytes(b"MZ")
+    check(oneq.nvidia_present(True, {"SystemRoot": str(sysroot)}), "an NVIDIA driver on Windows: asked")
+    import launch  # noqa: E402
+    real_np = oneq.nvidia_present
+    oneq.nvidia_present = lambda: False
+    try:
+        yes = []
+        q = launch.dlss_question(str(tmp / "dl-root"), type("U", (), {"yes_no": lambda self, t: yes.append(t)})())
+        check(q() is None and not yes, "the window door: no NVIDIA driver, no DLSS question")
+    finally:
+        oneq.nvidia_present = real_np
+
     # ---- the confirmation
     ident = {"kind": "disc-us", "edition": "trilogy-us", "title": "NPUA80856", "need_rpcs3": 1, "need_bytes": 7 * GB}
     lines, probs = oneq.confirmation(ident, download=83306630, space=(8.6 * GB, 100 * GB), machine_=(4, 12 * GB, 4))

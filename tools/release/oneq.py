@@ -931,6 +931,15 @@ class WinUi:
         return v if k == "path" and v else None
 
 
+def nvidia_present(windows=WINDOWS, environ=None):
+    """Whether to ask the DLSS question: on Windows only when an NVIDIA driver is installed (its nvapi64.dll in
+    System32; DLSS runs on NVIDIA RTX cards only). On Linux always (no such simple sign; unchanged)."""
+    if not windows:
+        return True
+    environ = os.environ if environ is None else environ
+    return os.path.isfile(os.path.join(environ.get("SystemRoot", r"C:\Windows"), "System32", "nvapi64.dll"))
+
+
 def linux_tool(environ=None, which=shutil.which):
     """zenity or kdialog (KDE's first on KDE, the Steam Deck's desktop), when there is a display; else None."""
     environ = os.environ if environ is None else environ
