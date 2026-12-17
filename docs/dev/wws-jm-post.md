@@ -130,9 +130,16 @@ Since 0.9.0 (2026-12-17) the game does not publish those jobs at all while the w
 wrapper of PostChain::QueueGroup `func_00110D50` (`native_ppu/post_queue.cpp`) returns at once, so the 39 groups and
 624 jobs a frame (re-kb note 36, 0.194 ms of the main thread in the v0.8.0 profile) are never pushed, and everything
 else `func_00110E74` does stays lifted. It applies only with `KZ_JM_SKIP` on, no `KZ_JM_SKIP_US` hold and the worker
-running; `KZ_POST_QUEUE=1` publishes as before. The waits on port 1 then find an empty list, which counts as done.
-The group headers and barrier words keep their last values, and the port-1 gate is no longer taken there. ASSUMPTION:
-nothing outside the job manager reads them; no other reader was found in re-kb. Not yet checked in a game run.
+running; `KZ_POST_QUEUE=1` publishes as before. ASSUMPTION: the waits on port 1 (CopyFrame `0x1109E8`, the menus'
+getters `0x110CE0` and `0x110D18`) still return at once. Their loop (`0x679F8`) ends when IsListDone `0x3A952C` says
+done; the empty list meets its list test, but it also needs bytes `+0x20` (contention) and `+0x23` (ready count) of
+`cellSpursGetWorkloadInfo` for `jm_post` to be 0. They were 0 in four snapshots, all taken with jobs pushed; with no
+push at all this is inferred (re-kb note 36, U2). If either byte stays non-zero, those waits never end: a hang, not a
+timing change. The change stays out of a release until a B-side snapshot and a menu and level run show the waits
+return. With nothing ever published, `QueueGroup` never writes the group headers or barrier words, so they keep what
+PostChain::Build `0x10E9F8` and Create `0x110604` left; the port-1 gate is no longer taken there. ASSUMPTION: nothing
+outside the job manager reads the headers or barrier words; no other reader was found in re-kb. Not yet checked in a
+game run.
 
 Level 1's gameplay in the reference footage looks the same as ours; the likely place where the effects are missing is
 the depth-of-field blur of the cutscenes.

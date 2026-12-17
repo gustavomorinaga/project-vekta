@@ -15,12 +15,18 @@
  * Publishing them is then main-thread (or GCM user handler thread) time for nothing. So, when kz_jm_post_skipped()
  * says the worker finishes them unrun with no hold, this returns at once and the group is never published; everything
  * else func_00110E74 does (the guard at +0x184, the fence, the parameter block, the parity, the report clear) stays in
- * its lifted body. The waits on port 1 (func_00067ADC from CopyFrame and the GetTarget getters 0x110CE0, 0x110D18) then
- * find an empty list, which counts as done at once, as they did in practice when the worker finished the jobs.
- * Differences, intended: the group header and its barrier word keep the values the last published frame left (0
- * once its jobs were finished; the header is rebuilt from the same inputs on every call); jm_worker idles; and the
- * gate wait above no longer happens (a thread holding port 1's gate, inside func_00067ADC, no longer delays the
- * caller). ASSUMPTION: nothing outside the job manager reads the group header or barrier word; in re-kb the groups
+ * its lifted body. The waits on port 1 (func_00067ADC from CopyFrame and the GetTarget getters 0x110CE0, 0x110D18)
+ * loop (JobPort::WaitIdleBody 0x679F8, FUN_0006028C 100 us) until IsListDone 0x3A952C says done. ASSUMPTION: they
+ * return at once with nothing ever pushed. The empty list meets the list test, but IsListDone also needs bytes +0x20
+ * (contention) and +0x23 (ready count) of cellSpursGetWorkloadInfo for jm_post to be 0. They were 0 in four snapshots,
+ * all taken with pushes; with no push at all that is inferred (re-kb note 36, section 6 item 1 and U2). If either byte
+ * stays non-zero, CopyFrame and the menus' getters wait forever: a hang every frame, not a timing change. Not for a
+ * release until a B-side snapshot and a menu and level run show those waits return.
+ * Differences, intended: under the default no frame ever publishes, so QueueGroup never writes the group header
+ * (u16 +0, wid byte +2, 8 at +3) or its barrier word; they keep what PostChain::Build 0x10E9F8 and Create 0x110604
+ * left, not the values QueueGroup would write. jm_worker idles; and the gate wait above no longer happens (a thread
+ * holding port 1's gate, inside func_00067ADC, no longer delays the caller). ASSUMPTION: nothing outside the job
+ * manager reads the group header or barrier word; in re-kb the groups
  * are reached only through PostChain +0x164 (PostChain::Build 0x10E9F8, Create 0x110604, func_00110E74), and the other
  * users of gPostChain (0x8285A0) wait on the port (func_00067ADC), not on a group. Not checked in a run.
  *
