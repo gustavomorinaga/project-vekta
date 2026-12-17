@@ -92,6 +92,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (cache / "sdl2" / "bin" / "nvngx_dlss.dll").unlink()
     for need in ("tools/kzbuild.py", "tools/release/firstrun.py", "tools/release/launch.py", "scripts/run.cmd", "scripts/play.cmd",
                  "scripts/prepare.cmd", "scripts/support.cmd", "tools/release/sessions.py", "tools/release/symbols.py",
+                 "tools/release/precheck.py", "tools/release/install_record.py",
                  "port/kz1hd/CMakeLists.txt", "port/cmake/llvm-mingw.cmake", "re/function_seeds.txt", "VERSION",
                  "work/ps3recomp-patched/.patchset", "work/ps3recomp-patched/tools/ppu_lifter.py",
                  "work/toolchain-cache/fetched.json", "work/toolchain-cache/llvm-mingw/bin/llvm-mingw.exe",
@@ -179,7 +180,8 @@ with tempfile.TemporaryDirectory() as tmp:
     lf, lg, lman = ap.plan(str(ROOT), str(cache), platform="linux")
     lp = set(lf) | set(lg)
     for need in ("project-vekta", "scripts/run.sh", "scripts/play.sh", "scripts/prepare.sh", "scripts/support.sh",
-                 "tools/release/sessions.py", "tools/release/symbols.py", "tools/release/zig/cc", "tools/release/build_linux_deps.py", "tools/play.sh",
+                 "tools/release/sessions.py", "tools/release/symbols.py", "tools/release/precheck.py",
+                 "tools/release/install_record.py", "tools/release/zig/cc", "tools/release/build_linux_deps.py", "tools/play.sh",
                  "port/cmake/zig-linux.cmake", "work/toolchain-cache/zig/zig",
                  "work/toolchain-cache/zig/lib/libc/include/x86-linux-gnu/bits/a.h",
                  "work/toolchain-cache/zig/lib/libc/include/generic-glibc/b.h",

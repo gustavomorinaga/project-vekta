@@ -15,6 +15,21 @@ program and folder that build it. Until a release that calls itself playable
   drive or a mounted image is copied in first; anything else gets one sentence saying what to point at
   (`tools/release/intake.py`, [docs/GETTING-FILES.md](docs/GETTING-FILES.md#which-copy-to-point-at)). The Store
   package route and the encrypted-image check are not yet tried with a real package or image.
+- The PC exam before an install (`tools/release/precheck.py`): in a few seconds and before any download it checks
+  the install folder (`[ ] ;`, OneDrive, a removable drive), the free space for your copy, the memory per build job,
+  the processor (x86-64-v3), the Vulkan driver, on Windows Microsoft's Visual C++ runtime that RPCS3 needs and how
+  RPCS3's download will be unpacked, on Linux Python 3.10 and SDL2, and, only when a download is about to start,
+  whether GitHub answers. Each problem comes with one sentence that says what to do
+  ([docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)).
+- A local install record, `work/install-record.jsonl`: each install step's start, end, time and exit code, with the
+  entry door, the copy kind and the edition, and no paths or names. The support package carries it and says at which
+  step the last install stopped, also one closed halfway; `tools/triage.py` shows it. Nothing is sent anywhere.
+- CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container and on
+  Windows on another drive: everything but the final link, from a stand-in lift (`tools/stub_lift.py`,
+  `tools/hostile-path-build.sh`; `KZ_NO_LINK=1` in `tools/kzbuild.py`).
+- `tools/install-matrix.py`: every accepted copy form through a clean install of a release candidate, in Linux
+  containers and a Windows virtual machine, up to the end of the compile; a new release gate
+  ([docs/RELEASE-CRITERIA.md](docs/RELEASE-CRITERIA.md)).
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
   line, as on Linux (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded

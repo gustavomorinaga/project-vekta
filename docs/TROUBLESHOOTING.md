@@ -23,6 +23,27 @@ bug report. The codes and their one-line texts are `port/kz1hd/kz_exit.h` (the s
 | Wrong arguments | 2 | Run with `--help`: the options are listed in [BUILDING.md](BUILDING.md), "Starting from a launcher". | The command you ran. |
 | Anything else (another exit code, a crash such as 0xC0000005, a hang, a black window) | 1 | When the game closes unexpectedly, the launcher says what the exit code means (an access violation, a stack overflow, a lost GPU, a signal on Linux), shows the crash signature when the game wrote one, and offers to make the support package; the last line of `work/play.log` says the same (`[launcher] session ended: ...`). Check [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for the signature or the symptom. | The support package (answer yes when the launcher offers it, or make it later: see below). |
 
+## Before the install: the PC exam
+
+`tools/release/precheck.py` (since 0.9.0) examines the PC in a few seconds, before anything is downloaded, and says
+for each problem what to do. `fail`: the install cannot work until it is fixed; `warn`: it can go on.
+
+| Item | What it looks at | What to do when it is not ok |
+|---|---|---|
+| `path` | The port's folder and its `work` folder: `[ ] ;` in the path, inside OneDrive, a PC clock behind the port's files (fail); a removable or network drive (warn). A space or an accent in the path is fine. | Move or unpack the port to a folder on a fixed drive, outside OneDrive, whose path has none of `[ ] ;`; set the PC's date and time right. |
+| `space` | Free space on the drive of the `work` folder against what the install writes there (the build, and for your copy the RPCS3 download, the extraction and the decrypted files). | Free the space it names on that drive, or choose a folder on another drive. |
+| `memory` | Available memory per compile job (about 1.5 GB each, 4 GB left to the system). | Close other programs (browsers, games, launchers). With one job only the build is slower, not broken. |
+| `cpu` | The x86-64-v3 level the release is built for (AVX2, FMA, BMI2). | None: an older processor cannot run this release (exit code 75 above). |
+| `vulkan` | A Vulkan loader (`vulkan-1.dll`, `libvulkan.so.1`). The build does not need it, the game does. | Install or update the graphics card's driver before playing. |
+| `vcruntime` (Windows) | Microsoft's Visual C++ 2015-2022 runtime (x64), which RPCS3 needs (else it stops with 0xC0000135). It cannot ship with the port. | Install it from [Microsoft's page](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). |
+| `unpack` (Windows) | How RPCS3's `.7z` download will be unpacked: Windows 11's own `tar`, an installed 7-Zip, or 7-Zip's `7zr.exe`, downloaded with it. Always ok. | Nothing. |
+| `github` | Only when the install needs a download and you are about to start it: GitHub answers within 5 seconds ([PRIVACY.md](PRIVACY.md)). | Check the connection, and that no firewall or antivirus blocks Python, then start again. |
+| `python`, `sdl2` (Linux) | Python 3.10 or newer; the system's SDL2 (`libSDL2-2.0.so.0`), which the game opens. | Install them from your distribution's packages (`python3`; `libsdl2-2.0-0` on Debian and Ubuntu, `SDL2` on Fedora, `sdl2` on Arch). |
+
+Run it by hand from the port's folder: `python3 tools/release/precheck.py` (Windows release folder:
+`work\toolchain-cache\python\python.exe tools\release\precheck.py`). Each item prints `item=`, `detail=` and,
+when not ok, `fix=`; the last line is `result=ok`, `warn` or `fail`.
+
 ## Where the logs are
 
 - `work/play.log`: the last game session (on Windows the game writes it itself; started from Explorer without the
@@ -38,6 +59,11 @@ bug report. The codes and their one-line texts are `port/kz1hd/kz_exit.h` (the s
 - `work/crash/`: the crash and hang reports the game writes (`crash-*.txt`, `hang-*.txt`; the launcher tells the game
   this folder with `KZ_CRASH_DIR`). RecompLauncher's "Crash reports" button opens it.
 - `work/logs/firstrun-*.log`: the check and the build, the five newest kept, with your home folder written as `~`.
+- `work/install-record.jsonl` (since 0.9.0): one line where each install step starts and ends: the entry door (the
+  setup, the zip, a launcher), the copy kind, the edition, the step, its time and the exit codes, with no paths and
+  no names. It says at which step an install stopped, also one you closed halfway
+  (`python3 tools/release/install_record.py` shows the last one). It stays on your PC; the support package carries
+  it.
 - The setup program's own log (Windows): `Setup Log YYYY-MM-DD #NNN.txt` in your Temp folder (Win+R, `%TEMP%`),
   one per run of the setup: the pages' choices and checks, including what the RPCS3 check found.
 - `work/crash/`: when the game crashes or stops showing new frames, `crash-*.txt` or `hang-*.txt` with where it
@@ -46,7 +72,7 @@ bug report. The codes and their one-line texts are `port/kz1hd/kz_exit.h` (the s
   unexpectedly; to make it at any time: the Windows Start menu's "Make a support package", `scripts\support.cmd`
   in the Windows zip, `scripts/support.sh` or `./project-vekta --support-package` in the Linux folder
   (`tools/release/launch.py --support-package` from source). It holds `play.log`, the three newest earlier logs,
-  `sessions.jsonl`, the ten newest crash and hang reports and a copy of each with the names of the game's functions
+  `sessions.jsonl`, `install-record.jsonl`, the ten newest crash and hang reports and a copy of each with the names of the game's functions
   (read from your own build's symbol table), the two newest build logs, your settings and key map, the error reports
   of the last 24 hours that Windows logged for `KZ1HD.exe` and its display driver events (on Linux, the kernel log's
   GPU lines, when your user may read it), `report.txt` if you typed a few words when asked, and `facts.txt` (the
