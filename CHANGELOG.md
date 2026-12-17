@@ -19,6 +19,9 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
 
 ### Changed
+- A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch
+  2118). Bursts of new textures, seen in Battlefields with bots, should hitch less; not yet measured in the game.
+  `PS3RECOMP_VK_TEX_SYNC=1` restores the old behaviour ([docs/dev/measuring.md](docs/dev/measuring.md)).
 - No download carries a key any more. The game's data archive (`data_ps3.psarc.edat`) is now opened by your own
   RPCS3 on every route, as the EBOOT already was: "Use my RPCS3 install" and "From my disc" have RPCS3 decrypt a copy
   of it into `work/prep/data_ps3.psarc` before the build (a few minutes more, 3.1 GB in `work`), and "I have the

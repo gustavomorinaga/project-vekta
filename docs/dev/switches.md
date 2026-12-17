@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-246 switches: 105 read in `port/kz1hd/`, 146 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
+247 switches: 105 read in `port/kz1hd/`, 147 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -199,6 +199,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_SCALE_FIT` | patch 0001, 2093, 2094 | [upscalers.md](upscalers.md) |
 | `PS3RECOMP_VK_SCALE_XY` | patch 0001 |  |
 | `PS3RECOMP_VK_SC_FAIL` | patch 2057 |  |
+| `PS3RECOMP_VK_TEX_SYNC` | patch 2118 | [measuring.md](measuring.md) |
 | `PS3RECOMP_VK_VALIDATION` | patch 2064, 2065 | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `PS3RECOMP_VK_WINDOW` | [main.cpp](../../port/kz1hd/main.cpp) | [AGENTS.md](../../AGENTS.md), [BUILDING.md](../BUILDING.md), [editions.md](editions.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md), [windows-build.md](windows-build.md) |
 | `PS3RECOMP_VK_WINDOW_THREAD` | patch 2090 |  |

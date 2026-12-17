@@ -107,6 +107,11 @@ the monotonic clock; on Linux the same clock as the `[rsx pipe]` and `[rsx stall
 Status, 2026-12-11: built and linked on Linux and checked by the host test `tools/tests/test_stall_log.sh` only.
 Not yet run in the game and not yet built for Windows, so no `[kz-stall]` line from a real stutter is on record.
 
+Bursts of new textures (OT7, seen in Battlefields with bots every 90 to 110 s on 2026-11-27): a new texture no
+longer flushes the open batch and waits twice on the GPU for its first layout barrier (patch 2118);
+`PS3RECOMP_VK_TEX_SYNC=1` brings that back for an A/B on the same build. Status, 2026-12-17: host tests only, not
+yet run in the game.
+
 ## Soak tests
 
 `KZ_ROUTE_LOOP=<n>` replays the route n times in a row in one process (always loose, as `KZ_ROUTE_LOOSE=1`, in God
