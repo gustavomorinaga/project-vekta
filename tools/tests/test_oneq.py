@@ -289,6 +289,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
         def __call__(self, argv, **kw):
             self.argvs.append(argv)
+            self.kws = getattr(self, "kws", []) + [kw]
             rc, out = self.replies.pop(0) if self.replies else (1, "")
             return subprocess.CompletedProcess(argv, rc, out, "")
     found = [dict(kind="installed", edition="us", title="NPUA80856", path=installed, result="ok")]
@@ -307,6 +308,24 @@ with tempfile.TemporaryDirectory() as tmp:
     check(oneq.LinuxUi("zenity", run=r).question(found, "") == oneq.HELP, "zenity: the help row")
     r = Run([(1, "")])
     check(oneq.LinuxUi("zenity", run=r).question(found, "") is None, "zenity: Quit")
+    r = Run([(0, ""), (0, "0\n")])
+    check(oneq.LinuxUi("zenity", run=r).question(found, installed) == installed and len(r.argvs) == 2 and
+          "--radiolist" in r.argvs[0] and r.argvs[0][r.argvs[0].index("0") - 1] == "TRUE" and
+          r.argvs[0].count("TRUE") == 1,
+          f"zenity: a radio list with the copy found chosen; Next with no answer asks again (it quit before): "
+          f"{r.argvs[0]}")
+    check(oneq.LinuxUi("zenity", run=Run([(0, "")] * 9)).question([], "") is None,
+          "zenity: a list that never answers stops after a few tries")
+    z = oneq.LinuxUi("zenity", run=Run([(255, "")]))
+    check(z.question(found, "") is None and z.failed, "zenity: an exit code other than 0 and 1 marks the window failed")
+    r = Run([(0, "")])
+    oneq.LinuxUi("zenity", run=r).info("x")
+    env = r.kws[0]["env"]
+    check("LD_LIBRARY_PATH" not in oneq.dialog_env({"SteamAppId": "1", "LD_LIBRARY_PATH": "/steam/rt"}) and
+          oneq.dialog_env({"STEAM_RUNTIME": "1", "LD_LIBRARY_PATH": "/rt", "SYSTEM_LD_LIBRARY_PATH": "/usr/lib"})
+          ["LD_LIBRARY_PATH"] == "/usr/lib" and
+          oneq.dialog_env({"LD_LIBRARY_PATH": "/opt/x"})["LD_LIBRARY_PATH"] == "/opt/x" and isinstance(env, dict),
+          "dialogs started from Steam get the system's library path, not Steam's runtime")
     r = Run([(0, "")])
     check(oneq.LinuxUi("zenity", run=r).confirm("Found: x") and "--ok-label=Install" in r.argvs[0] and
           "--cancel-label=Back" in r.argvs[0], "zenity: the confirmation's buttons are Install and Back")
@@ -324,18 +343,43 @@ with tempfile.TemporaryDirectory() as tmp:
     check(r.argvs[0][2] == "--error" and "--text=a &lt;b&gt; &amp; c" in r.argvs[0], "zenity: messages escaped")
 
     class Popen:
+        made = []
+
         def __init__(self, argv, **kw):
-            self.argv, self.stdin = argv, io.StringIO()
+            self.argv, self.stdin, self.stopped = argv, io.StringIO(), False
             Popen.last = self
+            Popen.made.append(self)
+
+        def terminate(self):
+            self.stopped = True
     zui = oneq.LinuxUi("zenity", popen=Popen)
     show, close = zui.progress()
+    pulse = Popen.last
+    show(0, "Getting your game ready (Tom & Jerry <1>)")
     show(42.6, "Compiling")
     fed = Popen.last.stdin.getvalue()
-    check("--progress" in Popen.last.argv and fed == "42\n# Compiling\n", f"zenity's progress window is fed: {fed!r}")
+    check("--progress" in Popen.last.argv and "--pulsate" not in Popen.last.argv and fed == "42\n# Compiling\n",
+          f"zenity's progress window is fed: {fed!r}")
+    check("--pulsate" in pulse.argv and pulse.stopped and pulse.stdin.closed and Popen.last is not pulse,
+          "zenity: a moving bar while the copy is made ready at 0 %, closed when the percentages start")
+    close()
+    Popen.made.clear()
+    show, close = oneq.LinuxUi("zenity", popen=Popen).progress()
+    show(0, "Getting your game ready (Tom & Jerry <1>)")
+    check(Popen.made[0].stdin.getvalue() == "# Getting your game ready (Tom &amp; Jerry &lt;1&gt;)\n",
+          f"zenity: the label is escaped (an & emptied it): {Popen.made[0].stdin.getvalue()!r}")
     kui = oneq.LinuxUi("kdialog", run=Run([(0, "org.kde.kdialog-1 /ProgressDialog\n")]), which=lambda t: t == "qdbus6")
     prog = kui.progress()
     check(prog is not None, "kdialog: a progress window through qdbus")
-    check(oneq.LinuxUi("kdialog", which=lambda t: False).progress() is None, "kdialog without qdbus: none")
+    Popen.made.clear()
+    prog = oneq.LinuxUi("kdialog", popen=Popen, which=lambda t: t == "zenity").progress()
+    check(prog is not None and Popen.made[0].argv[0] == "zenity", "kdialog without qdbus: zenity's bar when it is there")
+    Popen.made.clear()
+    show, close = oneq.LinuxUi("kdialog", popen=Popen, which=lambda t: False).progress()
+    box = Popen.made[0]
+    close()
+    check(box.argv[:4] == ["kdialog", "--title", "Project Vekta", "--msgbox"] and "minutes" in box.argv[4] and
+          box.stopped, f"kdialog alone: a box that says it is installing and for how long, closed at the end: {box.argv}")
 
     # Linux with no terminal: messages and questions in a window, else a notification
     r = Run([(0, "")])

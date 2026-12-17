@@ -416,18 +416,45 @@ def run_quiet(argv, run=subprocess.run, **kw):
     return r.returncode, r.stdout
 
 
+# Steam's runtime puts its own libraries first (LD_LIBRARY_PATH, LD_PRELOAD); the system's zenity or kdialog may not
+# start with them. Steam keeps the system's values in SYSTEM_LD_LIBRARY_PATH and SYSTEM_LD_PRELOAD.
+STEAM_MARKS = ("STEAM_RUNTIME", "SteamAppId", "SteamGameId", "STEAM_COMPAT_DATA_PATH", "SteamEnv")
+
+
+def dialog_env(environ=None):
+    """The environment for a dialog program: under Steam, the system's library path instead of Steam's."""
+    env = dict(os.environ if environ is None else environ)
+    if any(env.get(k) for k in STEAM_MARKS) or "steam" in env.get("LD_LIBRARY_PATH", "").lower():
+        for var in ("LD_LIBRARY_PATH", "LD_PRELOAD"):
+            system = env.pop("SYSTEM_" + var, None)
+            if system:
+                env[var] = system
+            else:
+                env.pop(var, None)
+    return env
+
+
 class LinuxUi:
     """zenity or kdialog: a list for the question, the system's own file and folder pickers, message boxes, and a
-    progress window fed by firstrun.py's PROGRESS lines (progress())."""
+    progress window fed by firstrun.py's PROGRESS lines (progress()). failed is True once the dialog program did not
+    answer as it should (an exit code other than 0, OK, and 1, Cancel, or it could not start): the caller then asks in
+    a terminal."""
     def __init__(self, tool, run=subprocess.run, popen=subprocess.Popen, which=shutil.which):
         self.tool, self.run, self.popen, self.which = tool, run, popen, which
         self.title = "Project Vekta"
+        self.failed = False
+
+    def _call(self, argv):
+        rc, out = run_quiet(argv, self.run, env=dialog_env())
+        if rc not in (0, 1):
+            self.failed = True
+        return rc, out
 
     def _z(self, *args):
-        return run_quiet([self.tool, f"--title={self.title}", *args], self.run)
+        return self._call([self.tool, f"--title={self.title}", *args])
 
     def _k(self, *args):
-        return run_quiet([self.tool, "--title", self.title, *args], self.run)
+        return self._call([self.tool, "--title", self.title, *args])
 
     def question(self, found, default):
         rows = [("copy", f["path"], "Use " + (label(f) if f["kind"] != "saved" else
@@ -435,18 +462,25 @@ class LinuxUi:
         rows += [("folder", "", "Pick a folder..."), ("file", "", "Pick a .pkg or .iso file..."),
                  ("help", "", HELP), ("advanced", "", ADVANCED + "...")]
         text = QUESTION + "\n" + QUESTION_HINT
-        if self.tool == "zenity":
-            argv = ["--list", f"--text={html.escape(text)}", "--column=", "--column=Your game", "--hide-column=1",
-                    "--print-column=1", "--width=640", "--height=360", "--ok-label=Next", "--cancel-label=Quit"]
-            for i, (_, _, shown) in enumerate(rows):
-                argv += [str(i), shown]
-            rc, out = self._z(*argv)
-        else:
-            argv = ["--menu", text]
-            for i, (_, _, shown) in enumerate(rows):
-                argv += [str(i), shown]
-            rc, out = self._k(*argv)
-        out = out.strip().split("|")[0]
+        pick = next((i for i, r in enumerate(rows) if r[0] == "copy" and default and r[1] == default), 0)
+        for _ in range(5):
+            if self.tool == "zenity":
+                # a radio list: one row is always chosen (the copy found, else the first), so Next always answers
+                argv = ["--list", "--radiolist", f"--text={html.escape(text)}", "--column=", "--column=",
+                        "--column=Your game", "--hide-column=2", "--print-column=2", "--width=640", "--height=360",
+                        "--ok-label=Next", "--cancel-label=Quit"]
+                for i, (_, _, shown) in enumerate(rows):
+                    argv += ["TRUE" if i == pick else "FALSE", str(i), shown]
+                rc, out = self._z(*argv)
+            else:
+                argv = ["--menu", text]
+                for i, (_, _, shown) in enumerate(rows):
+                    argv += [str(i), shown]
+                rc, out = self._k(*argv)
+            out = out.strip().split("|")[0]
+            if rc != 0 or out:
+                break
+            # Next with no row chosen: the question again, not a silent quit
         if rc != 0 or not out.isdigit() or int(out) >= len(rows):
             return None
         what, path, _ = rows[int(out)]
@@ -511,41 +545,110 @@ class LinuxUi:
         out = out.strip()
         return out if rc == 0 and out else None
 
+    def _zenity_window(self, pulsate):
+        argv = [self.tool, f"--title={self.title}", "--progress", "--auto-close", "--no-cancel", "--width=480",
+                "--text=Installing..."] + (["--pulsate"] if pulsate else [])
+        try:
+            return self.popen(argv, stdin=subprocess.PIPE, text=True, env=dialog_env())
+        except OSError:
+            return None
+
+    @staticmethod
+    def _feed(p, text):
+        try:
+            p.stdin.write(text)
+            p.stdin.flush()
+            return True
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    @staticmethod
+    def _end(p, last=""):
+        try:
+            if last:
+                p.stdin.write(last)
+            p.stdin.close()
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def _zenity_progress(self):
+        """zenity's bar: a moving (pulsating) bar while the copy is made ready at 0 % (it can take minutes and shows
+        no percentage), then the real bar from the first percentage on. Its texts are escaped (zenity reads them as
+        markup: an & emptied the label)."""
+        state = {"pulse": None, "bar": None}
+
+        def show(pct, text):
+            label = "# " + " ".join(html.escape(str(text), quote=False).split()) + "\n"
+            if pct <= 0 and state["bar"] is None:
+                if state["pulse"] is None:
+                    state["pulse"] = self._zenity_window(True)
+                if state["pulse"] is not None:
+                    self._feed(state["pulse"], label)
+                return
+            if state["pulse"] is not None:
+                self._end(state["pulse"])
+                try:
+                    state["pulse"].terminate()
+                except (OSError, AttributeError):
+                    pass
+                state["pulse"] = None
+            if state["bar"] is None:
+                state["bar"] = self._zenity_window(False)
+            if state["bar"] is not None:
+                self._feed(state["bar"], f"{int(pct)}\n{label}")
+
+        def close():
+            for k in ("pulse", "bar"):
+                if state[k] is not None:
+                    self._end(state[k], "100\n")
+                    state[k] = None
+        # the window is opened at once, so that something shows from the first second
+        state["pulse"] = self._zenity_window(True)
+        if state["pulse"] is None:
+            return None
+        return show, close
+
+    def _plain_box(self):
+        """kdialog without qdbus (which feeds its bar): a box that says the install is running and about how long it
+        takes, closed when it ends; None when it cannot be opened."""
+        try:
+            lo, hi = estimate(machine()[2])
+        except Exception:   # noqa: BLE001
+            lo, hi = ESTIMATES[-1][1:]
+        text = (f"Installing Project Vekta. This takes about {lo} to {hi} minutes. You can use the PC meanwhile. "
+                "This window closes by itself when the install ends.")
+        try:
+            p = self.popen([self.tool, "--title", self.title, "--msgbox", text], env=dialog_env())
+        except OSError:
+            return None
+
+        def close():
+            try:
+                p.terminate()
+            except (OSError, AttributeError):
+                pass
+        return (lambda pct, text: None), close
+
     def progress(self):
         """A progress window: (show(pct, text), close()) or None when it cannot be opened."""
         if self.tool == "zenity":
-            try:
-                p = self.popen([self.tool, f"--title={self.title}", "--progress", "--auto-close", "--no-cancel",
-                                "--width=480", "--text=Installing..."], stdin=subprocess.PIPE, text=True)
-            except OSError:
-                return None
-
-            def show(pct, text):
-                try:
-                    p.stdin.write(f"{int(pct)}\n# {text}\n")
-                    p.stdin.flush()
-                except (OSError, ValueError):
-                    pass
-
-            def close():
-                try:
-                    p.stdin.write("100\n")
-                    p.stdin.close()
-                except (OSError, ValueError):
-                    pass
-            return show, close
+            return self._zenity_progress()
         qdbus = next((q for q in ("qdbus", "qdbus6", "qdbus-qt5") if self.which(q)), None)
-        rc, out = self._k("--progressbar", "Installing...", "100") if qdbus else (None, "")
+        if not qdbus:
+            if self.which("zenity"):
+                return LinuxUi("zenity", self.run, self.popen, self.which).progress()
+            return self._plain_box()
+        rc, out = self._k("--progressbar", "Installing...", "100")
         ref = out.split()
         if rc != 0 or len(ref) != 2:
             return None
 
         def show(pct, text):
-            run_quiet([qdbus, *ref, "Set", "", "value", str(int(pct))], self.run)
-            run_quiet([qdbus, *ref, "setLabelText", text], self.run)
+            run_quiet([qdbus, *ref, "Set", "", "value", str(int(pct))], self.run, env=dialog_env())
+            run_quiet([qdbus, *ref, "setLabelText", text], self.run, env=dialog_env())
 
         def close():
-            run_quiet([qdbus, *ref, "close"], self.run)
+            run_quiet([qdbus, *ref, "close"], self.run, env=dialog_env())
         return show, close
 
 
@@ -803,7 +906,7 @@ def linux_message(text, error=True, environ=None, which=shutil.which, run=subpro
         return True
     env = os.environ if environ is None else environ
     if (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")) and which("notify-send"):
-        rc, _ = run_quiet(["notify-send", "-a", "Project Vekta", "Project Vekta", text], run)
+        rc, _ = run_quiet(["notify-send", "-a", "Project Vekta", "Project Vekta", text], run, env=dialog_env())
         return rc == 0
     return False
 
@@ -817,9 +920,9 @@ def linux_ask(text, environ=None, which=shutil.which, run=subprocess.run):
 def tool_yes_no(tool, text, run=subprocess.run):
     if tool == "zenity":
         rc, _ = run_quiet([tool, "--title=Project Vekta", "--question", f"--text={html.escape(text)}", "--width=520"],
-                          run)
+                          run, env=dialog_env())
     else:
-        rc, _ = run_quiet([tool, "--title", "Project Vekta", "--yesno", text], run)
+        rc, _ = run_quiet([tool, "--title", "Project Vekta", "--yesno", text], run, env=dialog_env())
     return rc == 0
 
 
