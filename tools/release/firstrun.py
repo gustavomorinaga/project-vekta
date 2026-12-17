@@ -1263,12 +1263,35 @@ def pc_check(c, a, note=None):
     return out
 
 
+def record_context(**fields):
+    """install_record.context(): the copy kind and edition the record cannot find itself; never raises."""
+    try:
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import install_record
+        install_record.context(**fields)
+    except Exception:   # noqa: BLE001  (the record never stops an install)
+        pass
+
+
+def record_note(c, event, **fields):
+    """install_record.note() outside a Runner (the question's own steps); never raises."""
+    try:
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import install_record
+        install_record.note(c, event, **fields)
+    except Exception:   # noqa: BLE001
+        pass
+
+
 def use_copy(c, path, rap=None, say=print, step=None):
     """--copy: whatever copy of the game the player points at (intake.identify), prepared by its route
     (intake.prepare); the paths saved in work/paths.env like --disc's. Returns [] when done, else the problems'
     texts."""
     m = intake()
     ident = m.identify(path, rap=rap, work=c.work)
+    record_context(copy=ident.get("kind"), edition=ident.get("edition"))
     if ident["result"] != "ok":
         return [ident["message"]]
     say(ident["message"])
@@ -1407,8 +1430,10 @@ def interactive(c, a, ask=input, say=print, out=sys.stdout):
     while True:
         choice = q.choose(ui, c.root, c.work, hint=hint, saved=read_paths(c.work), dlss=dlss, extra=extra)
         if choice is None:
+            record_note(c, "end", ok=False, step="question", exit=130)
             say("Stopped. Nothing was installed.")
             return 130
+        record_context(copy=choice.ident.get("kind"), edition=choice.ident.get("edition"))
         if choice.kind == "files":
             c.paths.update({n: in_folder(n, p) for n, p in choice.paths.items()})
             c.cache.clear()
@@ -1416,12 +1441,17 @@ def interactive(c, a, ask=input, say=print, out=sys.stdout):
         say(f"Installing. The log: {log.path}")
         r = StepRunner(c, STEPS, log, out=out, status_file=a.status_file, bar=True)
         if choice.kind == "copy":
+            r.note("start", step="copy")
+            t = time.monotonic()
             probs = make_ready(c, choice, r.bar, log)
             if probs:
+                r.note("fail", step="copy", exit=1)
+                r.note("end", ok=False, step="copy", secs=time.monotonic() - t, exit=1)
                 log.close()
                 say("Your game could not be made ready:\n" + "\n".join("  " + p for p in probs)
                     + "\nAnswer the question again, or q to quit.")
                 continue
+            r.note("done", step="copy", secs=time.monotonic() - t)
             r.bar = SpanBar(r.bar, PREP_SHARE)
         if a.stop_file:
             r.watch_stop(a.stop_file)

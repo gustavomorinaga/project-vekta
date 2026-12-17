@@ -283,6 +283,8 @@ with tempfile.TemporaryDirectory() as tmp:
         @staticmethod
         def prepare(work, ident, exe=None, log=None, step=None):
             prepared.append(ident["path"])
+            if ident["path"].endswith("broken"):
+                return {"status": "problems", "problems": [{"text": "RPCS3 stopped."}]}
             step(0, 1, "EBOOT.BIN")
             log("prepared")
             return {"status": "ok", "game": str(game), "eboot": str(game / "EBOOT.elf"),
@@ -334,7 +336,14 @@ with tempfile.TemporaryDirectory() as tmp:
         return rc, c, said, console.getvalue()
 
     (root / "work" / "dlss-choice").unlink(missing_ok=True)
+    import install_record  # noqa: E402
+    install_record._context.clear()
+    (root / "work" / install_record.NAME).unlink(missing_ok=True)
     rc, c, said, console = interact(["?", str(tmp / "bad"), str(tmp / "disc"), "n", ""])
+    rec = install_record.read(str(root / "work"))
+    check(rec and all(e.get("copy") == "disc-us" and e.get("edition") == "trilogy-us" for e in rec) and
+          [e["event"] for e in rec if e.get("step") == "copy"] == ["start", "done"],
+          f"the install record has the copy's kind and edition from the question, and the copy step: {rec[:3]}")
     text = "\n".join(said)
     check(rc == 0, f"--interactive builds after one question and Install: {said[-3:]}")
     check(sum(q.startswith("Your game") for q in asked) == 3 and oneq.help_text() in text
@@ -351,6 +360,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check("Getting your game ready" in console and "100.0%" in console and "PROGRESS " not in console
           and console.count("\n") <= 2, f"one bar, from the copy to the end of the build: {console!r}")
 
+    install_record._context.clear()
+    (root / "work" / install_record.NAME).unlink(missing_ok=True)
+    rc, c, said, _ = interact([str(tmp / "broken"), "", "q"])
+    rec = install_record.read(str(root / "work"))
+    check(rc == 130 and [(e["event"], e.get("step")) for e in rec] ==
+          [("start", "copy"), ("fail", "copy"), ("end", "copy"), ("end", "question")] and rec[-1].get("exit") == 130,
+          f"a copy that cannot be made ready, then Quit at the question, are in the record: {rec}")
     prepared.clear()
     rc, c, said, _ = interact([str(tmp / "disc"), "", "q"], fail_first="check")
     check(rc == 130 and any("did not pass the check" in s for s in said)
@@ -814,6 +830,10 @@ with tempfile.TemporaryDirectory() as tmp:
         rc, status, log = main("--copy", str(tmp / "kz.iso"))
         check("step=precheck" not in status and prepared and "precheck: space" in log,
               f"a run that resumes is not stopped for space (its files are in work/ already): {status!r}")
+        import install_record  # noqa: E402
+        rec = install_record.read(str(root / "work"))
+        check(rec and rec[-1].get("copy") == "iso" and rec[-1].get("step") == "copy",
+              f"--copy records intake's kind of copy (it recorded \"copy\"): {rec[-1:]}")
     finally:
         firstrun.precheck, firstrun.intake, firstrun.rpcs3_disc = real
 
