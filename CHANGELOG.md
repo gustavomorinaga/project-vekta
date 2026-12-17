@@ -8,6 +8,12 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Added
+- The PC exam before an install (`tools/release/precheck.py`): in a few seconds and before any download it checks
+  the install folder (`[ ] ;`, OneDrive, a removable drive), the free space for your copy, the memory per build job,
+  the processor (x86-64-v3), the Vulkan driver, on Windows Microsoft's Visual C++ runtime that RPCS3 needs and how
+  RPCS3's download will be unpacked, on Linux Python 3.10 and SDL2, and, only when a download is about to start,
+  whether GitHub answers. Each problem comes with one sentence that says what to do
+  ([docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)).
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
   line, as on Linux (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded

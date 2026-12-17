@@ -6,7 +6,7 @@ The short version is in the [README](../README.md#what-goes-online-and-where-you
 
 Nothing, unless you choose it. The port, the setup program and the build make no network connection of their own.
 The downloads are the ones you start: the release you download, or this repository with its ps3recomp submodule,
-your system's packages and the build tools' Python packages. Three more happen only when you choose them:
+your system's packages and the build tools' Python packages. Four more happen only when you choose them:
 
 - **NVIDIA DLSS**: only if you accept NVIDIA's DLSS SDK licence when `tools/install.sh` or `scripts\run.cmd` asks,
   tick the Windows setup's DLSS box (unticked by default), or pass `--dlss accept`. The build then downloads the DLSS
@@ -20,6 +20,11 @@ your system's packages and the build tools' Python packages. Three more happen o
   Windows nor an installed 7-Zip unpacks that download (Windows 10 without 7-Zip), 7-Zip's own `7zr.exe` 26.00 is
   downloaded too, from 7-Zip's GitHub releases (`github.com/ip7z/7zip`, checked by SHA-256), into
   `work/toolchain-cache/7zr/`. Nothing is downloaded from Sony.
+- **Is GitHub reachable, before a download** (since 0.9.0): when an install needs a download (the official RPCS3,
+  the DLSS SDK) and you are about to start it, the PC exam (`tools/release/precheck.py --online`) sends one `HEAD`
+  request to `https://github.com/` and waits at most 5 seconds, so that a blocked connection is said before the
+  install starts instead of halfway. The request carries no identifier and nothing is downloaded. Without a download
+  to make, the exam makes no connection.
 - **New-version check** (off by default): turned on with `KZ_VERSION_CHECK=1`, or with
   `tools/release/version_check.py --enable` in an install made by the setup program. The launcher then asks GitHub's
   public API for this project's latest release (`api.github.com/repos/gustavomorinaga/project-vekta/releases`) at
