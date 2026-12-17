@@ -25,6 +25,15 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
 
 ### Changed
+- Installing asks one question: "Where is your game?" (its folder, its `.pkg` or its `.iso`). A copy found by itself
+  is offered first; "I don't know what to pick" says what to pick for each kind of copy, and "Advanced" keeps
+  decrypted files and an RPCS3 in another place. Before anything happens one screen says what was found, what is
+  downloaded, the space needed and free, and about how long the build takes on this PC; then one Install and one
+  progress bar. The same question is in the setup (one page), the zip (a window on Windows, `zenity` or `kdialog` on
+  Linux and the Steam Deck, the console otherwise) and RecompLauncher (one field, and an optional `.rap` field)
+  ([docs/INSTALL.md](docs/INSTALL.md)).
+- The official RPCS3 is downloaded when your copy needs it, without a separate question: the screen before Install
+  names it and its size ([docs/PRIVACY.md](docs/PRIVACY.md)).
 - A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch
   2118). In Battlefields with bots the first frame after a match restart now spends 3 to 10 ms on its new textures
   instead of 15 to 51 ms (two runs each way).
@@ -61,6 +70,9 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Linux and the Steam Deck: started without a terminal, the first run's messages and questions now show in a window
+  (`zenity` or `kdialog`), or as a desktop notification, instead of only on the error output nobody sees.
+- Updating a build that had no game folder yet no longer stops with a Python error in the launcher.
 - Uneven frames at the 30 fps limit: the flips were shown on a
   59.94 Hz cadence against the game's own 30.000 Hz clock, so every ~17 s a run of frames came out 17 and 50 ms
   apart. The cadence at 30 is now twice the game clock, 60.000 Hz with no drift (Level 1: 99.6 % of frames even
