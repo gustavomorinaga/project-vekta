@@ -11,6 +11,7 @@ uint8_t* vm_base;
 static void (*g_quit)(void);
 void kz_native_at_quit(void (*fn)(void)) { g_quit = fn; }
 static int g_skipped;
+extern "C" int kz_jm_post_skipped(void) __attribute__((weak)); // as post_queue.cpp declares it (clang: before the definition)
 extern "C" int kz_jm_post_skipped(void) { return g_skipped; }
 #include "post_queue.cpp"
 
