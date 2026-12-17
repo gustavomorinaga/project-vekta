@@ -17,8 +17,18 @@ program and folder that build it. Until a release that calls itself playable
   A long wait for one shader gets its own `[rsx stall]` line. A stutter report then shows whether it came from the
   shader cache, a burst of new textures or something else. `KZ_STALL_MS` changes the limits or turns the lines off
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
+- The `[kz-stats]` lines of `play.log` now end with the game's own memory: its heap in use (`gheap=`), the largest block
+  still free for a level load (`gtop=`), its rumble slots (`rumble=`) and the level's name (`level=`). The `heap=`
+  figure before them was always the port's own allocator, not the game's heap
+  ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)). `tools/perf/frametimes.py heap` makes a table of them per level, and
+  `tools/perf/soak.sh` samples them, with the CPU temperature and an optional thermal stop (`SOAK_TMAX`)
+  ([docs/dev/measuring.md](docs/dev/measuring.md)).
 
 ### Changed
+- A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch
+  2118). In Battlefields with bots the first frame after a match restart now spends 3 to 10 ms on its new textures
+  instead of 15 to 51 ms (two runs each way).
+  `PS3RECOMP_VK_TEX_SYNC=1` restores the old behaviour ([docs/dev/measuring.md](docs/dev/measuring.md)).
 - No download carries a key any more. The game's data archive (`data_ps3.psarc.edat`) is now opened by your own
   RPCS3 on every route, as the EBOOT already was: "Use my RPCS3 install" and "From my disc" have RPCS3 decrypt a copy
   of it into `work/prep/data_ps3.psarc` before the build (a few minutes more, 3.1 GB in `work`), and "I have the
@@ -45,8 +55,17 @@ program and folder that build it. Until a release that calls itself playable
   pinned Zig and llvm-mingw, which refuses a library that is not LGPL version 2.1 or later, and served with FFmpeg's
   source and the script from this repository's release `deps-ffmpeg-9.0.3-vekta1`
   ([docs/dev/deps-mirror.md](docs/dev/deps-mirror.md)).
+- The game no longer hands its 624 post-processing jobs a frame to the job manager when the port would finish them
+  without running them anyway (the default; the post effects shown come from the GPU passes). This takes about
+  0.3 ms of main-thread CPU time off each frame in Level 1 and Level 9. `KZ_POST_QUEUE=1` hands them over as before
+  ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Uneven frames at the 30 fps limit: the flips were shown on a
+  59.94 Hz cadence against the game's own 30.000 Hz clock, so every ~17 s a run of frames came out 17 and 50 ms
+  apart. The cadence at 30 is now twice the game clock, 60.000 Hz with no drift (Level 1: 99.6 % of frames even
+  against 94.6 %); game time is unchanged.
+  `KZ_FLIP_LOCK30=0` brings back the old cadence ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
 - The first run's questions (`scripts\run.cmd`, `scripts/run.sh`) now offer "From my disc": the copied Killzone
   Trilogy disc's folder, its `DATA000.PKG` or a copy of the European disc's folder, as the setup's "Your game" page
   and `--disc` take them. A disc folder or package typed where RPCS3's folder is asked is tried as the disc instead

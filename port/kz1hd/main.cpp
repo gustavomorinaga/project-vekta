@@ -51,6 +51,7 @@
 #include "tick_rate.h"     /* the game clock's ticks per ms for KZ_TICK_HZ */
 #include "flip_phase.h"    /* at the 60 limit: the flip cadence's phase follows the flips */
 #include "flip_late.h"     /* at the 60 limit: a flip that missed its tick is shown at once */
+#include "flip_lock30.h"   /* at the 30 limit: the flip cadence is twice the game clock */
 #include "kz_version.h"  /* KZ_VERSION_LINE, written into the build folder by version.cmake */
 #include "eboot_check.h" /* the EBOOT.elf against the one this build was lifted from */
 #include "kz_exit.h"
@@ -96,6 +97,7 @@ extern "C" int vm_inline_ok;
 #endif
 
 #include "heap_bytes.h"   /* kz_heap_bytes: mallinfo2 from glibc 2.33, mallinfo before (the Linux folder) */
+#include "guest_heap.h"   /* kz_guest_stats_read: the game's heap, rumble slots and level for [kz-stats] */
 
 #ifdef _WIN32
 /* timeBeginPeriod: <windows.h> arrives with WIN32_LEAN_AND_MEAN set, which
@@ -446,7 +448,8 @@ static DWORD WINAPI frame_clock(LPVOID)
      * vblanks are then one tick of the game's 30 Hz clock, so a frame that fits
      * is shown every 33.4 ms exactly).
      * The guest flips on a vblank, so its frame rate is this divided by a
-     * whole number of ticks per frame. */
+     * whole number of ticks per frame. At the 30 limit KZ_FLIP_LOCK30 replaces
+     * it with 60.000 Hz, two ticks per game frame exactly (flip_lock30.h). */
     if (g_kz_flip_hz < 0) { const char* hz_env = getenv("KZ_VBLANK_HZ");
                             g_kz_flip_hz = hz_env && atof(hz_env) > 0 ? atof(hz_env) : 59.94; }
     uint64_t tick_us = (uint64_t)(1e6 / g_kz_flip_hz);
@@ -465,6 +468,11 @@ static DWORD WINAPI frame_clock(LPVOID)
      * shown at once and the ticks go on from there (flip_late.h). */
     static const int late_mode = getenv("KZ_FLIP_LATE") ? atoi(getenv("KZ_FLIP_LATE")) : 1;
     static kz_flip_late late;
+    /* KZ_FLIP_LOCK30 (default 1, 0 = the KZ_VBLANK_HZ cadence as before): at the 30 limit the cadence is twice the
+     * game clock, 60.000 Hz with no drift, its phase set off the flips' edges (flip_lock30.h). */
+    static const int lock30_mode = getenv("KZ_FLIP_LOCK30") ? atoi(getenv("KZ_FLIP_LOCK30")) : 1;
+    static kz_flip_lock30 lock30;
+    int lock30_on = 0;
 
     /* KZ_RSX_POLL_US: how often the FIFO drains between vblank ticks
      * (default 100). Every fence the game waits on -- a label a job or the
@@ -484,7 +492,15 @@ static DWORD WINAPI frame_clock(LPVOID)
         { static ULONGLONG next_tick_note;
           if (now >= next_tick_note) { next_tick_note = now + 100; kz_hang_tick(kz_window_minimized()); kz_players_sync(); } }
         kz_crash_test_hang_point();   /* KZ_CRASH_TEST=hang: this loop stops here for good */
-        if (g_kz_flip_hz != flip_seen && g_kz_flip_hz > 0) { flip_seen = tick_hz = g_kz_flip_hz; tick_us = (uint64_t)(1e6 / tick_hz); next_tick = now_t; phase_on = 0; }
+        if (g_kz_flip_hz != flip_seen && g_kz_flip_hz > 0) { flip_seen = tick_hz = g_kz_flip_hz; tick_us = (uint64_t)(1e6 / tick_hz); next_tick = now_t; phase_on = 0; lock30_on = 0; }
+        { const int armed = kz_flip_lock30_armed(lock30_mode, g_kz_tick_hz, flip_seen);
+          if (lock30_on && !armed) { tick_hz = flip_seen; tick_us = (uint64_t)(1e6 / tick_hz); next_tick = now_t; lock30_on = 0; }
+          if (!lock30_on && armed) {
+              kz_flip_lock30_start(&lock30, g_kz_tick_hz, now_t);
+              tick_hz = 2.0 * g_kz_tick_hz; next_tick = now_t; lock30_on = 1;
+              static int said;
+              if (!said++) fprintf(stderr, "[kz] flips at 30 fps follow the game clock, 60.000 Hz (KZ_FLIP_LOCK30=0: %g Hz)\n", flip_seen);
+          } }
         /* the phase lock: the game clock between 30 and 100 Hz (the 60 limit) */
         const int lock_hz = phase_margin > 0 && g_kz_tick_hz > 30 && g_kz_tick_hz < 100 ? g_kz_tick_hz : 0;
         if (phase_on && (double)lock_hz != tick_hz) { tick_hz = flip_seen; tick_us = (uint64_t)(1e6 / tick_hz); next_tick = now_t; phase_on = 0; }
@@ -539,10 +555,11 @@ static DWORD WINAPI frame_clock(LPVOID)
                 flipped_this_tick = cellGcm_flip_request_count() != before;
             }
             if (phase_on) { kz_flip_phase_tick(&phase, presented); next_tick = (uint64_t)phase.next; }
+            else if (lock30_on) { kz_flip_lock30_tick(&lock30, presented); next_tick = kz_flip_lock30_next(&lock30); }
             else next_tick += tick_us;
             fired++;
         }
-        if (fired >= 240) { next_tick = now_t; phase_on = 0; }   /* fell too far behind -- resync */
+        if (fired >= 240) { next_tick = now_t; phase_on = 0; lock30_on = 0; }   /* fell too far behind -- resync */
 
         /* KZ_STATS=1: one line every 2 s with the flips the guest asked for. */
         static int stats = -1;
@@ -635,12 +652,18 @@ static DWORD WINAPI frame_clock(LPVOID)
              * 20 ms (psgl_label_wait.cpp); uhmax: its longest wait in these 2 s */
             unsigned uh_c, uh_w, uh_d, uh_l, uh_max;
             kz_user_handler_stats(&uh_c, &uh_w, &uh_d, &uh_l, &uh_max);
-            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u uh=%u/%u/%u/%u uhmax=%.1fms skin busy=%lu late=%lu stale=%lu wait=%llums maxwait=%uus\n",
+            /* heap= is the host's allocator (heap_bytes.h); the game's own heap, rumble slots and level name
+             * (guest_heap.h) go at the end, level= last, so the parsers of the fields before keep working */
+            kz_guest_stats gst;
+            kz_guest_stats_read([](void*, uint32_t a) { uint32_t v; memcpy(&v, vm_base + a, 4); return __builtin_bswap32(v); },
+                                nullptr, &gst);
+            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u uh=%u/%u/%u/%u uhmax=%.1fms skin busy=%lu late=%lu stale=%lu wait=%llums maxwait=%uus gheap=%.1fMiB gtop=%.1fMiB rumble=%u/%u level=%s\n",
                     (unsigned long long)(now / 1000),
                     cellGcm_flip_request_count(),
                     (int)(cellGcm_flip_written_count() - cellGcm_flip_request_count()),
                     s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks, uh_c, uh_w, uh_d, uh_l, uh_max / 1e3,
-                    sk->busy, sk->late, sk->stale, (unsigned long long)(sk->wait_us_total / 1000), sk->wait_us_max);
+                    sk->busy, sk->late, sk->stale, (unsigned long long)(sk->wait_us_total / 1000), sk->wait_us_max,
+                    gst.in_use / 1048576.0, gst.top / 1048576.0, gst.rumble_count, gst.rumble_cap, gst.level);
             s_present_gap_max_us = 0; s_present_n = 0;
             next_stats = now + 2000;
         }
@@ -659,6 +682,16 @@ static DWORD WINAPI frame_clock(LPVOID)
                 flipped_this_tick = cellGcm_flip_request_count() != before;
                 if (flipped_this_tick && phase_on) { kz_flip_phase_reach(&phase, (double)now_us(), 0);
                                                      next_tick = (uint64_t)phase.next; }
+                if (flipped_this_tick && lock30_on) {
+                    kz_flip_lock30_reach(&lock30, now_us());
+                    next_tick = kz_flip_lock30_next(&lock30);
+                    /* the moves since the cadence started at 30 (flip_lock30.h): one, then none while the game holds 30 */
+                    static ULONGLONG next_say; static unsigned long long said_n;
+                    if (now >= next_say && lock30.anchors && lock30.anchors != said_n) {
+                        fprintf(stderr, "[kz] flip cadence moves at 30 fps: %llu\n", lock30.anchors);
+                        said_n = lock30.anchors; next_say = now + 10000;
+                    }
+                }
             }
             /* A flip reached after a tick that showed nothing (here or in that tick's own drain) missed its tick: at
              * the 60 limit it is shown by a tick fired on the next pass, not a whole tick later (flip_late.h). */

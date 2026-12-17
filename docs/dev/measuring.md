@@ -99,13 +99,23 @@ The `[kz-stall]` line names the cause that took a quarter of the frame or more a
 
 `program` is a new program pair (decompile and shader modules), `pipeline` a new pipeline variant (the driver's
 create, or the wait for a prewarm worker), `texture new` a texture's first creation and upload (`vkAllocateMemory`
-included), `texture update` a cached texture uploaded again (patch 2110 measures these on the RSX side). With none
-of them a quarter of the frame the cause is `movie` (a movie open), `2D screen` (no 3D picture: a menu or a loading
-screen) or `unaccounted` (game code, a file read, the driver or the system: not measured). The times are seconds of
-the monotonic clock; on Linux the same clock as the `[rsx pipe]` and `[rsx stall]` lines (not checked on Windows).
+included; from patch 2119 also the seen hook, the write-track protect, its content hashes and the release of an
+evicted entry), `texture update` a cached texture uploaded again (patch 2110 measures these on the RSX side). With
+none of them a quarter of the frame the cause is `movie` (a movie open), `2D screen` (no 3D picture: a menu or a
+loading screen) or `unaccounted` (game code, a file read, the driver or the system: not measured). The times are
+seconds of the monotonic clock; on Linux the same clock as the `[rsx pipe]` and `[rsx stall]` lines (not checked on
+Windows).
 
 Status, 2026-12-11: built and linked on Linux and checked by the host test `tools/tests/test_stall_log.sh` only.
 Not yet run in the game and not yet built for Windows, so no `[kz-stall]` line from a real stutter is on record.
+
+Bursts of new textures (OT7, seen in Battlefields with bots every 90 to 110 s on 2026-11-27): a new texture no
+longer flushes the open batch and waits twice on the GPU for its first layout barrier (patch 2118);
+`PS3RECOMP_VK_TEX_SYNC=1` brings that back for an A/B on the same build. A new texture that evicts a cache entry
+still waits once, when the evicted image is released. `RSX_TEX_NEW_LOG=1` prints a `[rsx-tex] new` line per new
+texture cache key (location, offset, format, size, content hash) and names a live entry with the same bytes, which
+tells a texture moved in RSX memory from a new one, and the entry the key evicts, if any. Status, 2026-12-17: host
+tests only, not yet run in the game.
 
 ## Soak tests
 
@@ -122,8 +132,12 @@ KZ_VFS=work/vfs-route ROUTE_SAVE=<saves>/level-list \
 runs for 4 hours through `tools/perf/route_play.sh` (the same start as `tools/perf/ab.sh`: `ROUTE_SAVE` copied into a
 test VFS, level n of its list, Normal) and writes `game.log`, `frames.txt` (each loop's intervals), `game.cpu`
 (each thread's CPU time once a second) and `samples.csv` (every `SOAK_EVERY` seconds, default 30: RSS, threads,
-descriptors and the process's VRAM from `nvidia-smi`). At the end `frametimes.py soak` gives the growth per hour
-(least squares, from the end of the first loop, so the loads are not counted) and the fps of each loop:
+descriptors, the process's VRAM from `nvidia-smi`, the game's heap in use, its top chunk and rumble slots from the
+last `[kz-stats]` line (`gheap=`, `gtop=`, `rumble=`, [testing.md](testing.md#headless-runs)), and the CPU package
+temperature from the hwmon sensor labelled `Package id 0`). `SOAK_TMAX=<C>` (default 0, off) ends the run with exit 3
+after three samples in a row above it (a `# soak: thermal abort` line on stderr and in `samples.csv`). At the end
+`frametimes.py soak` gives the growth per hour (least squares, from the end of the first loop, so the loads are not
+counted) and the fps of each loop:
 
 ```
 soak soak1: 0.10 h sampled, 5 loops
@@ -136,6 +150,13 @@ soak soak1: 0.10 h sampled, 5 loops
 
 That one was 9 minutes, too short to tell a leak: the slope still holds the game loading what the route visits. A real
 soak takes hours, and holds the benchmark lock all that time.
+
+`frametimes.py heap <out dir or log>` gives, per level (`level=`), the visits, the game's heap min, max and last, the
+smallest top chunk, the host heap's max and the rumble slots first, last and max. A visit is a run of lines with the
+same name, so two loads of one level with no other level between count as one (whether the name changes in the menus
+is not checked yet). A loop replays in place and never changes level ([route.cpp](../../port/kz1hd/route.cpp)): one
+soak measures one level. `ROUTE_KEYS` replaces the menu keys `route_play.sh` presses to reach level n (see its header)
+for saves whose menus differ; the `level=` field shows where they led.
 
 ## Tracy
 

@@ -57,17 +57,33 @@ developers are linked.
 - **Uneven frames at the 30 fps limit (2026-11-26).** In Level 1 with the frame-rate limit at 30, frames are shown
   17, 33 or 50 ms apart instead of an even 33 (p99 50.0 ms, 1 % low 20 fps, V-Sync off, headless; the same on the
   release branch before and after the 60 fps latency work; again on 2026-11-27, where about a quarter of the
-  2-second stretches had a 50 ms frame). 60 fps is even. Workaround: play at 60.
+  2-second stretches had a 50 ms frame). 60 fps is even. Workaround: play at 60. Cause (measured 2026-12-17, Level 1
+  route, V-Sync off): the game frames on its own clock at exactly 30.000 Hz, while the port showed flips on a 59.94 Hz
+  cadence (16683 us a tick), so every ~17 s the frames crossed a tick's edge and a run of them came out 17 and 50 ms
+  apart (93.6 % of frames even). The PS3 itself likely beats the same way (inferred: a 59.94 Hz vblank against a
+  30.000 Hz clock). Since then the cadence at the 30 limit is twice the game clock, 60.000 Hz with no drift
+  (`port/kz1hd/flip_lock30.h`; `KZ_FLIP_LOCK30=0` turns it off, and is needed with it for a `KZ_VBLANK_HZ` below 100
+  to count at 30): a pacing change of the port's presentation, the game clock is untouched. Checked 2026-12-17 in
+  Level 1 (5.5 min of play, V-Sync off; 2.5 min with V-Sync on): 99.6 % of frames even (99.2 % with V-Sync on)
+  against 94.6 % (94.0 %) with `KZ_FLIP_LOCK30=0` in the same build, and no 17 s beat. The ticks move about 15 to 20
+  times while a level loads and starts and once after a long frame (a new texture), logged as
+  `[kz] flip cadence moves at 30 fps`; the title and menus keep their rate. Below 30 the moves come often, with
+  pacing no worse than before (host simulation).
 - **One crash when a rocket exploded in Level 11 (2026-11-11).** At 144 Hz in `11.SDDockingBay` the game closed
   once when a rocket launcher shot exploded: an SPU job's host stack was 8 bytes off alignment. Not seen again in two
   full plays of the chapter. If it happens, keep `play.log` and the core and play on with the stack tripwire build
   (`[stackwatch]` lines): [dev/spu-stack-misalignment.md](dev/spu-stack-misalignment.md).
-- **The guest heap to watch in long sessions (2026-11-08).** Not a known fault: in a 41-minute session at 144 Hz (the
-  end of Level 3 to the start of Level 5) the game's heap rose and fell with each level load, between 63 and
-  188 MB, and ended at its highest, 188 MB; earlier sessions that day ended at 164 to 180 MB. It drops at several
-  loads, so it is not a steady leak. If a very long session ever crashes or stutters while a level loads, look
-  at it first: `KZ_STATS=1` (on in `tools/play.sh`) logs it every 2 s as `heap=` in the `[kz-stats]` lines of
-  `play.log`.
+- **The heap to watch in long sessions (2026-11-08, relabelled 2026-12-17).** Not a known fault: in a 41-minute
+  session at 144 Hz (the end of Level 3 to the start of Level 5) the port's host malloc heap rose and fell with each
+  level load, between 63 and 188 MB, and ended at its highest, 188 MB; earlier sessions that day ended at 164 to
+  180 MB. It drops at several loads, so it is not a steady leak. Those figures are `heap=` in the `[kz-stats]` lines:
+  the host allocator's bytes in use (malloc; on Windows the process's private bytes), not the game's own 184 MiB heap,
+  which lives in guest memory and which malloc never counts. From 0.9.0 the same lines end with the game's heap:
+  `gheap=` (bytes in use), `gtop=` (its top chunk, the untouched tail; blocks freed below it count in neither, so
+  after leaving a level the two add up to far less than 184 MiB), `rumble=` (rumble slots, count/capacity) and
+  `level=` (it keeps the last level's name in the menus). If a very long session ever crashes or stutters while a level loads,
+  look at `gtop=` first: `KZ_STATS=1` (on in `tools/play.sh`) logs them every 2 s in `play.log`, and
+  `tools/perf/frametimes.py heap play.log` makes a table per level.
 - **Multiplayer maps below 144 fps, and a wide field of view costs (2026-11-25).** Battlefields with the most bots
   (6 + 7, Team Deathmatch, 2560x1440, the CPU held at 4.0 GHz, two runs each): Canyon Crossing averages 108-110 fps,
   Delta Creek about 130, Park Terminal and Beachhead about 137, the other four 140-143. The limit is the game's main
