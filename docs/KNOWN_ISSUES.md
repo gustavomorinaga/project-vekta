@@ -83,7 +83,11 @@ developers are linked.
   after leaving a level the two add up to far less than 184 MiB), `rumble=` (rumble slots, count/capacity) and
   `level=` (it keeps the last level's name in the menus). If a very long session ever crashes or stutters while a level loads,
   look at `gtop=` first: `KZ_STATS=1` (on in `tools/play.sh`) logs them every 2 s in `play.log`, and
-  `tools/perf/frametimes.py heap play.log` makes a table per level.
+  `tools/perf/frametimes.py heap play.log` makes a table per level. On 2026-12-17 the game's heap grew by about
+  0.42 MiB with each Level 1 enter and quit (six cycles, 37.5 to 39.6 MiB in the menu); 95 % of it was the kerning
+  lists of the fonts the game unloads, which the PS3 game never frees either. The port frees them now
+  (`KZ_FONT_LEAK_FIX=0` turns that off), and six cycles stay at 37.0 MiB in the menu. What is left, about 19 KB a
+  cycle in the graphics library's node pool, is too small to matter in any session.
 - **Multiplayer maps below 144 fps, and a wide field of view costs (2026-11-25).** Battlefields with the most bots
   (6 + 7, Team Deathmatch, 2560x1440, the CPU held at 4.0 GHz, two runs each): Canyon Crossing averages 108-110 fps,
   Delta Creek about 130, Park Terminal and Beachhead about 137, the other four 140-143. The limit is the game's main
