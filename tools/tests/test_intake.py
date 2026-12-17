@@ -340,6 +340,14 @@ with tempfile.TemporaryDirectory() as tmp:
     check(res["status"] == "ok" and res["psarc"] == str(copied / "USRDIR" / "data_ps3.psarc")
           and (copied / "USRDIR" / "data_ps3.psarc").read_bytes() == PSARC
           and res["eboot"] == str(work / "prep" / "EBOOT.elf"), f"the copy is read, not the drive: {res}")
+    a = intake.identify(str(eud), work=str(tmp / "w-same-drive"))
+    check(a["result"] == "ok" and a["copy_first"] == 0 and a["args"] == ["--disc", str(eud)],
+          f"a removable drive that holds work/ too (the port and the game on one SD card): no copy: {a}")
+    real_device = intake._device
+    intake._device = lambda p: 2 if "w-other" in str(p) else 1
+    a = intake.identify(str(eud), work=str(tmp / "w-other"))
+    intake._device = real_device
+    check(a["copy_first"] == 1, f"work/ on another drive: the copy is made: {a}")
     intake.on_removable = real_removable
     mounts = write(tmp / "mounts", b"/dev/sda1 / ext4 rw 0 0\n/dev/loop3 /media/pc/KZ\\040HD iso9660 ro 0 0\n")
     check(intake._linux_mount("/media/pc/KZ HD/PS3_GAME", str(mounts)) == ("/dev/loop3", "/media/pc/KZ HD", "iso9660")

@@ -210,6 +210,31 @@ def on_removable(path):
     return False
 
 
+def _device(path):
+    """st_dev of path, or of its nearest folder that exists (a work folder not made yet); None if unknown."""
+    p = _norm(path)
+    while True:
+        try:
+            return os.stat(p).st_dev
+        except OSError:
+            up = os.path.dirname(p)
+            if up == p:
+                return None
+            p = up
+
+
+def copy_first(path, work=None):
+    """1 when the copy at path is to be brought into work/ first (on_removable), 0 when not, or when work/ is on the
+    same drive (an SD card with both the port and the game: a copy there would only take the space twice)."""
+    if not on_removable(path):
+        return 0
+    if work:
+        here, there = _device(path), _device(work)
+        if here is not None and here == there:
+            return 0
+    return 1
+
+
 # ------------------------------------------------------------------------------------------------- ISO 9660 reader
 class IsoError(Exception):
     pass
@@ -472,7 +497,7 @@ def _identify_pkg(p, rap, work):
         return _problem("pkg", p, "not_a_game", f"That package is another game's ({cid or 'no content ID'}), not "
                         "Killzone HD (NPUA80856 or NPEA00418).", content_id=cid or None, edition="unknown")
     edition = EDITION[title]
-    copy = 1 if on_removable(p) else 0
+    copy = copy_first(p, work)
     if rap and not os.path.isfile(rap):
         return _problem("pkg-store", p, "no_rap", f"The licence given ({os.path.basename(rap)}) is not there. Give "
                         "the .rap of this package, or put it beside the package named " + cid + ".rap.",
@@ -504,7 +529,7 @@ def _identify_iso(p, work):
     except (OSError, IsoError) as e:
         return _problem("iso", p, "not_iso", f"That file is not a disc image this port can read ({e}). Point at "
                         "a .iso made from the disc, or at the disc's folder.")
-    copy = 1 if on_removable(p) else 0
+    copy = copy_first(p, work)
     with iso:
         sfo_e, eboot_e = iso.lookup("PS3_GAME/PARAM.SFO"), iso.lookup("PS3_GAME/USRDIR/EBOOT.BIN")
         if not sfo_e:
@@ -574,7 +599,7 @@ def _identify_decrypted(d, work):
                 None)
     title = edition_map.sfo_title(os.path.join(game, "PARAM.SFO")) if game else None
     args = (["--game", game] if game else []) + ["--eboot", eboot, "--psarc", psarc]
-    copy = 1 if on_removable(eboot) else 0
+    copy = copy_first(eboot, work)
     msg = ("Decrypted files (EBOOT.elf and data_ps3.psarc" + (f", {NAMES[edition]}" if edition != "unknown" else "")
            + "): used as they are; the check step compares them with the tested files.")
     if not game:
@@ -631,7 +656,7 @@ def _identify_installed(game, rap, work, title):
                             "copy, and its data archive needs its licence: give its .rap too"
                             + (f", or put it beside the folder named {cid}.rap." if cid else "."), title=title,
                             edition=edition, need_rap=1, need_rpcs3=1, content_id=cid)
-    copy = 1 if on_removable(game) else 0
+    copy = copy_first(game, work)
     need += _tree_bytes(game) * copy + rpcs3_bytes(work)
     args = ["--copy", game] + (["--rap", found] if found else [])
     return _ok("installed", game, edition, f"Killzone HD ({NAMES[edition]}, {title}), an installed game folder that "
@@ -657,7 +682,7 @@ def _identify_disc_eu(p, work):
     bad = _other_version(edition_map.sfo_fields(os.path.join(g, "PARAM.SFO")), rd.EU_DISC_TITLE)
     if bad:
         return _problem("disc-eu", p, "other_edition", bad, title=rd.EU_DISC_TITLE, edition="eu")
-    copy = 1 if on_removable(g) else 0
+    copy = copy_first(g, work)
     need = edition_map.EDITIONS["EU"]["eboot"][0] + _tree_bytes(g) * copy + rpcs3_bytes(work)
     return _ok("disc-eu", p, "eu", "A copy of the European Killzone HD disc (BCES01743): the official RPCS3 decrypts "
                "a copy of its EBOOT, and its data archive is read " + ("from the copy made in the port's work folder."
