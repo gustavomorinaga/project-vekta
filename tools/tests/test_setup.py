@@ -35,11 +35,14 @@ def check(cond, what):
 iss = (ROOT / "installer" / "vekta.iss").read_bytes()
 check(b"\r\n" in iss and b"\n" not in iss.replace(b"\r\n", b""), "vekta.iss has CRLF line endings")
 text = iss.decode()
+# tools\release\intake.py and precheck.py: the install plan's packages 1 and 2, whose contract tools/release/oneq.py
+# uses; they are merged before this branch, which names them so that its own test runs before they are there
+CONTRACT = {"tools\\release\\intake.py", "tools\\release\\precheck.py"}
 for ref in re.findall(r'\{#Payload\}\\\\?([^"\s;]+)', text):
     # work\toolchain-cache\python: the bundled Python assemble_payload.py fetches into the Windows payload (run.cmd's)
     # {#LauncherExe}: Project Vekta.exe, which assemble_payload.py --launcher puts at the payload's root
     check(ref in ("*", "VERSION", "LICENSE", "{#LauncherExe}") or ref.startswith("work\\toolchain-cache\\python\\")
-          or (ROOT / ref.replace("\\", "/")).exists(),
+          or (ROOT / ref.replace("\\", "/")).exists() or ref in CONTRACT,
           f"vekta.iss names a payload file the payload has: {ref}")
 check('Source: "{#Payload}\\work\\ps3recomp-patched\\.patchset"' in text,
       "vekta.iss names .patchset itself (a wildcard skips hidden files)")
@@ -48,11 +51,17 @@ check('#define LauncherExe "Project Vekta.exe"' in text, "vekta.iss starts the l
 # Pascal #13#10 must not start a line
 check(not [ln for ln in text.splitlines() if re.match(r"\s*#\d", ln)],
       "no line of vekta.iss starts with a #13#10 character literal (ISPP takes it for a directive)")
-# The "Your game" page runs rpcs3_import.py from {tmp}\rp: every project module it imports is unpacked there too
+# The "Your game" page runs oneq.py from {tmp}\rp: every project module oneq.py imports (when it is used: inside its
+# functions), and every one the modules it reaches import at their top, is unpacked there too
 rp = set(re.findall(r'Source: "\{#Payload\}\\tools\\(?:release\\)?(\w+)\.py"; DestDir: "\{tmp\}\\rp"', text))
-imp = set(re.findall(r"^import (\w+)", (ROOT / "tools" / "release" / "rpcs3_import.py").read_text(), re.M))
-own = {m for m in imp if (ROOT / "tools" / f"{m}.py").exists() or (ROOT / "tools" / "release" / f"{m}.py").exists()}
-check(own and own <= rp, f"vekta.iss unpacks every module rpcs3_import.py imports into {{tmp}}\\rp: {sorted(own - rp)}")
+own = {"oneq", "intake", "precheck"}
+for mod in ("oneq", "firstrun", "rpcs3_import", "rpcs3_disc", "intake", "precheck"):
+    if (ROOT / "tools" / "release" / f"{mod}.py").exists():
+        found = set(re.findall(r"^\s*import (\w+)" if mod == "oneq" else r"^import (\w+)",
+                               (ROOT / "tools" / "release" / f"{mod}.py").read_text(), re.M))
+        own |= {m for m in found if (ROOT / "tools" / f"{m}.py").exists() or
+                (ROOT / "tools" / "release" / f"{m}.py").exists()}
+check(own <= rp, f"vekta.iss unpacks every module the page's helper imports into {{tmp}}\\rp: {sorted(own - rp)}")
 check((ROOT / "installer" / "art" / "vekta.ico").is_file() and "SetupIconFile=art\\vekta-setup.ico" in text,
       "the setup icon is there")
 # The look: every image and icon the script names is in installer/art and matches art.json (installer_art.py --check)
@@ -87,49 +96,54 @@ check("'USRDIR\\data_ps3.psarc.edat'" not in text and "The decrypted archive is 
 import firstrun  # noqa: E402
 opts = set(re.findall(r"' --([a-z0-9-]+)", text))
 known = {n.replace("_", "-") for n, *_ in firstrun.INPUTS} | {"root", "status-file", "stop-file", "save-paths", "dlss",
-                                                              "rpcs3", "disc"}
-known |= {"resolve", "out"}   # the "Your game" page's call of rpcs3_import.py
-check(opts and opts <= known, f"vekta.iss passes only firstrun.py's and rpcs3_import.py's options: {sorted(opts - known)}")
-# "Your game": the RPCS3 route asks rpcs3_import.py --resolve with the bundled Python before installing, skips the
-# file pages when it is chosen, and hands the build --rpcs3 instead of the file paths
-import rpcs3_import  # noqa: E402
-check("rpcs3_import.py')) + ' --resolve' + Args + ' --out '" in text and "{tmp}\\rp\\python\\python.exe" in text
-      and 'Source: "{#Payload}\\tools\\release\\rpcs3_locate.py"; DestDir: "{tmp}\\rp"; Flags: dontcopy' in text,
-      "the RPCS3 check runs before the install, from a temporary copy of the Python and the two modules")
+                                                              "copy", "rap"}
+known |= {"hint", "decrypted", "out"}   # the "Your game" page's calls of oneq.py (find, check)
+check(opts and opts <= known, f"vekta.iss passes only firstrun.py's and oneq.py's options: {sorted(opts - known)}")
+import oneq  # noqa: E402
+osrc = (ROOT / "tools/release/oneq.py").read_text()
+check(all(f'"--{o}"' in osrc for o in ("hint", "rap", "decrypted", "root", "out")) and 'add_parser("find"' in osrc
+      and 'add_parser("check"' in osrc, "oneq.py has the commands and options the page uses")
+# "Your game": one page with the one question. oneq.py find fills the box before it is asked (exactly one copy: the
+# answer), oneq.py check shows what was found and the confirmation; "I don't know what to pick" shows oneq.py's list,
+# "Advanced..." an RPCS3 elsewhere or the decrypted files; Install is on the page (no Ready page). The build gets
+# --copy (and --rap), or the decrypted files.
+check("Quote(ExpandConstant('{tmp}\\rp\\oneq.py')) + ' ' + Params + ' --out '" in text
+      and "{tmp}\\rp\\python\\python.exe" in text and "P := 'find';" in text and "P := 'check ' + Quote(Answer);" in text
+      and "DeleteFile(Res);" in text, "the page runs oneq.py find and check before the install, from a temporary copy")
 files_sec = text[text.index("[Files]"):text.index("[Icons]")]
-check(files_sec.index("rpcs3_import.py\"; DestDir: \"{tmp}") < files_sec.index('Source: "{#Payload}\\*"')
+check(files_sec.index("oneq.py\"; DestDir: \"{tmp}") < files_sec.index('Source: "{#Payload}\\*"')
       and 'Source: "{#Payload}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak'
-      in files_sec, "the RPCS3 helper is unpacked from its own small solid block, ahead of the payload (no freeze)")
-check("ewWaitUntilTerminated" not in text[text.index("procedure CheckRpcs3(Hint: String);\r\nvar"):text.index("function UseRpcs3")]
-      and "npbstMarquee" in text and "RpcsNote.Text := 'Your RPCS3 cannot be used:'" in text,
-      "the RPCS3 check shows a progress page, never blocks the window, and prints its reasons on the page")
-check("RpcsBrowse.OnClick := @RpcsBrowseClick;" in text and "CheckRpcs3(D);" in text
-      and "if Hint <> '' then Args := ' --rpcs3 ' + Quote(Hint);" in text and "DeleteFile(Res);" in text
-      and "SourcePage.CheckListBox.ItemEnabled[0] := True;" in text
-      and "CheckRpcs3(Pick('RPCS3', 'Rpcs3Dir'))" in text and "'Rpcs3Dir', RpcsHint" in text,
-      "the page searches by itself and has Find RPCS3... for a folder the player picks (kept for next time)")
-check("if (UseRpcs3 or UseDisc) and ((PageID = GamePage.ID) or (PageID = FilesPage.ID))" in text
-      and "Result := ' --rpcs3 ' + Quote(RpcsRoot);" in text, "the RPCS3 route skips the file pages and builds with --rpcs3")
-check(all(f"'{k}'" in text for k in ("status", "root", "game")) and "Pos('problem=', Lines[I]) = 1" in text
-      and set(rpcs3_import.lines({"status": "ok", "root": "r", "game": "g", "exe": ["x"],
-              "problems": []})[0].split("=")[:1]) == {"status"},
-      "the page reads the keys rpcs3_import.py writes")
+      in files_sec, "the helper is unpacked from its own small solid block, ahead of the payload (no freeze)")
+helper_code = text[text.index("function RunHelper("):text.index("procedure FindCopies(")]
+check("ewWaitUntilTerminated" not in helper_code and "npbstMarquee" in helper_code,
+      "the helper shows a progress page and never blocks the window")
+check(f"CreateCustomPage(DlssPage.ID, 'Your game', '{oneq.QUESTION}')" in text and "DisableReadyPage=yes" in text
+      and "WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);" in text
+      and "if (N = 1) and ((Answer = '') or (Hint <> '')) then SetBox(First);" in text,
+      "one page asks the one question after the DLSS page, with the one copy found filled in and Install on it")
+flat = re.sub(r"' \+\r\n\s*'", "", text)
+check(all(f"'- {what}: {pick}".replace("'s ", "''s ") in flat for what, pick in oneq.HELP_ROWS)
+      and oneq.HELP_FOOT in flat and "'I don''t know what to pick'" in text,
+      "I don't know what to pick: oneq.py's list, word for word")
+check(all(r in text for r in oneq.ADVANCED_ROWS) and "TaskDialogMsgBox('Advanced'" in text and "FindCopies(D);" in text,
+      "Advanced: RPCS3 in another place (the search runs there) or the decrypted files")
+check("Result := ' --copy ' + Quote(RemoveBackslashUnlessRoot(Answer));" in text
+      and "Result := Result + ' --rap ' + Quote(RapPath);" in text and "' --game ' + Quote(FGame)" in text,
+      "the build gets --copy and --rap, or the decrypted files")
+check(all(f"ResultValue(Lines, '{k}')" in text for k in ("result", "need_rap", "block", "message", "kind"))
+      and "Pos('line=', Lines[I]) = 1" in text and "Pos('copy=', Lines[I]) = 1" in text,
+      "the page reads the keys oneq.py writes")
 src = (ROOT / "tools/release/firstrun.py").read_text()
 for opt in ("root", "status-file", "stop-file", "save-paths"):
     check(f'"--{opt}"' in src, f"firstrun.py has --{opt}")
 labels = set(re.findall(r"Name = '([a-z-]+)' then Result", text))
 steps = {st.name for st in firstrun.STEPS}
-# "disc" (firstrun.py --disc, before the steps) is a PROGRESS name of its own, as rpcs3 is
-check(labels and labels <= steps | {"disc"} and steps - labels <= {"stamp"},
+# "copy", "rpcs3" and "disc" (firstrun.py --copy, --rpcs3, --disc, before the steps) are PROGRESS names of their own
+check(labels and labels <= steps | {"copy", "rpcs3", "disc"} and steps - labels <= {"stamp"},
       f"StepLabel names firstrun.py's steps: {labels} {steps}")
-check("if (UseRpcs3 or UseDisc) and ((PageID = GamePage.ID) or (PageID = FilesPage.ID))" in text
-      and "Result := ' --disc ' + Quote(RemoveBackslashUnlessRoot(DiscPage.Values[0]));" in text
-      and "if (PageID = DiscPage.ID) and not UseDisc then Result := True;" in text
-      and "SourcePage.Add('Show me how');" in text and "SourcePage.SelectedValueIndex = 3) then" in text,
-      "the disc route has its page, skips the file pages and builds with --disc; Show me how is the last choice")
 check("tools\\release\\firstrun.py" in text and "work\\toolchain-cache\\python\\python.exe" in text,
       "the wizard runs the payload's firstrun.py with its Python")
-for param in ("GAME", "EBOOT", "PSARC", "DISC", "DLSS"):
+for param in ("COPY", "RAP", "GAME", "EBOOT", "PSARC", "DISC", "DLSS"):
     check(f"Pick('{param}'" in text, f"/{param}= is taken on the command line")
 check("LIBSRE" not in text and "libsre" not in text.lower(), "no libsre.prx is asked for (the runtime's own LFQueue)")
 # NVIDIA DLSS: an optional page whose box, unticked unless accepted before, accepts the licence firstrun.py shows;
