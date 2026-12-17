@@ -23,11 +23,11 @@ Downloads, your Desktop or a whole disk. When it finds one copy, that copy is al
 
 | Your copy | What to pick |
 |---|---|
-| Killzone HD installed in RPCS3 | Nothing. It is found by itself. Or pick its folder: `dev_hdd0/game/NPUA80856` (`NPEA00418` in Europe). |
+| Killzone HD installed in RPCS3 | It is found by itself. If it was not, pick your RPCS3 folder (where `rpcs3.exe` is). |
 | The Killzone Trilogy disc, copied to this PC | The disc's folder (it has `PS3_EXTRA` in it), or the file `DATA000.PKG`. |
 | The European Killzone HD disc (BCES-01743) | The disc's folder (it has `PS3_GAME` in it). |
 | A disc image | The `.iso` file. |
-| A PlayStation Store download | The `.pkg` file. Keep its `.rap` licence file in the same folder. |
+| A PlayStation Store download | The `.pkg` file. If its `.rap` licence file is not in the same folder, you are asked for it. |
 | A game folder copied from a PS3 | That folder (it has `PARAM.SFO` and `USRDIR` in it). |
 
 Not sure? Pick the top folder of your copy. You see what was found before anything happens. A copy the port cannot
