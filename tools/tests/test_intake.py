@@ -507,12 +507,13 @@ with tempfile.TemporaryDirectory() as tmp:
     A = type("A", (), {"disc": None, "rpcs3": None, "eboot": None, "psarc": None, "jobs": None, "dlss": None})
     a = A()
     a.game = str(spkg)
-    check(launch.firstrun_args(str(tmp), a, environ={}) == ["--copy", str(spkg), "--rap", str(srap)],
-          "the launcher's game box sends a Store package with its .rap to --copy")
+    check(launch.firstrun_args(str(tmp), a, environ={}) == ["--copy", str(spkg)],
+          "the launcher's game box sends a Store package to --copy (intake finds the .rap beside it)")
     a.game = str(eiso)
     check(launch.firstrun_args(str(tmp), a, environ={}) == ["--copy", str(eiso)], "and an image")
     a.game = str(disc)
-    check(launch.firstrun_args(str(tmp), a, environ={}) == ["--disc", str(disc)], "the disc still goes --disc")
+    check(launch.firstrun_args(str(tmp), a, environ={}) == ["--copy", str(disc)],
+          "and the disc: every copy goes --copy, intake.prepare picks the disc route")
     a = launch.parser().parse_args(["--copy", str(epkg), "--rap", str(erap)])
     check(launch.firstrun_args(str(tmp), a, environ={}) == ["--copy", str(epkg), "--rap", str(erap)],
           "the launcher's own --copy and --rap are passed on")

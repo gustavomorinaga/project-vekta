@@ -8,7 +8,7 @@ with one progress bar, and remember where the files are.
     tools/release/firstrun.py --rpcs3 [DIR] [other options]   (the game from the player's RPCS3)
     tools/release/firstrun.py --disc PATH [other options]     (the game from the disc, no RPCS3 installed)
     tools/release/firstrun.py --copy PATH [--rap FILE] [other options]   (any copy: intake.py says what it is)
-    tools/release/firstrun.py --interactive [same options: they become the answers it offers]
+    tools/release/firstrun.py --interactive [--rpcs3 DIR] [other options]   (one question: "Where is your game?")
     tools/release/firstrun.py --remove-desktop
     tools/release/firstrun.py --save-paths [--game DIR] [--eboot FILE] ...   (the Windows setup program)
     tools/install.sh                        (the same as --interactive --bar)
@@ -30,9 +30,14 @@ exports (a variable set in the environment still wins).
 are taken from the player's RPCS3 (DIR, else the usual places), and that RPCS3 decrypts a copy of EBOOT.BIN and of the
 .edat into work/prep (checked by SHA-256; the port opens no encrypted file itself since 0.9.0, patch 4023); those
 paths are then saved like any others. The disc package's .edat (licence type 3) needs the key the game passes when it
-starts: its archive is made in the data step, after the build. --interactive offers it
-when an RPCS3 with the game is found and no paths were saved before. A copy of the European disc kept as an installed
+starts: its archive is made in the data step, after the build. A copy of the European disc kept as an installed
 folder (dev_hdd0/game/BCES01743) is taken too, with its own data_ps3.psarc read where it is.
+
+--interactive (tools/release/oneq.py): one question, "Where is your game?", answered with a folder, a .pkg or an .iso
+(a copy found where the port looks, intake.find, is offered as the answer; "?" lists what to pick for each kind of
+copy, "a" is Advanced: decrypted files, or an RPCS3 in another place; --rpcs3 DIR looks there too), then one
+confirmation (the edition found, what is downloaded, the space, the time, the PC check's warnings) and Install, then
+one bar: the copy made ready by intake.prepare, then every step. A copy the check refuses asks the question again.
 
 --disc PATH (tools/release/rpcs3_disc.py): the Killzone Trilogy disc's folder or its PS3_EXTRA package, with no RPCS3
 installed: the official RPCS3, downloaded at a pinned version and SHA-256 into work/toolchain-cache/rpcs3, installs
@@ -1147,10 +1152,7 @@ def remove_desktop():
 
 
 NOTICE = """Project Vekta {version}: first run
-It checks your own files, then translates and builds the game's code on this machine (a few minutes; the Python
-packages of the build tools are the only download). Nothing of the game is downloaded, and your files are only read.
-What each file must be: docs/GETTING-FILES.md. Enter keeps the path in brackets.
-"""
+This builds the game on this PC from your own copy. Your files are only read, never changed."""
 
 
 def rpcs3_import():
@@ -1226,103 +1228,8 @@ def use_copy(c, path, rap=None, say=print, step=None):
     return []
 
 
-INSTALL_DOC = "https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md"
-SHOW_ME_HOW = """How to give the port your game (every step: docs/INSTALL.md, also at """ + INSTALL_DOC + """):
-  The easy way, through RPCS3:
-    1. In RPCS3, install Killzone HD (NPUA80856) from your own Killzone Trilogy disc, or your PlayStation Store copy
-       (US NPUA80856 or European NPEA00418) with its licence.
-    2. Choose "Use my RPCS3 install" here: your RPCS3 makes the copies the port needs, in this folder's work/prep.
-       Nothing is written into the game's or RPCS3's folders.
-  No RPCS3? Choose "From my disc" and give your Killzone Trilogy disc copied to this PC (its folder, with PS3_EXTRA
-  in it, or the package PS3_EXTRA/.../DATA000.PKG) or a copy of the European Killzone disc (its folder, with
-  PS3_GAME in it). The official RPCS3 is downloaded into this folder's work/ to install the Trilogy disc's package
-  there, or only to decrypt the European disc's EBOOT.
-  Or, with the decrypted files you already have: choose "I have the files ready" and give the installed game
-  folder, EBOOT.elf and data_ps3.psarc (docs/GETTING-FILES.md says what each must be)."""
-
-
-def offer_rpcs3(c, hint, ask=input, say=print):
-    """--interactive: "Use my RPCS3 install" (when RPCS3 has the game), "I have the files ready", "Show me how",
-    "My RPCS3 is elsewhere" (the player types its folder, which is looked at instead of the usual places) or "From my
-    disc" (use_disc; a disc or package typed as RPCS3's folder goes there too). True when the paths came from RPCS3
-    or the disc; False leaves them to the questions."""
-    def look(h):
-        r = rpcs3_import().resolve(h or None)
-        if r["status"] == "ok":
-            say(f"Found RPCS3 in {r['root']}, with Killzone HD in {r['game']}.")
-        else:
-            say("Your RPCS3 cannot be used:\n" + "\n".join("  " + p["text"] for p in r["problems"])
-                if r["problems"] else "No RPCS3 with Killzone HD was found.")
-        return r["status"] == "ok"
-    def disc(d):
-        probs = use_disc(c, d, say)
-        if probs:
-            say("The disc cannot be used:\n" + "\n".join("  " + p for p in probs))
-        return not probs
-    found = look(hint)
-    while True:
-        say("  1. Use my RPCS3 install (it decrypts a copy of the game's EBOOT and data archive for the port)"
-            + ("" if found else ": not available")
-            + "\n  2. I have the files ready\n  3. Show me how"
-            + "\n  4. My RPCS3 is somewhere else: type its folder"
-            + "\n  5. From my disc: type the folder of your disc copy, or its DATA000.PKG")
-        got = ask(f"Your choice [{1 if found else 2}]: ").strip().lower()
-        if got in ("3", "?", "h", "how"):
-            say(SHOW_ME_HOW)
-            continue
-        if got == "4":
-            d = ask(RPCS3_FOLDER_QUESTION).strip().strip("'\"")
-            if d:
-                d = os.path.abspath(os.path.expanduser(d))
-                if rpcs3_disc().is_disc(d):   # the disc or its package, given where RPCS3's folder was asked
-                    say("That is not RPCS3's folder but a disc copy or a package: it is tried as your disc.")
-                    if disc(d):
-                        return True
-                    continue
-                hint = d
-                found = look(hint)
-            continue
-        if got == "5":
-            d = ask(DISC_QUESTION).strip().strip("'\"")
-            if d and disc(os.path.abspath(os.path.expanduser(d))):
-                return True
-            continue
-        if got in ("2", "n", "no") or (not got and not found):
-            return False
-        if not found:
-            say("RPCS3 cannot be used (above). Fix that and run this again, choose 4 to give its folder, 5 to take the "
-                "game from your disc, or 2.")
-            continue
-        probs = use_rpcs3(c, hint, say)
-        if not probs:
-            return True
-        say("That did not work:\n" + "\n".join("  " + p for p in probs) + "\nChoose 2 to pick the files yourself.")
-        found = False
-
-
-RPCS3_FOLDER_QUESTION = ("RPCS3's folder: where rpcs3.exe is (a portable RPCS3), RPCS3's config folder (on Linux "
-                         "~/.config/rpcs3), or the game folder RPCS3 installed (dev_hdd0/game/NPUA80856 or NPEA00418): ")
-DISC_QUESTION = ("Your disc copy: the Killzone Trilogy disc's folder (with PS3_EXTRA in it) or its DATA000.PKG, or the "
-                 "European Killzone disc's folder (with PS3_GAME in it): ")
-
-
-def ask_paths(paths, only=None, ask=input, say=print):
-    """Ask for each input (or only those named), offering the current path; returns the new {option: path}."""
-    out = dict(paths)
-    for name, var, what, _ in INPUTS:
-        if only and name not in only:
-            continue
-        cur = out.get(name, "")
-        mark = "" if os.path.exists(cur) else " (not there)"
-        got = ask(f"{what}\n  [{cur}]{mark}: ").strip()
-        if not sys.stdin.isatty():
-            say("")   # answers from a pipe are not echoed: end the prompt's line
-        if got:
-            out[name] = in_folder(name, os.path.abspath(os.path.expanduser(got.strip("'\""))))
-    return out
-
-
-# The file each file input names; a folder given for one is looked into for it (in_folder).
+# The file each file input names; a folder given for one is looked into for it (in_folder: the Advanced answer of
+# the question, decrypted files).
 FILE_OF = {"eboot": "EBOOT.elf", "psarc": "data_ps3.psarc"}
 
 
@@ -1373,59 +1280,114 @@ def ask_dlss(c, ask=input, say=print):
     write_dlss(c.work, c.dlss)
 
 
+def oneq():
+    """tools/release/oneq.py (beside this file): the one question, its help, Advanced and the confirmation."""
+    import oneq as m   # noqa: E402
+    return m
+
+
+PREP_SHARE = 20.0   # the bar's share for making the copy ready (intake.prepare) before the steps, when there is one
+BUILD_TOOLS = "Download: the build tools (CMake, Ninja and ps3recomp's Python packages) from PyPI."
+
+
+class SpanBar:
+    """The steps' bar after the copy was made ready: their 0-100 % drawn on the rest of the same bar."""
+    def __init__(self, bar, start):
+        self.bar, self.start = bar, start
+
+    def show(self, pct, label):
+        self.bar.show(self.start + pct * (100.0 - self.start) / 100.0, label)
+
+    def end(self):
+        self.bar.end()
+
+
+class StepRunner(Runner):
+    """A Runner that remembers the step that stopped it (the first run asks the question again after the check)."""
+    failed_step = ""
+
+    def failed(self, step, *reasons):
+        self.failed_step = step
+        return super().failed(step, *reasons)
+
+
+def make_ready(c, choice, bar, log):
+    """The copy the question took, made ready by intake.prepare (package 1) on the first PREP_SHARE % of the bar; its
+    paths saved like --rpcs3's. Returns [] when done, else the problems' texts."""
+    label = "Getting your game ready"
+    bar.show(0.0, label)
+
+    def step(i, n, name):
+        bar.show(PREP_SHARE * min(1.0, i / n if n else 0.0), f"{label}: {name}")
+    try:
+        r = oneq().intake().prepare(c.work, choice.ident, log=log.write, step=step)
+    except Exception as e:   # noqa: BLE001  (any surprise is told, and the question is asked again)
+        r = {"status": "problem", "problems": [{"text": f"it stopped: {type(e).__name__}: {e}"}]}
+    if r.get("status") != "ok":
+        bar.end()
+        return [p.get("text", str(p)) for p in r.get("problems") or [{"text": "it did not finish"}]]
+    c.paths.update(game=r["game"], eboot=r["eboot"])
+    c.paths["psarc"] = r.get("psarc") or c.paths.get("psarc", "")
+    write_paths(c.work, c.paths, getattr(c, "root", None))
+    c.cache.clear()
+    bar.show(PREP_SHARE, label)
+    return []
+
+
 def interactive(c, a, ask=input, say=print, out=sys.stdout):
-    """Ask for the paths, run the check until it passes (or the player quits), then build with the bar."""
+    """The first run in a console: one question ("Where is your game?", oneq.choose), one confirmation with Install,
+    then one bar for making the copy ready and every step. A copy the check refuses asks the question again."""
+    q = oneq()
+    ui = q.ConsoleUi(ask, say)
     say(NOTICE.format(version=read_version(c.root)))
-    only = None
-    hint = getattr(a, "rpcs3", None)
-    offered = hint is not None or not read_paths(c.work)
-    skip_ask = offered and offer_rpcs3(c, hint, ask, say)
+    hint = getattr(a, "rpcs3", None) or None
+    accepted = "NVIDIA DLSS: downloaded from NVIDIA during the build (you accepted its licence)."
+
+    def dlss():
+        if not c.dlss and not dlss_unavailable():
+            ask_dlss(c, ask, say)
+        return accepted if c.dlss_on() else None
+    extra = [BUILD_TOOLS] if cmd_venv(c) else []
     while True:
-        if not skip_ask:
-            c.paths = ask_paths(c.paths, only, ask, say)
-        skip_ask = False
+        choice = q.choose(ui, c.root, c.work, hint=hint, saved=read_paths(c.work), dlss=dlss, extra=extra)
+        if choice is None:
+            say("Stopped. Nothing was installed.")
+            return 130
+        if choice.kind == "files":
+            c.paths.update({n: in_folder(n, p) for n, p in choice.paths.items()})
+            c.cache.clear()
         log = new_log(c, redactor())
-        r = Runner(c, STEPS[:1], log, out=out, status_file=a.status_file, quiet=True)
+        say(f"Installing. The log: {log.path}")
+        r = StepRunner(c, STEPS, log, out=out, status_file=a.status_file, bar=True)
+        if choice.kind == "copy":
+            probs = make_ready(c, choice, r.bar, log)
+            if probs:
+                log.close()
+                say("Your game could not be made ready:\n" + "\n".join("  " + p for p in probs)
+                    + "\nAnswer the question again, or q to quit.")
+                continue
+            r.bar = SpanBar(r.bar, PREP_SHARE)
+        if a.stop_file:
+            r.watch_stop(a.stop_file)
         rc = r.run()
         log.close()
-        if rc == 0:
+        if rc == 0 or rc == 130:
             break
-        say("\nThe check did not pass:\n" + "\n".join("  " + x for x in r.reasons))
-        if r.cpu_failed:   # the CPU: asking for the files again or offering RPCS3 would not help
-            return 1
-        # Paths from an older install (no offer above), or paths into RPCS3's own folders (the game as RPCS3
-        # installed it holds only the encrypted EBOOT.BIN): offer the RPCS3 route once more, with that RPCS3
-        found = rpcs3_hint(c.paths)
-        if found or not offered:
-            offered = True
-            if found:
-                say(f"\nThose paths point at the game as your RPCS3 installed it ({found}), which holds the encrypted "
-                    "EBOOT.BIN and .edat; your RPCS3 can make the decrypted copies the port needs.")
-            if offer_rpcs3(c, found, ask, say):
-                skip_ask = True
-                only = None
-                continue
-        if ask("Enter to choose the files again, q to quit: ").strip().lower() == "q":
-            return 1
-        only = r.fail_inputs or None
-    if not c.dlss and not dlss_unavailable():
-        ask_dlss(c, ask, say)
-    log = new_log(c, redactor())
-    say(f"Building (log: {log.path})")
-    r = Runner(c, STEPS, log, out=out, status_file=a.status_file, bar=True)
-    if a.stop_file:
-        r.watch_stop(a.stop_file)
-    rc = r.run()
-    log.close()
+        if r.failed_step == "check" and not r.cpu_failed:
+            say("\nYour game files did not pass the check:\n" + "\n".join("  " + x for x in r.reasons)
+                + "\nAnswer the question again with another copy, or q to quit.")
+            continue
+        say("\nThe install stopped:\n" + "\n".join("  " + x for x in r.reasons) + f"\nThe whole log: {log.path}")
+        return rc
     if rc == 0 and getattr(a, "cleanup", False):
         say(f"cleanup: {cleanup(c.work) / GIB:.2f} GB freed")
     if rc == 0:
-        say(f"Built. Play with: {play_command(c.root)}")
+        say(f"Done. Play with: {play_command(c.root)}")
         if os.name != "nt" and (a.desktop or (a.desktop is None and ask("Add Project Vekta to the applications menu? [Y/n] ").strip()
                                                   .lower() not in ("n", "no"))):
             say(f"Menu entry: {install_desktop(c.root)}")
-    elif rc == 1:
-        say("The build stopped:\n" + "\n".join("  " + x for x in r.reasons) + f"\nThe whole log: {log.path}")
+    else:
+        say("Stopped. Start it again to go on where it stopped.")
     return rc
 
 
