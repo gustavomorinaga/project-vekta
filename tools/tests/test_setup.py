@@ -130,9 +130,14 @@ check(all(r in text for r in oneq.ADVANCED_ROWS) and "TaskDialogMsgBox('Advanced
 check("Result := ' --copy ' + Quote(RemoveBackslashUnlessRoot(Answer));" in text
       and "Result := Result + ' --rap ' + Quote(RapPath);" in text and "' --game ' + Quote(FGame)" in text,
       "the build gets --copy and --rap, or the decrypted files")
-check(all(f"ResultValue(Lines, '{k}')" in text for k in ("result", "need_rap", "block", "message", "kind"))
+check(all(f"ResultValue(Lines, '{k}')" in text for k in ("result", "need_rap", "code", "block", "message", "kind"))
       and "Pos('line=', Lines[I]) = 1" in text and "Pos('copy=', Lines[I]) = 1" in text,
       "the page reads the keys oneq.py writes")
+# A Store package without its .rap: intake.py answers result=problem code=no_rap need_rap=1, and the page asks for
+# the .rap then, not only on result=ok (review M1)
+rap_if = re.search(r"if \(ResultValue\(Lines, 'need_rap'\) = '1'\) and(.*?)then begin", text, re.S)
+check(rap_if and "ResultValue(Lines, 'code') = 'no_rap'" in rap_if.group(1) and "GetOpenFileName('The licence file (.rap)"
+      in text[rap_if.end():rap_if.end() + 400], "the page asks for the .rap on code=no_rap, whatever the result")
 src = (ROOT / "tools/release/firstrun.py").read_text()
 for opt in ("root", "status-file", "stop-file", "save-paths"):
     check(f'"--{opt}"' in src, f"firstrun.py has --{opt}")

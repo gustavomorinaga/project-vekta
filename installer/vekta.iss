@@ -634,7 +634,10 @@ begin
     CopyChecked := '';
     Exit;
   end;
-  if (ResultValue(Lines, 'result') = 'ok') and (ResultValue(Lines, 'need_rap') = '1') and (RapPath = '') then begin
+  { A PlayStation Store package without its licence: intake.py says need_rap=1 with code=no_rap (as a problem), so
+    the .rap is asked for whatever the result }
+  if (ResultValue(Lines, 'need_rap') = '1') and
+     ((ResultValue(Lines, 'code') = 'no_rap') or (ResultValue(Lines, 'result') = 'ok')) and (RapPath = '') then begin
     MsgBox('This is a PlayStation Store package. Pick its licence file (.rap) next.', mbInformation, MB_OK);
     if GetOpenFileName('The licence file (.rap) of your package', RapPath, ExtractFileDir(Answer),
                        'Licence files (*.rap)|*.rap|All files|*.*', 'rap') then
