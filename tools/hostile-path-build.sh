@@ -10,7 +10,8 @@
 # (the stand-in lift has no function bodies). DEST must hold a space and a character outside ASCII (the CI jobs give
 # "Vekta Acao" with a c-cedilla and an a-tilde, HOSTILE_NAME in ci.yml). On Windows the build is kzbuild's own (the
 # pinned llvm-mingw and libraries, fetched and checked); on Linux the system's clang, CMake and Ninja
-# (KZ_LINUX_TOOLCHAIN=pinned for the pinned Zig). KZ_JOBS caps the jobs.
+# (KZ_LINUX_TOOLCHAIN=pinned for the pinned Zig, as the Linux release folder builds; CI runs both). KZ_JOBS caps the
+# jobs.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 dest=${1:?usage: tools/hostile-path-build.sh DEST}

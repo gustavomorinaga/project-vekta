@@ -49,8 +49,9 @@ is what a release is measured against. The first preview was v0.1.0 (2026-10-31)
    nothing; the Windows VM is started only by `--windows` and shut down after its scenarios). The summary
    (`work/install-matrix/<time>/summary.md`) goes into the release's pull request. A scenario the matrix could not
    run (exit 3, a copy not configured) is checked by hand with the same steps, and the pull request says which.
-   CI's `hostile-path-linux` and `hostile-path-windows` jobs (every pull request) cover the folder name without the
-   game: everything but the final link builds from a stand-in lift (`tools/hostile-path-build.sh`).
+   CI's `hostile-path-linux` (the system's clang and the release folder's pinned Zig) and `hostile-path-windows` jobs
+   (every pull request) cover the folder name without the game: everything but the final link builds from a
+   stand-in lift (`tools/hostile-path-build.sh`).
 
 ## How a release is made
 
