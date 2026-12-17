@@ -4,7 +4,8 @@ rem is your game?" (a folder, a .pkg or an .iso; tools\release\oneq.py), shows w
 rem the copy ready, lifts the game's code and compiles the port here with the bundled toolchain, with one progress
 rem bar (tools\release\firstrun.py). Run it again after moving your files; a stopped run resumes. Only the official
 rem RPCS3 is downloaded when your copy needs it (the question says so first), and NVIDIA DLSS if you accept its
-rem licence when asked (run.cmd --dlss accept or --dlss decline changes the answer later). The log is in work\logs\.
+rem licence when asked (only on a PC with an NVIDIA driver; run.cmd --dlss accept or --dlss decline changes the
+rem answer later). The log is in work\logs\.
 setlocal
 cd /d "%~dp0.."
 set "PY=%~dp0..\work\toolchain-cache\python\python.exe"
