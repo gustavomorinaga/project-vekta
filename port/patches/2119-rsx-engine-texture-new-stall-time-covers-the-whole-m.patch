@@ -29,7 +29,8 @@ s in Battlefields are textures moved to a new offset in RSX local memory
 0x35B4FC; not measured). The scan over the cache runs only with the
 switch on.
 
-Not yet run in the game.
+Run in the game 2026-12-17 with RSX_TEX_NEW_LOG=1: one [rsx-tex] line per
+new texture in every restart, no eviction.
 ---
  libs/video/rsx_draw_engine.c | 30 ++++++++++++++++++++++++++++--
  libs/video/rsx_draw_engine.h |  2 +-
