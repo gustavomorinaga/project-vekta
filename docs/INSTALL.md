@@ -103,12 +103,14 @@ administrator rights.
    by default. Ticking it accepts NVIDIA's DLSS SDK licence, and the build then downloads DLSS from NVIDIA's
    repository (the "Your game" page lists that download). Left unticked, nothing of NVIDIA's is downloaded, and the
    game uses AMD FSR 3.1 as its temporal upscaler.
-4. **Your game.** One page asks "Where is your game?". A copy found on your PC is already in the box. Otherwise
-   press **Folder...** or **File...** and pick it. "I don't know what to pick" shows the list above; "Advanced..."
+4. **Your game.** One page asks "Where is your game?". A copy found on your PC is already in the box, and the page
+   names it ("Found on this PC: ..."; several found: open the list). Otherwise press **Folder...** or **File...** and
+   pick it. "I don't know what to pick" shows the list above; "Advanced..."
    is for an RPCS3 in another place or decrypted files. For a PlayStation Store `.pkg` without its `.rap` beside it,
    the setup asks for the `.rap`.
-5. **Check what it found.** The page shows the edition, the download, the space, the time and any warning. Press
-   **Install**. With "Build now", the wizard then builds the port with one progress bar and a Stop button. When the
+5. **Check what it found.** Press **Next**: the page shows the edition, the downloads, the space, the time and any
+   warning, and the button becomes **Install**. Press it. A problem that stops the install (too little space, for
+   example) keeps the button on **Next**: fix it and press **Next** again. With "Build now", the wizard then builds the port with one progress bar and a Stop button. When the
    build stops, the wizard says why and opens its log.
 6. **Play.** At the end, tick "Play Project Vekta now", or start **Project Vekta** from the Start menu or the desktop.
    If the build did not run in the wizard, the first start asks where your game is, then builds; a build that
