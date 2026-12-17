@@ -910,6 +910,16 @@ class Runner:
         self.frac = [s.weight / tot for s in steps]
         self.proc, self.stop_requested = None, False
 
+    def note(self, event, **kw):
+        """One line of the local install record (install_record.py: no paths, no names); never stops the build."""
+        try:
+            if HERE not in sys.path:
+                sys.path.insert(0, HERE)
+            import install_record
+            install_record.note(self.ctx, event, **kw)
+        except Exception:   # noqa: BLE001
+            pass
+
     def watch_stop(self, path, poll=0.25):
         def loop():
             while not os.path.exists(path):
@@ -1006,6 +1016,7 @@ class Runner:
                     self.progress(i, 1, 1)
                     continue
                 self.log.write(f"## step {i + 1}/{n} {step.name}: {step.label}")
+                self.note("start", step=step.name)
                 t = time.monotonic()
                 did = step.before(c) if step.before else None
                 if did:
@@ -1016,6 +1027,7 @@ class Runner:
                     rc, out = self.run_cmd(i, argv)
                     if rc != 0:
                         self.emit(f"step {step.name} failed: exit {rc}")
+                        self.note("fail", step=step.name, exit=rc)
                         return self.failed(step.name, *self.why_failed(step, out, rc))
                     if not step.ninja:
                         self.progress(i, k + 1, len(cmds))
@@ -1026,6 +1038,7 @@ class Runner:
                 self.progress(i, 1, 1)
                 self.log.write(f"## step {step.name} done in {time.monotonic() - t:.1f} s")
                 mark_done(c, i, step, time.monotonic() - t)
+                self.note("done", step=step.name, secs=time.monotonic() - t)
             return self.result(True, "-")
         except (Cancelled, KeyboardInterrupt):
             self.stop_child()
@@ -1061,6 +1074,8 @@ class Runner:
         if self.bar:
             self.bar.end()
         self.emit(f"RESULT ok={int(ok)} step={step} elapsed={int(time.monotonic() - self.t0)}")
+        self.note("end", ok=ok, step=None if ok else step, secs=time.monotonic() - self.t0,
+                  exit=0 if ok else 130 if step == "cancelled" else 1)
         return 0 if ok else 1
 
 

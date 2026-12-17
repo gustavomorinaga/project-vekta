@@ -64,6 +64,7 @@ Everything stays in the folder the game runs from, `work/vfs/` (made by `tools/s
 | Log of the last run | `work/play.log` |
 | Earlier game logs (five, and three that ended in a crash) | `work/logs/play-*.log` |
 | How each session ended | `work/logs/sessions.jsonl` |
+| How each install went: the entry door, the copy kind, the edition, each step's time and the exit codes; no paths and no names (since 0.9.0) | `work/install-record.jsonl` |
 | Crash and hang reports (where in the program it stopped, no game data) | `work/crash/` |
 | Compiled shaders and pipelines (made by your graphics driver from the game's shaders; safe to delete) | Windows: `work\vk-cache`; Linux: `~/.cache/ps3recomp-vk` |
 

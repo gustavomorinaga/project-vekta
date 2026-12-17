@@ -59,6 +59,11 @@ when not ok, `fix=`; the last line is `result=ok`, `warn` or `fail`.
 - `work/crash/`: the crash and hang reports the game writes (`crash-*.txt`, `hang-*.txt`; the launcher tells the game
   this folder with `KZ_CRASH_DIR`). RecompLauncher's "Crash reports" button opens it.
 - `work/logs/firstrun-*.log`: the check and the build, the five newest kept, with your home folder written as `~`.
+- `work/install-record.jsonl` (since 0.9.0): one line where each install step starts and ends: the entry door (the
+  setup, the zip, a launcher), the copy kind, the edition, the step, its time and the exit codes, with no paths and
+  no names. It says at which step an install stopped, also one you closed halfway
+  (`python3 tools/release/install_record.py` shows the last one). It stays on your PC; the support package carries
+  it.
 - The setup program's own log (Windows): `Setup Log YYYY-MM-DD #NNN.txt` in your Temp folder (Win+R, `%TEMP%`),
   one per run of the setup: the pages' choices and checks, including what the RPCS3 check found.
 - `work/crash/`: when the game crashes or stops showing new frames, `crash-*.txt` or `hang-*.txt` with where it
@@ -67,7 +72,7 @@ when not ok, `fix=`; the last line is `result=ok`, `warn` or `fail`.
   unexpectedly; to make it at any time: the Windows Start menu's "Make a support package", `scripts\support.cmd`
   in the Windows zip, `scripts/support.sh` or `./project-vekta --support-package` in the Linux folder
   (`tools/release/launch.py --support-package` from source). It holds `play.log`, the three newest earlier logs,
-  `sessions.jsonl`, the ten newest crash and hang reports and a copy of each with the names of the game's functions
+  `sessions.jsonl`, `install-record.jsonl`, the ten newest crash and hang reports and a copy of each with the names of the game's functions
   (read from your own build's symbol table), the two newest build logs, your settings and key map, the error reports
   of the last 24 hours that Windows logged for `KZ1HD.exe` and its display driver events (on Linux, the kernel log's
   GPU lines, when your user may read it), `report.txt` if you typed a few words when asked, and `facts.txt` (the

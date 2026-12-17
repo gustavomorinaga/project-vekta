@@ -14,6 +14,9 @@ program and folder that build it. Until a release that calls itself playable
   RPCS3's download will be unpacked, on Linux Python 3.10 and SDL2, and, only when a download is about to start,
   whether GitHub answers. Each problem comes with one sentence that says what to do
   ([docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)).
+- A local install record, `work/install-record.jsonl`: each install step's start, end, time and exit code, with the
+  entry door, the copy kind and the edition, and no paths or names. The support package carries it and says at which
+  step the last install stopped, also one closed halfway; `tools/triage.py` shows it. Nothing is sent anywhere.
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
   line, as on Linux (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded
