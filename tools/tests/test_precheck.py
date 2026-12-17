@@ -110,9 +110,13 @@ with tempfile.TemporaryDirectory() as t:
     got, res = run(Fake(environ={"OneDriveCommercial": od}), root=os.path.join(od, "Vekta"))
     check(got["path"]["status"] == "fail" and "OneDrive" in got["path"]["fix"] and res == "fail",
           f"a port inside OneDrive fails: {got['path']}")
-got, res = run(Fake(kind="removable"))
+got, res = run(Fake(kind="removable", system="windows"))
 check(got["path"]["status"] == "warn" and "fixed drive" in got["path"]["fix"] and res == "warn",
-      f"a port on a removable drive warns: {got['path']}")
+      f"a port on a removable drive warns (Windows: its letter can change): {got['path']}")
+got, res = run(Fake(kind="removable"))
+check(got["path"]["status"] == "warn" and got["path"]["fix"] == "The port is on a removable drive (an SD card or USB "
+      "drive). Keep it connected while it builds and when you play." and "letter" not in got["path"]["fix"],
+      f"Linux (a Steam Deck's SD card): keep it connected, no drive letters: {got['path']}")
 got, _ = run(Fake(kind=lambda p: "removable" if p.startswith("/media") else "fixed"), game="/media/usb/BCES01743")
 check(got["path"]["status"] == "ok" and "copies it" in got["path"]["detail"],
       f"the game on a removable drive is said, not refused (the install copies it): {got['path']}")

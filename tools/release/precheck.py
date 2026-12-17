@@ -291,7 +291,11 @@ def check_path(f, root, work, game):
         if not path:
             continue
         kind = f.drive_kind(path)
-        if kind in ("removable", "network"):
+        if kind == "removable" and f.system() != "windows":
+            # a Steam Deck's SD card is the usual place: no drive letter to change, it only has to stay in
+            warns.append((f"the {what} is on a removable drive", "The port is on a removable drive (an SD card or "
+                          "USB drive). Keep it connected while it builds and when you play."))
+        elif kind in ("removable", "network"):
             warns.append((f"the {what} is on a {kind} drive", "Install the port on a fixed drive of this PC: a "
                           f"{kind} drive that is unplugged or gets another letter stops the build or moves the "
                           "install."))
