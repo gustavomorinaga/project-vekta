@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools", "perf"))
@@ -146,6 +147,26 @@ with tempfile.TemporaryDirectory() as tmp:
         check(f.read() == "display=fullscreen\n", "the test VFS's ini was written through a hard link")
     with open(os.path.join(test_vfs, "kz1hd_pc.ini")) as f:
         check("resolution=1280x720\n" in f.read(), "the test VFS's ini was not rewritten")
+
+# stopping a cell kills the game, not only the `timeout` that forked it (the 2026-12-17 full sweep
+# left every game running until systemd-oomd killed the lot)
+p = sweep.launch(["timeout", "-s", "KILL", "60", "sleep", "300"])
+child = None
+for _ in range(100):
+    with open(f"/proc/{p.pid}/task/{p.pid}/children") as f:
+        kids = f.read().split()
+    if kids:
+        child = int(kids[0])
+        break
+    time.sleep(0.02)
+check(child is not None, "the stand-in game did not start")
+sweep.stop(p)
+time.sleep(0.2)
+gone = child is None or not os.path.exists(f"/proc/{child}") or \
+    open(f"/proc/{child}/stat").read().split(")")[1].split()[0] == "Z"
+check(gone, f"the game ({child}) outlived its cell")
+if child is not None and not gone:
+    os.kill(child, 9)
 
 print("test_perf_sweep:", "FAIL" if fails else "PASS")
 sys.exit(1 if fails else 0)

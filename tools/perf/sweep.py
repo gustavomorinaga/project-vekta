@@ -30,6 +30,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -154,6 +155,20 @@ def prepare_vfs(vfs, cell, save):
         shutil.copytree(save, os.path.join(sd, name))
 
 
+def launch(argv, **kw):
+    """Start the game in its own process group: `timeout` forks the game, so killing `timeout` alone
+    leaves a hung game running (the 2026-12-17 full sweep piled them up until systemd-oomd stepped in)."""
+    return subprocess.Popen(argv, start_new_session=True, **kw)
+
+
+def stop(p):
+    try:   # the whole group, even when `timeout` itself is already gone
+        os.killpg(p.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    p.wait()
+
+
 def run_cell(cell, a):
     n = cell["name"]
     base = os.path.join(a.out, n)
@@ -191,7 +206,7 @@ def run_cell(cell, a):
 
         say(f"{n} ({cell['label']}): package {c} C")
         with open(log, "wb") as lf:
-            p = subprocess.Popen(["taskset", "-c", a.cores, "timeout", "-s", "KILL", str(a.secs), a.bin,
+            p = launch(["taskset", "-c", a.cores, "timeout", "-s", "KILL", str(a.secs), a.bin,
                                   os.path.join(a.vfs, "PS3_GAME/USRDIR/EBOOT.elf")],
                                  cwd=a.vfs, env=env, stdout=lf, stderr=subprocess.STDOUT)
 
@@ -249,9 +264,7 @@ def run_cell(cell, a):
                     say(f"MARK {st[1]} | {marks[st[1]]}")
             alive = p.poll() is None
         finally:
-            if p.poll() is None:
-                p.kill()
-            p.wait()
+            stop(p)
             say(f"exit {p.returncode}")
             dl.close()
     finally:
