@@ -8,6 +8,10 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Added
+- Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
+  line, as on Linux (docs/dev/measuring.md).
+- `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded
+  from its own page, not shipped with the port), read by `tools/perf/frametimes.py` (docs/dev/measuring.md).
 - `play.log` now has a `[kz-stall]` line for every frame of 50 ms or more, saying what the game was doing meanwhile:
   building a shader program or a pipeline, creating textures, a movie, a menu or loading screen, or none of those.
   A long wait for one shader gets its own `[rsx stall]` line. A stutter report then shows whether it came from the
@@ -34,6 +38,13 @@ program and folder that build it. Until a release that calls itself playable
   maps whose resolution or distance could be raised ([docs/dev/frame-map.md](docs/dev/frame-map.md)). The known
   issues are brought up to 0.8.2, with the first-person weapon shaking at 60 fps reported on a slower PC (#121) and
   the Intel crash fix still waiting for its reporter (#208).
+- FFmpeg, which plays the movies, is now the port's own minimal build instead of BtbN's: FFmpeg 9.0.3 with only what
+  the game's 30 movies need (the AVI demuxer, the MPEG-4 Part 2 and MP3 decoders), no other library built in, under
+  the LGPL-2.1-or-later (BtbN's build was LGPL-3.0 and carried dozens of other libraries). Its libraries are about 3.3
+  MB on Linux and 3.7 MB on Windows instead of about 120 MB. It is built by `tools/release/build_ffmpeg.py` with the
+  pinned Zig and llvm-mingw, which refuses a library that is not LGPL version 2.1 or later, and served with FFmpeg's
+  source and the script from this repository's release `deps-ffmpeg-9.0.3-vekta1`
+  ([docs/dev/deps-mirror.md](docs/dev/deps-mirror.md)).
 
 ### Fixed
 - The first run's questions (`scripts\run.cmd`, `scripts/run.sh`) now offer "From my disc": the copied Killzone
