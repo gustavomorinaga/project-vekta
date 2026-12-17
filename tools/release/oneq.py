@@ -955,11 +955,22 @@ TERMINALS = (("x-terminal-emulator", "-e"), ("konsole", "-e"), ("gnome-terminal"
              ("kgx", "--"), ("xterm", "-e"))
 
 
-def terminal_argv(argv, environ=None, which=shutil.which):
-    """argv in a new terminal window (Linux, a display and one of TERMINALS), else None."""
+# The shell around the questions in a new terminal (terminal_argv's done=): it writes its process id to DONE.started
+# when it starts and the exit code to DONE when it ends, so that the launcher waits for the questions even when the
+# terminal program returns at once (gnome-terminal hands the window to its server); after a failure it keeps the
+# window open until Enter, so the last lines can be read.
+TERMINAL_WRAP = ('d=$0; echo $$ > "$d.started"; "$@"; rc=$?; if [ "$rc" != 0 ]; then printf "\\n%s" '
+                 '"Press Enter to close this window. "; read -r _; fi; echo "$rc" > "$d.tmp"; mv -f "$d.tmp" "$d"; exit "$rc"')
+
+
+def terminal_argv(argv, environ=None, which=shutil.which, done=None):
+    """argv in a new terminal window (Linux, a display and one of TERMINALS), else None. done: a file for
+    TERMINAL_WRAP's markers (wait for it with launch.run_in_terminal)."""
     environ = os.environ if environ is None else environ
     if not (environ.get("DISPLAY") or environ.get("WAYLAND_DISPLAY")):
         return None
+    if done:
+        argv = ["sh", "-c", TERMINAL_WRAP, done, *argv]
     for t, flag_ in TERMINALS:
         if which(t):
             return [t, flag_, *argv]

@@ -500,17 +500,28 @@ with tempfile.TemporaryDirectory() as tmp:
               f"Linux in a terminal: scripts/run.sh's question in this terminal: {ran}")
         launch.in_terminal = lambda: False
         oneq.pick_ui = lambda work, tty: None
-        oneq.terminal_argv = lambda argv: ["xterm", "-e", *argv]
-        check(launch.ask_first(str(lroot), A()) == 0 and ran[-1][:2] == ["xterm", "-e"],
+        terms = []
+        real_rit = launch.run_in_terminal
+        launch.run_in_terminal = lambda root_, argv: terms.append(argv) or 0
+        check(launch.ask_first(str(lroot), A()) == 0 and terms[-1] == ["sh", str(lroot / "scripts" / "run.sh")],
               "no terminal and no zenity or kdialog: the question in a new terminal")
-        oneq.terminal_argv = lambda argv: None
+        launch.run_in_terminal = real_rit
+        oneq.terminal_argv = lambda argv, done=None: None
         check(launch.ask_first(str(lroot), A()) is None, "nothing at all can be shown: None (the automatic search)")
 
         class Gui:
             infos = []
+            asked = []
 
             def info(self, text, error=False):
                 Gui.infos.append(text)
+
+            def yes_no(self, text):
+                Gui.asked.append(text)
+                return False
+
+            def progress(self):
+                return None
         oneq.pick_ui = lambda work, tty: Gui()
         oneq.choose = lambda ui, root, work, dlss=None: oneq.Choice("copy", {"path": "/g.iso"}, ["--copy", "/g.iso"])
         builds = []
@@ -520,6 +531,17 @@ with tempfile.TemporaryDirectory() as tmp:
         launch.run_build = lambda root, args, ui=None: (1, "RESULT ok=0 step=check", ["MISSING EBOOT.elf"])
         check(launch.ask_first(str(lroot), A()) == launch.FILE_MISSING and Gui.infos and
               "MISSING EBOOT.elf" in Gui.infos[-1], "a failed build is told in the window, with its code")
+
+        # once paths are saved (no question), a build with no terminal shows in the window's progress bar (it ran
+        # out of sight for 20 minutes)
+        (lroot / "work").mkdir(exist_ok=True)
+        (lroot / "work" / "paths.env").write_text("")
+        launch.run_build = lambda root, args, ui=None: builds.append((args, ui)) or (0, "RESULT ok=1 step=-", [])
+        check(launch.first_run(str(lroot), A()) == 0 and isinstance(builds[-1][1], Gui),
+              f"first_run with saved paths and no terminal: the window's progress: {builds[-1]}")
+        check(launch.update_build(str(lroot)) is True and builds[-1] == ([], builds[-1][1]) and
+              isinstance(builds[-1][1], Gui), "a rebuild after an update with no terminal: the window's progress too")
+        (lroot / "work" / "paths.env").unlink()
         oneq.choose = lambda ui, root, work, dlss=None: None
         check(launch.ask_first(str(lroot), A()) == launch.STOPPED, "Quit: stopped, nothing built")
         # notify(): on Linux with no terminal the text is shown in a window too (it went only to stderr before)
@@ -539,6 +561,53 @@ with tempfile.TemporaryDirectory() as tmp:
             setattr(launch, k, v)
         oneq.pick_ui, oneq.choose, oneq.terminal_argv = real_pick, real_choose, real_term
         launch.kzbuild.WINDOWS = os.name == "nt"
+
+    # the questions in a new terminal: waited for until they end, even when the terminal program returns at once
+    # (gnome-terminal: the launcher said "not built" while the question was still open)
+    done = lroot / "work" / "logs" / "terminal-done"
+
+    class Gone:
+        def __init__(self, argv, **kw):
+            Gone.argv = argv
+
+        def poll(self):
+            return 0
+    steps = []
+
+    def later(*writes):
+        todo = list(writes)
+
+        def sleep(_s):
+            steps.append(1)
+            if todo:
+                name, text = todo.pop(0)
+                pathlib.Path(str(done) + name).write_text(text)
+        return sleep
+    real_term = oneq.terminal_argv
+    oneq.terminal_argv = lambda argv, done=None: real_term(argv, {"DISPLAY": ":0"}, lambda t: t == "gnome-terminal",
+                                                           done)
+    try:
+        rc = launch.run_in_terminal(str(lroot), ["sh", "run.sh"], popen=Gone,
+                                    sleep=later((".started", "4242\n"), (".tmp", ""), ("", "0\n")), alive=lambda pid: True)
+        check(rc == 0 and Gone.argv[:5] == ["gnome-terminal", "--", "sh", "-c", oneq.TERMINAL_WRAP] and
+              Gone.argv[5] == str(done) and Gone.argv[6:] == ["sh", "run.sh"] and len(steps) >= 3,
+              f"a terminal that returns at once: waited for the questions' end: {rc} {Gone.argv}")
+        rc = launch.run_in_terminal(str(lroot), ["sh", "run.sh"], popen=Gone,
+                                    sleep=later((".started", "4242\n"), ("", "1\n")), alive=lambda pid: True)
+        check(rc == launch.NOT_PREPARED, "the questions failed: not prepared")
+        rc = launch.run_in_terminal(str(lroot), ["sh"], popen=Gone, sleep=later((".started", "4242\n")),
+                                    alive=lambda pid: False)
+        check(rc == launch.STOPPED, "the window closed during the questions: stopped")
+        rc = launch.run_in_terminal(str(lroot), ["sh"], popen=Gone, sleep=lambda s: None, start_wait=0)
+        check(rc is None, "the terminal never started the questions: None")
+    finally:
+        oneq.terminal_argv = real_term
+    # the wrapper itself, in sh: the markers, the exit code, and after a failure it waits for Enter
+    d2 = str(tmp / "wrap-done")
+    r = subprocess.run(["sh", "-c", oneq.TERMINAL_WRAP, d2, "sh", "-c", "exit 3"], input="\n", capture_output=True,
+                       text=True)
+    check(r.returncode == 3 and open(d2).read().strip() == "3" and open(d2 + ".started").read().strip().isdigit() and
+          "Press Enter" in r.stdout, f"the terminal wrapper: {r.returncode} {r.stdout!r}")
 
     # run_build with a progress window: the PROGRESS lines feed it, labelled by step
     class Proc:

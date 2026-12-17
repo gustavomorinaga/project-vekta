@@ -398,11 +398,22 @@ def stale_build(root):
     return None
 
 
+def window_ui(root):
+    """Linux with no terminal (the Steam Deck, a file manager): the zenity or kdialog UI whose progress window shows a
+    build, else None (Windows opens a console of its own; a terminal shows the bar)."""
+    if kzbuild.WINDOWS or in_terminal():
+        return None
+    import oneq
+    ui = oneq.pick_ui(os.path.join(root, "work"), False)
+    return ui if hasattr(ui, "progress") else None
+
+
 def update_build(root, run=subprocess.run):
     """--build-if-needed with a stale build: rebuild it; True when the game may start."""
     if not os.path.isfile(os.path.join(root, "work", "paths.env")):
         return first_run(root) == 0
-    rc, result, reasons = rebuild(root, run)
+    ui = window_ui(root)
+    rc, result, reasons = run_build(root, [], ui) if ui else rebuild(root, run)
     if rc == 0 and "ok=1" in result:
         return True
     why = "\n".join(reasons) or (result or f"exit {rc}")
@@ -848,6 +859,55 @@ def run_build(root, args, ui=None, popen=subprocess.Popen, run=subprocess.run):
     return rc, result, reasons
 
 
+def run_in_terminal(root, argv, popen=None, sleep=time.sleep, start_wait=20.0, alive=None):
+    """argv (the first run's console questions) in a new terminal window (oneq.terminal_argv with its markers),
+    waited for until the questions end, even when the terminal program returns at once (gnome-terminal): 0 when
+    built, else kz_exit.h's code; None when no terminal could be opened or it never started the questions."""
+    import oneq
+    done = os.path.join(root, "work", "logs", "terminal-done")
+    os.makedirs(os.path.dirname(done), exist_ok=True)
+    for f in (done, done + ".started"):
+        if os.path.exists(f):
+            os.remove(f)
+    term = oneq.terminal_argv(argv, done=done)
+    if not term:
+        return None
+    alive = alive or _pid_alive
+    try:
+        p = (popen or subprocess.Popen)(term, cwd=root)
+    except OSError:
+        return None
+    t0 = time.monotonic()
+    while not os.path.exists(done):
+        if os.path.exists(done + ".started"):
+            try:
+                with open(done + ".started", encoding="ascii") as f:
+                    pid = int(f.read().strip() or 0)
+            except (OSError, ValueError):
+                pid = 0
+            if pid and not alive(pid) and not os.path.exists(done):
+                return STOPPED   # the window was closed while the questions were open
+        elif p.poll() is not None and time.monotonic() - t0 > start_wait:
+            return None
+        sleep(0.5)
+    try:
+        with open(done, encoding="ascii") as f:
+            rc = int(f.read().strip() or 1)
+    except (OSError, ValueError):
+        rc = 1
+    return 0 if rc == 0 else (STOPPED if rc == 130 else NOT_PREPARED)
+
+
+def _pid_alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+
+
 def ask_first(root, a=None):
     """The launcher's first start with nothing given or saved: the one question (oneq.choose) in the system's own
     window (WinUi on Windows; zenity or kdialog on Linux with no terminal), or the first run's console questions in
@@ -870,11 +930,11 @@ def ask_first(root, a=None):
     if ui == "console":
         return console(questions)
     if ui is None:
-        term = oneq.terminal_argv(questions)
-        return console(term) if term else None
+        return run_in_terminal(root, questions)
     choice = oneq.choose(ui, root, work, dlss=dlss_question(root, ui))
-    if getattr(ui, "failed", False):   # PowerShell could not show its window: the console's questions
-        return console(questions)
+    if getattr(ui, "failed", False):
+        # PowerShell, zenity or kdialog could not show its window: the console's questions (a new terminal on Linux)
+        return console(questions) if kzbuild.WINDOWS else run_in_terminal(root, questions)
     if choice is None:
         return STOPPED
     args = choice.args + (["--jobs", str(a.jobs)] if getattr(a, "jobs", None) else [])
@@ -899,7 +959,8 @@ def first_run(root, a=None):
         if rc is not None:
             return rc
     args = firstrun_args(root, a)
-    rc, result, reasons = run_build(root, args)
+    # Linux with no terminal: the build in zenity's or kdialog's progress window (it ran out of sight before)
+    rc, result, reasons = run_build(root, args, window_ui(root))
     if rc == 0 and "ok=1" in result:
         return 0
     step = re.search(r"step=(\S+)", result)
