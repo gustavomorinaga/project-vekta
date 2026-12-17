@@ -390,6 +390,77 @@ lc = (ROOT / "installer" / "launcher" / "launcher.c").read_text()
 check('#include "../../port/kz1hd/cpu_level.h"' in lc and 'L"--cpu-check"' in lc and "return kz_cpu_level();" in lc,
       "the launcher's --cpu-check exits with port/kz1hd/cpu_level.h's level")
 
+# Quote: one argument for the Microsoft C runtime's command-line rules (the bundled Python's argv). A backslash
+# before the closing quote escapes it, so the trailing backslashes are doubled: a drive's root (E:\) as the answer
+# or the install folder broke the whole line (review M4). The Pascal is checked statement for statement against this
+# mirror, and the mirror against the C runtime's rules.
+QUOTE_PAS = """function Quote(S: String): String;
+var
+  I: Integer;
+begin
+  I := Length(S);
+  while (I > 0) and (S[I] = '\\') do begin
+    S := S + '\\';
+    I := I - 1;
+  end;
+  Result := '"' + S + '"';
+end;"""
+
+
+def quote(s):
+    i = len(s)
+    while i > 0 and s[i - 1] == "\\":
+        s += "\\"
+        i -= 1
+    return '"' + s + '"'
+
+
+def crt_argv(line):
+    """The Microsoft C runtime's split of a command line (2008 and later rules), as Python's argv gets it."""
+    args, cur, quoted, have, i = [], [], False, False, 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\":
+            n = 0
+            while i < len(line) and line[i] == "\\":
+                n, i = n + 1, i + 1
+            if i < len(line) and line[i] == '"':
+                cur.append("\\" * (n // 2))
+                if n % 2:
+                    cur.append('"')
+                    i += 1
+            else:
+                cur.append("\\" * n)
+            have = True
+            continue
+        if c == '"':
+            if quoted and line[i + 1:i + 2] == '"':
+                cur.append('"')
+                i += 2
+                continue
+            quoted, have = not quoted, True
+        elif c in " \t" and not quoted:
+            if have:
+                args.append("".join(cur))
+            cur, have = [], False
+        else:
+            cur.append(c)
+            have = True
+        i += 1
+    if have:
+        args.append("".join(cur))
+    return args
+
+
+iss_lf = iss.decode().replace("\r\n", "\n")
+check(QUOTE_PAS in iss_lf, "vekta.iss's Quote is the one this test mirrors (trailing backslashes doubled)")
+for path in ("E:\\", "C:\\Games\\Killzone HD\\", "D:\\a b", "C:\\x\\\\", "F:\\Killzone HD.iso", ""):
+    line = quote("C:\\T\\rp\\oneq.py") + " check " + quote(path) + " --root " + quote("E:\\") + " --out " + \
+        quote("C:\\T\\answer.txt")
+    want = ["C:\\T\\rp\\oneq.py", "check", path, "--root", "E:\\", "--out", "C:\\T\\answer.txt"]
+    check(crt_argv(line) == want, f"Quote: {path!r} comes back whole: {crt_argv(line)}")
+check(crt_argv('"E:\\" --out "x"') != ["E:\\", "--out", "x"], "without the doubling a drive's root breaks the line")
+
 # Pascal Script needs a routine declared (or declared `forward`) before its first use; the compile on Windows is the
 # only other check (#202: GameProblem called HasIso, defined further down, and ISCC stopped)
 iss_text = iss.decode()

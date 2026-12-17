@@ -274,8 +274,18 @@ begin
   Result := not BuildSucceeded;
 end;
 
+{ One command-line argument in double quotes, read back whole by the Microsoft C runtime (Python's argv): a
+  backslash right before the closing quote would escape it (E:\ gave E:" and the rest of the line), so the trailing
+  backslashes are doubled. Paths hold no double quote (Windows refuses it in a name). }
 function Quote(S: String): String;
+var
+  I: Integer;
 begin
+  I := Length(S);
+  while (I > 0) and (S[I] = '\') do begin
+    S := S + '\';
+    I := I - 1;
+  end;
   Result := '"' + S + '"';
 end;
 
