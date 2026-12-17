@@ -15,8 +15,11 @@
 # route was recorded with, as the mouse look is replayed through mouse_invert/mouse_yaw/mouse_pitch and the FOV
 # changes what the AI sees), ROUTE_SAVE (default: <route>.profile beside the route, if there is one), WIN=1 (a window),
 # EXTRA_ENV="VAR=value ..." (more variables for the game), TOP_AT (seconds into the replay for the snapshot of the
-# other processes' CPU, default 40). Beside the log: <out>.run.json (tools/perf/run_manifest.py: commit, binary
-# hash, GPU and driver, the session header). The game runs as <binary dir>/KZ1HD-perf so that scripts which clean up with
+# other processes' CPU, default 40), SHOTS=<n> (default unset: no frames; the frames tools/perf/shots_compare.py
+# compares: every n route frames KZ_ROUTE_SHOTS raises <out>.trig and PS3RECOMP_VK_DUMP_TRIGGER dumps the presents
+# made while it is there into <out>.shots/, numbered by present; headless they are the 1280x720 internal frame, not
+# the window's). Beside the log: <out>.run.json (tools/perf/run_manifest.py: commit, binary hash, GPU and driver, the
+# session header). The game runs as <binary dir>/KZ1HD-perf so that scripts which clean up with
 # pkill -x KZ1HD leave it alone; only this script's own PID is ever killed.
 set -u
 bin=$(readlink -f "$1"); route=$2; n=$3; out=$(readlink -m "$4")
@@ -30,7 +33,12 @@ V=$KZ_VFS
 [ -n "${ROUTE_SAVE:-}" ] && [ -d "$ROUTE_SAVE" ] || { echo "ROUTE_SAVE: a savedata folder"; exit 1; }
 [ "$(readlink -f "$V")" != "$(readlink -f "$KZ_WORK/vfs")" ] || { echo "KZ_VFS is the player's vfs: use a test copy"; exit 1; }
 log=$out.log
-pad=$(mktemp); trap 'rm -f "$pad"' EXIT
+pad=$(mktemp); trap 'rm -f "$pad" "$out.trig"' EXIT
+shots=
+if [ -n "${SHOTS:-}" ]; then
+    rm -rf "$out.shots"; mkdir -p "$out.shots"
+    shots="KZ_ROUTE_SHOTS=$out.trig,$SHOTS PS3RECOMP_VK_DUMP_TRIGGER=$out.trig PS3RECOMP_VK_DUMP=$out.shots/%06u.ppm"
+fi
 D=$V/gamedata/dev_hdd0/home/00000001/savedata
 sd=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import edition_map as e
 print(e.sfo_fields(sys.argv[2]).get("SAVEDATA_DIRECTORY", ""))' "$KZ_ROOT/tools" "$ROUTE_SAVE/PARAM.SFO")
@@ -45,7 +53,7 @@ mkdir -p "$V/route/bin"; ln -sfn "$V/PS3_GAME/USRDIR/EBOOT.elf" "$V/route/bin/EB
 env KZ_ROUTE_PLAY="$route" KZ_ROUTE_EXIT=1 KZ_ROUTE_LOOSE=1 KZ_TICK_HZ="$hz" KZ_GUEST_VBLANK_HZ="$hz" \
   KZ_STATS=1 PAD_FILE="$pad" PS3_VERBOSE=0 AUDIO_RATE=1 PS3RECOMP_VK_WINDOW=${WIN:-0} \
   GCM_PARK_SKIP=1 PS3RECOMP_VK_GUEST_PROGRAMS=1 \
-  ${EXTRA_ENV:-} "$run" "$V/route/bin/EBOOT.elf" > "$log" 2>&1 &
+  $shots ${EXTRA_ENV:-} "$run" "$V/route/bin/EBOOT.elf" > "$log" 2>&1 &
 pid=$!
 echo "$pid" > "$out.pid"
 for _ in $(seq 120); do grep -aq "descriptor 2:" "$log" 2>/dev/null && break; kill -0 $pid 2>/dev/null || break; sleep 1; done
