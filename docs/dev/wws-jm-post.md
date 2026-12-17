@@ -135,8 +135,9 @@ getters `0x110CE0` and `0x110D18`) still return at once. Their loop (`0x679F8`) 
 done; the empty list meets its list test, but it also needs bytes `+0x20` (contention) and `+0x23` (ready count) of
 `cellSpursGetWorkloadInfo` for `jm_post` to be 0. They were 0 in four snapshots, all taken with jobs pushed; with no
 push at all this is inferred (re-kb note 36, U2). If either byte stays non-zero, those waits never end: a hang, not a
-timing change. The change stays out of a release until a B-side snapshot and a menu and level run show the waits
-return. With nothing ever published, `QueueGroup` never writes the group headers or barrier words, so they keep what
+timing change. Run 2026-12-17: the main menu, 3.4 min of Level 1 and ten replays of the Level 1 and Level 9 routes
+with nothing published, no hang, the quit line counting 492843 `QueueGroup` calls left unpublished; the
+workload-info snapshot with no push at all was not taken. With nothing ever published, `QueueGroup` never writes the group headers or barrier words, so they keep what
 PostChain::Build `0x10E9F8` and Create `0x110604` left; the port-1 gate is no longer taken there. ASSUMPTION: nothing
 outside the job manager reads the headers or barrier words; no other reader was found in re-kb. Not yet checked in a
 game run.

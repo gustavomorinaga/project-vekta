@@ -28,7 +28,8 @@
  * holding port 1's gate, inside func_00067ADC, no longer delays the caller). ASSUMPTION: nothing outside the job
  * manager reads the group header or barrier word; in re-kb the groups
  * are reached only through PostChain +0x164 (PostChain::Build 0x10E9F8, Create 0x110604, func_00110E74), and the other
- * users of gPostChain (0x8285A0) wait on the port (func_00067ADC), not on a group. Not checked in a run.
+ * users of gPostChain (0x8285A0) wait on the port (func_00067ADC), not on a group. Run 2026-12-17:
+ * menus, Level 1 and the Level 1 and Level 9 routes, no hang.
  *
  * KZ_POST_QUEUE=1 publishes them as before (A/B runs, KZ_JM_LOG). Read once. KZ_JM_SKIP=0, KZ_MLAA=spu (which sets
  * KZ_JM_SKIP=0 unless it is set), KZ_JM_SKIP_US=<us> and KZ_JM_HLE=0 always publish (kz_jm_post_skipped).
