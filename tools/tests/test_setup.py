@@ -35,15 +35,29 @@ def check(cond, what):
 iss = (ROOT / "installer" / "vekta.iss").read_bytes()
 check(b"\r\n" in iss and b"\n" not in iss.replace(b"\r\n", b""), "vekta.iss has CRLF line endings")
 text = iss.decode()
-# tools\release\intake.py and precheck.py: the install plan's packages 1 and 2, whose contract tools/release/oneq.py
-# uses; they are merged before this branch, which names them so that its own test runs before they are there
-CONTRACT = {"tools\\release\\intake.py", "tools\\release\\precheck.py"}
+# Every payload file the script names is one assemble_payload.py puts there: a file rule's destination, or a file
+# under a tree rule's (RULES as they are when this runs: a module dropped from the downloads fails here, review B1)
+dests = {dst: (src, kind, opts) for src, dst, kind, opts in ap.RULES + ap.RULES_WINDOWS}
+
+
+def in_payload(ref):
+    rel = ref.replace("\\", "/")
+    if rel in dests:
+        return dests[rel][1] == "file"
+    for dst, (src, kind, opts) in dests.items():
+        if kind == "tree" and rel.startswith(dst + "/"):
+            inner = rel[len(dst) + 1:]
+            # the patched ps3recomp is made by tools/ps3recomp-patched.sh; .patchset is written there
+            return src == ap.TOOLKIT or (ROOT / src / inner).is_file() and not any(
+                ap.skipped(part, opts, i < inner.count("/")) for i, part in enumerate(inner.split("/")))
+    return False
+
+
 for ref in re.findall(r'\{#Payload\}\\\\?([^"\s;]+)', text):
     # work\toolchain-cache\python: the bundled Python assemble_payload.py fetches into the Windows payload (run.cmd's)
     # {#LauncherExe}: Project Vekta.exe, which assemble_payload.py --launcher puts at the payload's root
-    check(ref in ("*", "VERSION", "LICENSE", "{#LauncherExe}") or ref.startswith("work\\toolchain-cache\\python\\")
-          or (ROOT / ref.replace("\\", "/")).exists() or ref in CONTRACT,
-          f"vekta.iss names a payload file the payload has: {ref}")
+    check(ref in ("*", "{#LauncherExe}") or ref.startswith(ap.CACHE.replace("/", "\\") + "\\python\\")
+          or in_payload(ref), f"vekta.iss names a payload file assemble_payload.py puts there: {ref}")
 check('Source: "{#Payload}\\work\\ps3recomp-patched\\.patchset"' in text,
       "vekta.iss names .patchset itself (a wildcard skips hidden files)")
 check('#define LauncherExe "Project Vekta.exe"' in text, "vekta.iss starts the launcher assemble_payload ships")
