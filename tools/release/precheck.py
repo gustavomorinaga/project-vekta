@@ -316,6 +316,8 @@ def check_space(f, root, work, game, need_bytes):
         d["what"].append(what)
     worst, details, fix = "ok", [], ""
     for d in drives.values():
+        if "work folder" in d["what"]:
+            mine = d
         if not d["need"]:
             continue
         free = d["free"]
@@ -330,7 +332,10 @@ def check_space(f, root, work, game, need_bytes):
         elif free < d["need"] + SPACE_MARGIN and worst == "ok":
             worst = "warn"
             fix = f"Free some more space on {d['name']}: the install needs about {gb(d['need'])} and leaves little."
-    return item("space", worst, "; ".join(details) or "nothing to write", fix)
+    out = item("space", worst, "; ".join(details) or "nothing to write", fix)
+    if work:   # the numbers the install's confirmation shows (tools/release/oneq.py): the work folder's drive
+        out.update(need=mine["need"], free=mine["free"])
+    return out
 
 
 def check_memory(f):

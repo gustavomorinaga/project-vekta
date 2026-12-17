@@ -30,7 +30,7 @@ def check(cond, what):
         fails += 1
 
 
-GB = 1000 ** 3
+GB = oneq.GB
 
 
 class FakeIntake:
@@ -194,7 +194,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # ---- the confirmation
     ident = {"kind": "disc-us", "edition": "trilogy-us", "title": "NPUA80856", "need_rpcs3": 1, "need_bytes": 7 * GB}
-    lines, probs = oneq.confirmation(ident, download=83306630, free=100 * GB, need=8.6 * GB, machine_=(4, 12 * GB, 4))
+    lines, probs = oneq.confirmation(ident, download=83306630, space=(8.6 * GB, 100 * GB), machine_=(4, 12 * GB, 4))
     check(lines == ["Found: Killzone HD from the Killzone Trilogy disc (USA) (NPUA80856), from a copy of the Killzone "
                     "Trilogy disc.",
                     "Download: the official RPCS3 (83 MB) from RPCS3's GitHub page. It opens your copy's files for "
@@ -202,16 +202,16 @@ with tempfile.TemporaryDirectory() as tmp:
                     "Space: 8.6 GB needed, 100.0 GB free.",
                     "Time: about 8 to 20 minutes on this PC (4 cores, 12 GB of free memory). Longer on a hard disk. "
                     "You can stop and go on later."] and probs == [], f"the confirmation, line by line: {lines}")
-    lines, probs = oneq.confirmation(ident, download=0, free=3 * GB, need=8.6 * GB, checks=[
+    lines, probs = oneq.confirmation(ident, download=0, space=(8.6 * GB, 3 * GB), checks=[
+        {"item": "space", "status": "fail", "fix": "Free at least 5.6 GB on C:, then start again."},
         {"item": "vulkan", "status": "warn", "fix": "Install your graphics card's driver."},
         {"item": "path", "status": "fail", "fix": "Move the folder out of OneDrive."},
         {"item": "cpu", "status": "ok", "fix": ""}])
-    check(not any(ln.startswith("Download") for ln in lines) and
-          "Space: 8.6 GB needed, only 3.0 GB free. Free up 5.6 GB and try again." in probs and
-          "Problem: Move the folder out of OneDrive." in probs and
-          "Warning: Install your graphics card's driver." in lines and
-          "Warning: Install your graphics card's driver." not in probs and len(probs) == 2,
-          f"no download line without one; too little space and a failed check stop it, a warning does not: {lines}")
+    check(not any(ln.startswith("Download") for ln in lines) and "Space: 8.6 GB needed, 3.0 GB free." in lines and
+          probs == ["Problem: Free at least 5.6 GB on C:, then start again.", "Problem: Move the folder out of OneDrive."]
+          and "Warning: Install your graphics card's driver." in lines,
+          f"no download line without one; the PC check's failed items (too little space too) stop it, a warning does "
+          f"not: {lines}")
     # the estimate: the jobs firstrun.py would run (cores and free memory), against the measured installs
     check([oneq.estimate(j) for j in (16, 8, 7, 4, 3, 2, 1, 0)] ==
           [(4, 8), (4, 8), (8, 20), (8, 20), (15, 25), (15, 25), (20, 30), (20, 30)],
@@ -226,9 +226,44 @@ with tempfile.TemporaryDirectory() as tmp:
     lines, probs = oneq.summarise(root, work, {"kind": "iso", "edition": "eu", "title": "BCES01743", "need_rpcs3": 1,
                                                "need_bytes": 4 * GB})
     check(any(ln.startswith("Download: the official RPCS3 (37 MB)") for ln in lines) and
-          any("Space: 5.6 GB needed" in ln for ln in lines) and lines[-1].startswith("Warning: GitHub"),
-          f"summarise: intake's need_bytes and the build's 1.6 GB, the download, the PC check: {lines}")
+          not any(ln.startswith("Space:") for ln in lines) and lines[-1].startswith("Warning: GitHub"),
+          f"summarise: the download, the PC check; no space line of its own without the check's: {lines}")
     FakePrecheck.items = []
+    # the real precheck.py: the space is counted once (intake's need_bytes passed as they are, the check adds the
+    # build's own), in one unit; 10 GB free and 6 GB for the route is enough (it was "9.2 GB needed, 10.0 GB free" and
+    # then "Free at least 1.8 GB", with Install blocked)
+    import precheck as real_precheck  # noqa: E402
+
+    class Facts(real_precheck.Facts):
+        def system(self):
+            return "windows"
+
+        def drive(self, path):
+            return "C:"
+
+        def drive_name(self, path):
+            return "C:"
+
+        def free_bytes(self, path):
+            return 10 * GB
+
+        def drive_kind(self, path):
+            return "fixed"
+
+        def place_problems(self, root, work):
+            return []
+    real_check = real_precheck.check
+    oneq.precheck = lambda: real_precheck
+    real_precheck.check = lambda root, work, game=None, need_bytes=None, online=False: real_check(
+        root, work, game, need_bytes, online, only=["space"], facts=Facts())
+    try:
+        lines, probs = oneq.summarise(root, work, {"kind": "iso", "edition": "eu", "need_rpcs3": 1,
+                                                   "need_bytes": 6 * GB})
+    finally:
+        real_precheck.check = real_check
+        oneq.precheck = lambda: FakePrecheck
+    check("Space: 9.0 GB needed, 10.0 GB free." in lines and probs == [],
+          f"the real PC check: intake's 6 GB plus the build's 3 GB, 10 GB free, nothing blocks: {lines} {probs}")
 
     # ---- which window
     zen = lambda t: t == "zenity"   # noqa: E731

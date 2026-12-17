@@ -40,7 +40,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
-GB = 1000 ** 3
+GB = 1 << 30   # one unit for every size shown, the PC check's (precheck.py): "GB" as Windows' Explorer counts them
 
 # ------------------------------------------------------------------------------------------------- the words
 QUESTION = "Where is your game?"
@@ -68,9 +68,6 @@ KINDS = {"installed": "an installed game folder", "disc-us": "a copy of the Kill
          "pkg-store": "a PlayStation Store package (.pkg)", "iso": "a disc image (.iso)",
          "rpcs3-listed": "a disc in your RPCS3's game list", "decrypted": "your decrypted files",
          "saved": "the files you used last time"}
-# Room the build itself takes in work/ besides what the copy's route needs (intake's need_bytes): the lift, the
-# libraries and the program, about 1.6 GB (installer/vekta.iss ExtraDiskSpaceRequired says the same).
-BUILD_BYTES = 1600 * 1000 ** 2
 # The first install's time, measured: a fast Windows PC 238 s (2026-11-21; 7 check, 49 lift, 60 data, 121 compile),
 # the Linux desktop (VADER) 5 to 7 minutes, a Steam Deck about 20 minutes (#209: 4 cores, so 4 jobs) and a VM with 4
 # cores, 8 GB and a hard disk 22 to 24 minutes (#134: one job). By the jobs firstrun.py would run (jobs_for: physical
@@ -191,20 +188,6 @@ def estimate_line(cores, free, jobs):
             "You can stop and go on later.")
 
 
-def free_bytes(path):
-    """Free bytes on the drive of path (its nearest folder that exists), or None."""
-    p = os.path.abspath(path)
-    while p and not os.path.isdir(p):
-        up = os.path.dirname(p)
-        if up == p:
-            return None
-        p = up
-    try:
-        return shutil.disk_usage(p).free
-    except OSError:
-        return None
-
-
 def run_precheck(root, work, game=None, need_bytes=None):
     """precheck.check()'s items as [{"item", "status", "fix"}]; [] when it is not there or stops."""
     m = precheck()
@@ -216,17 +199,20 @@ def run_precheck(root, work, game=None, need_bytes=None):
         print(f"oneq: the PC check stopped: {type(e).__name__}: {e}", file=sys.stderr)
         return []
     return [{"item": i.get("item") or i.get("id", ""), "status": i.get("status", "ok"),
-             "fix": i.get("fix") or i.get("text") or i.get("message", "")} for i in items or []]
+             "fix": i.get("fix") or i.get("text") or i.get("message", ""), "need": i.get("need"),
+             "free": i.get("free")} for i in items or []]
 
 
 def gb(n):
     return f"{n / GB:.1f} GB"
 
 
-def confirmation(ident, *, download=0, free=None, need=0, machine_=None, checks=(), extra=()):
+def confirmation(ident, *, download=0, space=None, machine_=None, checks=(), extra=()):
     """(lines, problems) for the confirmation: what was found, what is downloaded (only when download > 0), the space,
     the time, then the PC check's warnings. problems are the lines that stop the install (a failed check, too little
-    space); the player fixes them and answers again. extra: more download lines (DLSS, the build tools)."""
+    space among them); the player fixes them and answers again. space: (bytes needed, bytes free or None) of the work
+    folder's drive, as the PC check's space item counted them (it also says when they are too few). extra: more
+    download lines (DLSS, the build tools)."""
     lines, problems = [], []
     kind = KINDS.get(ident.get("kind"), "your copy")
     lines.append(f"Found: {edition_text(ident)}, from {kind}.")
@@ -234,13 +220,10 @@ def confirmation(ident, *, download=0, free=None, need=0, machine_=None, checks=
         lines.append(f"Download: the official RPCS3 ({download / 1e6:.0f} MB) from RPCS3's GitHub page. "
                      "It opens your copy's files for the port. It is not installed anywhere else.")
     lines += list(extra)
-    if free is not None:
-        if free < need:
-            p = f"Space: {gb(need)} needed, only {gb(free)} free. Free up {gb(need - free)} and try again."
-            lines.append(p)
-            problems.append(p)
-        else:
-            lines.append(f"Space: {gb(need)} needed, {gb(free)} free.")
+    if space:
+        need, free = space
+        lines.append(f"Space: {gb(need)} needed, {gb(free)} free." if free is not None else
+                     f"Space: about {gb(need)} needed.")
     if machine_:
         lines.append(estimate_line(*machine_))
     for c in checks:
@@ -255,7 +238,7 @@ def confirmation(ident, *, download=0, free=None, need=0, machine_=None, checks=
 
 def summarise(root, work, ident, extra=(), checks=None):
     """confirmation() for this PC: the download, the free space in work/, the time and the PC check."""
-    need = int(ident.get("need_bytes") or 0) + BUILD_BYTES
+    need = int(ident.get("need_bytes") or 0)   # intake's bytes for the copy's route; the PC check adds the build's
     try:
         download = rpcs3_download(work, ident)
     except (ImportError, OSError, KeyError):
@@ -266,8 +249,9 @@ def summarise(root, work, ident, extra=(), checks=None):
         mach = None
     if checks is None:
         checks = run_precheck(root, work, game=ident.get("path"), need_bytes=need)
-    return confirmation(ident, download=download, free=free_bytes(work), need=need, machine_=mach, checks=checks,
-                        extra=extra)
+    sp = next((c for c in checks if c.get("item") == "space" and c.get("need")), None)
+    return confirmation(ident, download=download, space=(sp["need"], sp.get("free")) if sp else None, machine_=mach,
+                        checks=checks, extra=extra)
 
 
 # ----------------------------------------------------------------------------------------------------- the flow

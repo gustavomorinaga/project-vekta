@@ -285,7 +285,11 @@ with tempfile.TemporaryDirectory() as tmp:
             return {"status": "ok", "game": str(game), "eboot": str(game / "EBOOT.elf"),
                     "psarc": str(game / "data_ps3.psarc"), "problems": []}
     real_intake, real_pre = oneq.intake, oneq.precheck
-    oneq.intake, oneq.precheck = (lambda: FakeIntake), (lambda: None)
+    class FakePre:   # precheck.py's space item: the work folder's drive, as the confirmation shows it
+        @staticmethod
+        def check(root, work, game=None, need_bytes=None, online=False):
+            return [{"item": "space", "status": "ok", "detail": "", "fix": "", "need": 9 << 30, "free": 99 << 30}]
+    oneq.intake, oneq.precheck = (lambda: FakeIntake), (lambda: FakePre)
     real_license = firstrun.fetch_license
     firstrun.fetch_license = lambda c: str(tmp / "LICENSE.txt")   # no network in a test
     asked = []
