@@ -75,6 +75,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check(launch.firstrun_args(str(root), s_, {}) == ["--copy", "/dl/game.pkg", "--rap", "/dl/licence.rap"],
           f"--game with --rap: --copy and --rap: {launch.firstrun_args(str(root), s_, {})}")
     s_ = A()
+    s_.game, s_.rpcs3 = "/games/NPUA80856", "/emu/rpcs3"
+    check(launch.firstrun_args(str(root), s_, {}) == ["--game", "/games/NPUA80856", "--rpcs3", "/emu/rpcs3"],
+          f"--game with --rpcs3 DIR: both, the RPCS3 the player named is not dropped: "
+          f"{launch.firstrun_args(str(root), s_, {})}")
+    s_ = A()
     s_.copy = "/dl/kz.iso"
     check(launch.firstrun_args(str(root), s_, {}) == ["--copy", "/dl/kz.iso"], "--copy passes on")
     check(launch.firstrun_args(str(root), g, {"KZ_EBOOT": "/e.elf"}) == ["--game", "/games/NPUA80856"],

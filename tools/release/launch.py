@@ -687,7 +687,10 @@ def firstrun_args(root, a, environ=None):
     environ = os.environ if environ is None else environ
     game, disc = getattr(a, "game", None), getattr(a, "disc", None)
     copy, rap = getattr(a, "copy", None), getattr(a, "rap", None)
-    if game and not copy and not disc and not getattr(a, "eboot", None) and not environ.get("KZ_EBOOT"):
+    # --game X --rpcs3 DIR keeps both: the game in that RPCS3 (firstrun.py's --rpcs3 way, which reads the hint); a
+    # --copy would drop the RPCS3 the player named
+    if game and not copy and not disc and not getattr(a, "eboot", None) and not environ.get("KZ_EBOOT") and \
+            not getattr(a, "rpcs3", None):
         game, copy = None, game
     out = []
     for name, _ in INPUTS:
