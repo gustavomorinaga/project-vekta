@@ -1026,7 +1026,9 @@ begin
       CheckCopy;
       Result := False;
     end else if not CopyOK then begin
-      if CopyProblem <> '' then MsgBox(CopyProblem, mbError, MB_OK);
+      { the player fixed the problem (freed space, closed programs) and presses again: look again first }
+      CheckCopy;
+      if not CopyOK and (CopyProblem <> '') then MsgBox(CopyProblem, mbError, MB_OK);
       Result := False;
     end;
   end;

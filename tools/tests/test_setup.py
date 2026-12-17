@@ -138,6 +138,11 @@ check(all(f"ResultValue(Lines, '{k}')" in text for k in ("result", "need_rap", "
 rap_if = re.search(r"if \(ResultValue\(Lines, 'need_rap'\) = '1'\) and(.*?)then begin", text, re.S)
 check(rap_if and "ResultValue(Lines, 'code') = 'no_rap'" in rap_if.group(1) and "GetOpenFileName('The licence file (.rap)"
       in text[rap_if.end():rap_if.end() + 400], "the page asks for the .rap on code=no_rap, whatever the result")
+# Pressed again after a problem: the copy and the PC are looked at again before the problem is shown (review M3)
+nbc = text[text.index("function NextButtonClick("):text.index("function ShouldSkipPage(")]
+again = nbc[nbc.index("end else if not CopyOK then begin"):]
+check(again.index("CheckCopy;") < again.index("MsgBox(CopyProblem") and "if not CopyOK and (CopyProblem <> '')" in again,
+      "pressed again after a problem, the page checks again before it shows the problem")
 src = (ROOT / "tools/release/firstrun.py").read_text()
 for opt in ("root", "status-file", "stop-file", "save-paths"):
     check(f'"--{opt}"' in src, f"firstrun.py has --{opt}")
