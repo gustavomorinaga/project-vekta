@@ -5,6 +5,7 @@ tools/tests/test_patch_series.py
 tools/tests/test_features.py
 tools/tests/test_switches.py
 tools/tests/test_report_json.py
+tools/tests/test_presentmon_csv.py
 tools/tests/test_website.py
 tools/tests/test_site.py
 tools/tests/test_site_images.py
@@ -78,6 +79,7 @@ tools/tests/test_blend_state.sh
 tools/tests/test_script_rate.sh
 tools/tests/test_tick_rate.sh
 tools/tests/test_win_dpi.sh
+tools/tests/test_perf_threads.sh
 tools/tests/test_fit_scale.sh
 tools/tests/test_hud_layout.sh
 tools/tests/test_pc_rates.sh
@@ -118,3 +120,4 @@ tools/tests/test_vk_wsi.sh
 tools/tests/test_vk_pcache_lock.sh
 tools/tests/test_vk_pcache_saved.sh
 tools/tests/test_savedata_autosave2.sh
+tools/tests/test_menu_bg_classify.py
