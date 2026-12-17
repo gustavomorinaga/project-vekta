@@ -18,6 +18,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
 import launch  # noqa: E402
+import rpcs3_disc  # noqa: E402
 import rpcs3_import  # noqa: E402
 
 fails = 0
@@ -114,6 +115,8 @@ H = rpcs3_import.HELP
 cases = [("check", ["MISSING  EBOOT.elf (required): nothing at x"], 1, launch.FILE_MISSING),
          ("check", ["WRONG    EBOOT.elf: encrypted"], 1, launch.FILE_MISSING),
          ("check", ["DIFFERENT EBOOT.elf: SHA-256 1234..."], 1, launch.WRONG_EDITION),
+         ("copy", ["intake: " + rpcs3_disc.HELP["psn_pkg"]], 1, launch.FILE_MISSING),
+         ("copy", ["intake: " + rpcs3_disc.HELP["eu_pkg"]], 1, launch.FILE_MISSING),
          ("check", ["FAIL CPU: this build of Project Vekta needs a CPU with x86-64-v3"], 1, launch.EXIT_CPU),
          ("rpcs3", ["your RPCS3 cannot be used: " + H["not_found"]], 1, launch.NO_RPCS3),
          ("rpcs3", ["your RPCS3 cannot be used: " + H["no_exe"]], 1, launch.NO_RPCS3),

@@ -1250,7 +1250,9 @@ def pc_check(c, a, note=None):
     except Exception as e:   # noqa: BLE001  (a check that cannot answer never stops an install)
         note(f"precheck: not run: {type(e).__name__}: {e}")
         return []
-    resumed = os.path.isfile(os.path.join(c.work, PATHS_FILE))
+    prep = os.path.join(c.work, "prep")
+    # an earlier run's files are in work/ already (its paths saved, or a copy step stopped halfway in work/prep)
+    resumed = os.path.isfile(os.path.join(c.work, PATHS_FILE)) or (os.path.isdir(prep) and any(os.scandir(prep)))
     out = []
     for i in items:
         status = i.get("status")

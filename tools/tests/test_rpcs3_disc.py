@@ -334,12 +334,13 @@ with tempfile.TemporaryDirectory() as tmp:
                        "dlss": None})()
     args = launch.firstrun_args(str(tmp), a, environ={})
     check(args == ["--disc", str(disc), "--jobs", "4"], f"the launcher passes --disc on, over --rpcs3: {args}")
-    check(launch.classify("disc", [rd.HELP["psn_pkg"]], 1) == launch.WRONG_EDITION, "the Store package: edition code")
+    check(launch.classify("disc", [rd.HELP["psn_pkg"]], 1) == launch.FILE_MISSING,
+          "the Store package without its .rap: answer the question again (72)")
     check(launch.classify("data", ["the game did not pass the key of its data archive within 300 s"], 1)
           == launch.EXIT["NO_DATA_KEY"][0] and launch.classify("data", [], 130) == launch.STOPPED,
           "a failed data step: its own code (79), a stop still a stop")
     check(launch.classify("disc", [rd.HELP["no_pkg"]], 1) == launch.FILE_MISSING, "no package: the missing-file code")
-    check(launch.classify("disc", [rd.HELP["eu_pkg"]], 1) == launch.WRONG_EDITION, "the EU package: edition code")
+    check(launch.classify("disc", [rd.HELP["eu_pkg"]], 1) == launch.FILE_MISSING, "the EU package: answer again (72)")
     check("--disc" in launch.parser().format_help(), "the launcher takes --disc")
 
 # ---- unpacking RPCS3's Windows build (#202: 7-Zip installed on D:, Windows 10's tar cannot open the .7z)

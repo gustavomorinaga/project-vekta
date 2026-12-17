@@ -750,8 +750,10 @@ def classify(step, reasons, rc, timed_out=False):
         return NO_RPCS3
     if step == "data":
         return EXIT["NO_DATA_KEY"][0]
+    if any(rpcs3_disc.HELP[k][:40] in text for k in ("psn_pkg", "eu_pkg")):
+        return FILE_MISSING   # a Store package that needs its .rap: "answer the question again", not another edition
     if "DIFFERENT" in text or rpcs3_import.HELP["wrong_file"][:40] in text or \
-            any(rpcs3_disc.HELP[k][:40] in text for k in ("not_pkg", "psn_pkg", "bad_pkg", "eu_pkg")):
+            any(rpcs3_disc.HELP[k][:40] in text for k in ("not_pkg", "bad_pkg")):
         return WRONG_EDITION
     if step in ("check", "rpcs3", "disc", "copy"):
         return FILE_MISSING
