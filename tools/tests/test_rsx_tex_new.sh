@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Patch 2119 (OT7 diagnostic): the "texture new" stall time (TK7, [kz-stall]) starts before the seen hook and the
 # content hashes of a new cache key, and ends after the release of an evicted entry, so a burst of new textures no
-# longer leaves that time "unaccounted"; RSX_TEX_NEW_LOG=1 logs each new key and a live entry with the same bytes.
+# longer leaves that time "unaccounted"; RSX_TEX_NEW_LOG=1 logs each new key, a live entry with the same bytes and the entry it evicts.
 # A source check of the patched tree (tools/ps3recomp-patched.sh first): it proves the order of the miss path's
 # steps against the timer and that the log exists. It does not run the engine or measure anything.
 set -euo pipefail
@@ -30,7 +30,7 @@ i_add = miss.find('rsx_stall_add(RSX_STALL_TEX_NEW, t0')
 if min(i_t0, i_hook, i_hash, i_up, i_rel, i_add) < 0: fails.append('miss path pieces not found')
 elif not (i_t0 < i_hook < i_hash < i_up < i_rel < i_add):
     fails.append('"texture new" does not span the seen hook, the hashes, the upload and the release')
-if 'getenv("RSX_TEX_NEW_LOG")' not in miss or '[rsx-tex] new loc' not in miss:
+if 'getenv("RSX_TEX_NEW_LOG")' not in miss or '[rsx-tex] new loc' not in miss or '"evicts entry %u"' not in miss:
     fails.append('no RSX_TEX_NEW_LOG line on a new key')
 
 for f in fails: print('FAIL:', f)

@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
-Date: Thu, 17 Dec 2026 01:25:00 -0300
+Date: Thu, 17 Dec 2026 01:52:02 -0300
 Subject: [PATCH] rsx engine: "texture new" stall time covers the whole miss,
  and RSX_TEX_NEW_LOG
 
@@ -17,22 +17,26 @@ release. A measurement change only: the numbers in "texture new" grow
 by the hashing time, nothing else changes.
 
 RSX_TEX_NEW_LOG=1 (default off) prints one line per new cache key
-(location, offset, format, size, levels, pitch, content hash) and,
-when a live entry has the same content hash, format, size, levels and
-cube flag, that entry's location and offset. It is meant to tell
-whether the bursts of new keys every 90 to 110 s in Battlefields are
-textures moved to a new offset in RSX local memory (ASSUMPTION: PSGL's
-heap compaction 0x31032C or texture eviction 0x35B4FC; not measured).
-The scan over the cache runs only with the switch on.
+(location, offset, format, size, levels, pitch, content hash) and, when
+a live entry has the same content hash, format, size, levels and cube
+flag, that entry's location and offset, and whether the new key evicts
+an entry (the cache holds RSX_DRAW_ENGINE_TEXTURE_CACHE keys): that
+release still destroys an image, and vk_destroy_image flushes the batch
+and waits on it, one waited submit per evicting new texture after patch
+2118. It is meant to tell whether the bursts of new keys every 90 to 110
+s in Battlefields are textures moved to a new offset in RSX local memory
+(ASSUMPTION: PSGL's heap compaction 0x31032C or texture eviction
+0x35B4FC; not measured). The scan over the cache runs only with the
+switch on.
 
 Not yet run in the game.
 ---
- libs/video/rsx_draw_engine.c | 29 +++++++++++++++++++++++++++--
+ libs/video/rsx_draw_engine.c | 30 ++++++++++++++++++++++++++++--
  libs/video/rsx_draw_engine.h |  2 +-
- 2 files changed, 28 insertions(+), 3 deletions(-)
+ 2 files changed, 29 insertions(+), 3 deletions(-)
 
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index a847012..a5863f4 100644
+index a847012..4675b37 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
 @@ -1901,6 +1901,9 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
@@ -45,7 +49,7 @@ index a847012..a5863f4 100644
      /* A title may recognise and rewrite a texture's bytes as it comes into
       * use (button prompts that follow the player's device). */
      if (rsx_texture_seen_hook) {
-@@ -1921,11 +1924,33 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+@@ -1921,11 +1924,34 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
      { int readable = 0;
        e.content_hash = eng_texture_content_hash(location, offset, span, &readable);
        e.sparse_hash = eng_texture_sparse_hash(location, offset, span, &readable); }
@@ -63,15 +67,16 @@ index a847012..a5863f4 100644
 +                  t->width == w && t->height == h && t->levels == levels && t->cubemap == e.cubemap)
 +                  twin = i;
 +          }
++          /* An evicted entry is released after the upload, and its image
++           * destroy waits on the batch (vk_destroy_image -> vk_flush). */
++          char twin_s[64] = "no twin", evict_s[32] = "no evict";
 +          if (twin != ~0u)
-+              fprintf(stderr, "[rsx-tex] new loc %u off 0x%08X fmt 0x%02X %ux%u lv %u pitch %u hash %016llX;"
-+                      " same bytes at loc %u off 0x%08X (entry %u)\n", location, offset, fmt, w, h, levels,
-+                      pitch, (unsigned long long)e.content_hash, g.textures[twin].location,
-+                      g.textures[twin].offset, twin);
-+          else
-+              fprintf(stderr, "[rsx-tex] new loc %u off 0x%08X fmt 0x%02X %ux%u lv %u pitch %u hash %016llX;"
-+                      " no twin\n", location, offset, fmt, w, h, levels, pitch,
-+                      (unsigned long long)e.content_hash);
++              snprintf(twin_s, sizeof twin_s, "same bytes at loc %u off 0x%08X (entry %u)",
++                       g.textures[twin].location, g.textures[twin].offset, twin);
++          if (evicted) snprintf(evict_s, sizeof evict_s, "evicts entry %u", index);
++          fprintf(stderr, "[rsx-tex] new loc %u off 0x%08X fmt 0x%02X %ux%u lv %u pitch %u hash %016llX;"
++                  " %s; %s\n", location, offset, fmt, w, h, levels, pitch,
++                  (unsigned long long)e.content_hash, twin_s, evict_s);
 +      } }
      e.handle = eng_texture_upload(location, offset, fmt, w, h, levels, pitch,
                                    cube, remap, depth, 0u);

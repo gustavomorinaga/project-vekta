@@ -4,7 +4,8 @@
 # submit, each waited on; PS3RECOMP_VK_TEX_SYNC=1 keeps the old waited path.
 # A source check of the patched tree (tools/ps3recomp-patched.sh first; no GPU), as test_vk_wsi.sh does for the
 # backend: it proves the code has this shape, and that every later user of a new image (its uploads, the dummy
-# cube, the draw's descriptors) records into the batch after the barrier. It does not run the backend.
+# cube, the draw's descriptors) records into the batch after the barrier; descriptor fill reaches the dummy cube's
+# create only after the draw has made it. It does not run the backend.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KZ_ROOT="$ROOT"; . "$ROOT/tools/env.sh"
@@ -49,6 +50,10 @@ wd = body(be, 'static VkDescriptorSet vk_eng_write_descriptors(')
 sv = body(be, 'static VkImageView vk_eng_sample_view(')
 if 'texture_create' in sv or 'texture_create' in wd:
     fails.append('descriptor fill creates a texture of its own')
+# The one path from descriptor fill to a create is the dummy cube, which the draw has made already (checked above).
+if 'vk_eng_dummy_cube_view(' in sv: fails.append('the sample view reaches the dummy cube')
+if wd.count('vk_eng_dummy_cube_view(') != 1 or 'split ? vk_eng_dummy_cube_view()' not in wd:
+    fails.append('descriptor fill reaches the dummy cube other than under the draw\'s cube_mask check')
 
 for f in fails: print('FAIL:', f)
 print('test_vk_tex_create:', 'FAIL' if fails else 'ok')

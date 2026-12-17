@@ -29,6 +29,11 @@ submits on its own (vk_begin) flushes the batch first, so the queue
 order keeps the barrier ahead. A failed reserve still destroys the
 image, which no command has used yet.
 
+One wait stays: a new texture that evicts a cache entry (the cache is
+full) still releases the evicted image, and vk_destroy_image flushes
+the batch and waits on it. Patch 2119's RSX_TEX_NEW_LOG line says when
+a new key evicts.
+
 PS3RECOMP_VK_TEX_SYNC=1 (default 0) restores the waited submit per
 texture, for an A/B on the same build.
 
