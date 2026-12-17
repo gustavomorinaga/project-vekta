@@ -1,0 +1,87 @@
+# Moving to ps3recomp v0.20.0
+
+Started 2026-12-17 on branch `feat/ps3recomp-bump`. The submodule moved from v0.19.0 (`ae92407`) to master
+`e85647a3` (v0.20.0, 2026-11-21, and the two merges of 2026-11-22 that restore what the tag's merge lost: the
+lwmutex hand-off #822, #646's registration, #804's InitOnce). There is no v0.21.0 (checked 2026-12-17). 263
+upstream commits. The series was applied one patch at a time onto the new base with `git cherry-pick` (26
+conflicts, each resolved by hand); a patch file was written again only when the old one no longer applied
+exactly. The earlier move is in [ps3recomp-v019-migration.md](ps3recomp-v019-migration.md).
+
+## What changed in the series
+
+- **Dropped: 3037** (register each reservation context once). Upstream has the same change (#758, 20122d59); the
+  pick was empty.
+- **Remade: 0006.** The Vulkan backend stays the port's: the file is put back as v0.18.0 had it, as before. Not
+  taken from upstream: #736 (present-rate report), #738 (direct engine presents), #746 (the backend on Windows with
+  a Win32 window), #752 and #818 (present thread), #754 (unbound units read as transparent black), #782 (blend
+  constant factors, `SET_BLEND_COLOR`) and 7af7a525 (the guest's polygon offset). The draw engine's new optional
+  hooks (`set_blend_color`, `depth_snapshot_into`) stay unset in the port's backend.
+- **New: 0009.** v0.20.0's new host tests follow the port's patches (as 0004 and 0008 do): fixtures link
+  `runtime/ps3_trace.c` and `runtime/memory/vm_wtrack.c` or stub `ppu_prof_stamp_host`, `g_spu_dma_hook`,
+  `ps3_system_time_us`; `tools/ppu_function_splice.py` reads the `PPU_CTX_RESTRICT` signature of patch 3030.
+- **Kept the port's behaviour where the two overlap:**
+  - 3007: the Linux mixer stays paced by the device queue; upstream's clock pacer (`audio_pace.h`, 64f22fe5) is
+    unused.
+  - 1015: the coordinator keeps its own condition variable; upstream's new waits on it (#711's workload shutdown,
+    #820's store wake) moved to it, and `spurs_wake_all` wakes it too.
+  - 3018: a store to the gcm put word leaves the store window for `vm_write32`'s slow path, so upstream's put hook
+    (`PS3RECOMP_GCM_PPU_PUT_KICK`, off by default) still sees it.
+  - 3031: upstream's own page write watch (3e01c170, `PS3RECOMP_VM_WRITE_WATCH`, off by default) sits beside the
+    port's (`PS3RECOMP_WTRACK`, off by default).
+- **Merged with upstream code next to it:** 3002 (`PS3RECOMP_USLEEP_SPIN_US`), 3009, 3011, 3038 (the lifter's
+  `--resv-open-count`), 1014, 1017, 1018 (`SPURS_IDLE_PROBE=0`), 3024 to 3026 (the put word in `ppu_mm`), 2031
+  (CMake), 5001, 5002 (the trophy set recorded at `RegisterContext`), 2036 (`depth_snapshot_into`), 2040 (the last
+  flip time in microseconds), 2062, 3029 (the contention span around the FIFO hand-off lwmutex), 3033, 3034, 4023,
+  0004, 0005; 3018 for the put word above. 40 patch files were written again (some only for moved context);
+  158 apply unchanged.
+- Every new upstream option stays at its default (off). Patch 3041 is not in this series; upstream's
+  `PS3_USLEEP_WAIT_US` (#628) is off by default.
+- The lifters changed: a new lift is needed.
+
+## Behaviour that differs from the v0.19.0 base
+
+Upstream changes with no switch, to be checked in the game:
+
+- lwmutex: an unlock hands the lock to the oldest waiter (#822). It may change the timing around the FIFO resync
+  (CO2).
+- `cellGcmGetLastFlipTime` answers the system time in microseconds, stamped when a flip completes (9d6f012a).
+- Windows: the timebase and the system time count from host boot (9efa74be), as on Linux.
+- SDL controllers of the Nintendo layout are mapped by position (725b8f5d).
+- SPURS: `_cellSpursWorkloadAttributeInitialize` now reads its ninth argument, maxContention, from the guest stack
+  (#646, fa9b20de; its registration restored by 316be1d4). Every earlier game log shows `maxC=1` for the nine
+  `Wws_Job` workloads (`jm_hiprio` to `jm_generic`); `JobPort::Create` (`0x673B8`) passes the job port's own limit,
+  capped at the instance's SPU count, so a job manager may now run on several SPU workers at once. This is the
+  largest change in how the game's jobs run.
+- SPURS: `cellSpursShutdownWorkload` and `cellSpursWaitForWorkloadShutdown` are real (bounded by
+  `SPURS_SHUTDOWN_MS`, 2000 ms) and `cellSpursRemoveWorkload` answers `0x8041080A` while a policy module runs
+  (21a07cb5). The game retries on exactly that value (`JobPort_RemoveWorkload`, `0x3A8F18`), but only from `main`'s
+  teardown (`0x67050`), which the port never reaches: a quit ends the process (`kz_quit`).
+- SPURS: `cellSpursGetInfo` fills the SPU thread ids with pseudo ids that `sys_spu_thread_write_snr` resolves
+  (bb76103f); the game reads them only in `Wws::AddWorkload` and its SPU exception dump.
+- Others: event queues published only once initialised (b074d964), semaphores and rwlocks pin their slot
+  (0cefc827), heap free (25f4563d), one fd space for `sys_fs` and cellFs (e0bbc21d), memory containers from the
+  default pool (ea7d547d), get published before an NV4097 semaphore release (5665266d), draws under an empty scissor
+  dropped (45ef6fcd), `cellGcmSetPrepareFlip` returns the buffer id (104c1241), the trophy set recorded at
+  `RegisterContext` (ed346edb).
+
+## How it was checked (2026-12-17)
+
+- `tools/ps3recomp-patched.sh`: 199 patches apply; the tree equals the rebased branch.
+- ps3recomp's own tests on the patched tree (`tools/tests/test_upstream_suite.sh -j 4`): 193/193. In the first full
+  run `test_spu_context_registries` timed out once under load (its lock-line race fixture); alone it passes in 16 s,
+  three runs of three.
+- The lift (`tools/lift.sh`, 4 jobs): 23481 functions lifted, in 38 s.
+- The Linux build with the pinned toolchain (`KZ_LINUX_TOOLCHAIN=pinned tools/build.sh`, Zig for glibc 2.31) and the
+  Windows build (`tools/build-win.sh`, the pinned llvm-mingw): both compile and link with no change to
+  `port/kz1hd/` and none to the patches beyond those above. The backend put back from v0.18.0 compiles against the
+  v0.20.0 draw engine.
+- `tools/lint.sh`, `tools/check-tree.sh`, `tools/switches.py --check`, `tools/features.py --check`,
+  `tools/website.py --check` and `tools/release/check_site.py`: clean.
+- The release scrub (`assemble_payload.py`) over the payload's files: no key-like constant in v0.20.0's new files.
+  It refused one new upstream file, `tools/test_check_public_tree.py` (the test of upstream's own tree guard), for
+  its example Windows user path; the downloads now leave it out (`TOOLKIT_LEFT_OUT`, checked by
+  `tools/tests/test_payload.py`). No player runs it.
+- Not yet done: the game runs. To check there: the SPURS job managers with maxContention above 1 (the log's
+  `AddWorkloadWA ... maxC=`), the lwmutex hand-off and the FIFO resync (CO2), frame pacing with the
+  new `cellGcmGetLastFlipTime`, the Windows clock from host boot, a Nintendo-layout controller, audio on Linux, and
+  every level replayed to its end on both systems, with speed compared to v0.19.0.
