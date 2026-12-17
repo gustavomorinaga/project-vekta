@@ -244,8 +244,8 @@ with tempfile.TemporaryDirectory() as tmp:
     r = Run([(0, "4\n")])
     check(oneq.LinuxUi("kdialog", run=r).question(found, "") == oneq.ADVANCED and r.argvs[0][:4] ==
           ["kdialog", "--title", "Project Vekta", "--menu"], "kdialog: a menu; Advanced")
-    r = Run([(0, "/home/p/game\n")])
-    check(oneq.LinuxUi("kdialog", run=r).pick_folder("x") == "/home/p/game" and "--getexistingdirectory" in r.argvs[0],
+    r = Run([(0, "/games/kz\n")])
+    check(oneq.LinuxUi("kdialog", run=r).pick_folder("x") == "/games/kz" and "--getexistingdirectory" in r.argvs[0],
           "kdialog: the folder picker")
     r = Run([(0, "")])
     check(oneq.LinuxUi("kdialog", run=r).confirm("y") and r.argvs[0][3:7] == ["--yes-label", "Install", "--no-label",
