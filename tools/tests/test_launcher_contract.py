@@ -18,6 +18,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
 import launch  # noqa: E402
+import rpcs3_disc  # noqa: E402
 import rpcs3_import  # noqa: E402
 
 fails = 0
@@ -31,7 +32,7 @@ def check(cond, what):
 
 
 class A:
-    game = eboot = psarc = rpcs3 = None
+    game = eboot = psarc = rpcs3 = copy = rap = disc = None
     timeout = None
 
 
@@ -64,17 +65,29 @@ with tempfile.TemporaryDirectory() as tmp:
     c.rpcs3 = "rp"
     check(launch.firstrun_args(str(root), b, {}) == ["--rpcs3"] and
           launch.firstrun_args(str(root), c, {}) == ["--rpcs3", os.path.abspath("rp")], "--rpcs3 and --rpcs3 DIR")
-    # The game folder alone (what RecompLauncher passes: --game={input:game}, the optional EBOOT left out) is the
-    # folder RPCS3 installed, with the encrypted EBOOT.BIN: it is also --rpcs3's hint, so RPCS3 makes the decrypted
-    # EBOOT (the 0.6.0 dry run's "Add a build" stopped with 72, "MISSING EBOOT.elf", without it)
+    # The game field alone (what RecompLauncher passes: --game={input:game}, which takes a folder, a .pkg or an .iso)
+    # is any copy: firstrun.py --copy, and tools/release/intake.py says what it is; a .rap goes with it
     g = A()
     g.game = "/games/NPUA80856"
-    check(launch.firstrun_args(str(root), g, {}) == ["--game", "/games/NPUA80856", "--rpcs3", "/games/NPUA80856"],
-          f"--game alone: also --rpcs3 with that folder: {launch.firstrun_args(str(root), g, {})}")
-    check("--rpcs3" not in launch.firstrun_args(str(root), g, {"KZ_EBOOT": "/e.elf"}),
-          "--game with KZ_EBOOT: the given EBOOT, no RPCS3")
+    check(launch.firstrun_args(str(root), g, {}) == ["--copy", "/games/NPUA80856"],
+          f"--game alone: the one question's answer, --copy: {launch.firstrun_args(str(root), g, {})}")
+    s_ = A()
+    s_.game, s_.rap = "/dl/game.pkg", "/dl/licence.rap"
+    check(launch.firstrun_args(str(root), s_, {}) == ["--copy", "/dl/game.pkg", "--rap", "/dl/licence.rap"],
+          f"--game with --rap: --copy and --rap: {launch.firstrun_args(str(root), s_, {})}")
+    s_ = A()
+    s_.game, s_.rpcs3 = "/games/NPUA80856", "/emu/rpcs3"
+    check(launch.firstrun_args(str(root), s_, {}) == ["--game", "/games/NPUA80856", "--rpcs3", "/emu/rpcs3"],
+          f"--game with --rpcs3 DIR: both, the RPCS3 the player named is not dropped: "
+          f"{launch.firstrun_args(str(root), s_, {})}")
+    s_ = A()
+    s_.copy = "/dl/kz.iso"
+    check(launch.firstrun_args(str(root), s_, {}) == ["--copy", "/dl/kz.iso"], "--copy passes on")
+    check(launch.firstrun_args(str(root), g, {"KZ_EBOOT": "/e.elf"}) == ["--game", "/games/NPUA80856"],
+          "--game with KZ_EBOOT: the decrypted files, no --copy")
     g.eboot = "/x/EBOOT.elf"
-    check("--rpcs3" not in launch.firstrun_args(str(root), g, {}), "--game with --eboot: no RPCS3")
+    check(launch.firstrun_args(str(root), g, {}) == ["--game", "/games/NPUA80856", "--eboot", "/x/EBOOT.elf"],
+          "--game with --eboot: the decrypted files (Advanced), no --copy")
     d = A()
     d.dlss = "accept"
     (root / "work" / "paths.env").unlink()
@@ -102,6 +115,8 @@ H = rpcs3_import.HELP
 cases = [("check", ["MISSING  EBOOT.elf (required): nothing at x"], 1, launch.FILE_MISSING),
          ("check", ["WRONG    EBOOT.elf: encrypted"], 1, launch.FILE_MISSING),
          ("check", ["DIFFERENT EBOOT.elf: SHA-256 1234..."], 1, launch.WRONG_EDITION),
+         ("copy", ["intake: " + rpcs3_disc.HELP["psn_pkg"]], 1, launch.FILE_MISSING),
+         ("copy", ["intake: " + rpcs3_disc.HELP["eu_pkg"]], 1, launch.FILE_MISSING),
          ("check", ["FAIL CPU: this build of Project Vekta needs a CPU with x86-64-v3"], 1, launch.EXIT_CPU),
          ("rpcs3", ["your RPCS3 cannot be used: " + H["not_found"]], 1, launch.NO_RPCS3),
          ("rpcs3", ["your RPCS3 cannot be used: " + H["no_exe"]], 1, launch.NO_RPCS3),
@@ -165,8 +180,8 @@ with tempfile.TemporaryDirectory() as tmp:
           if len(lines) > 1 else False,
           f"each line has the step's label (and the file RPCS3 is on): {lines[:2]}")
     argv, kw = seen[0]
-    check("--game" in argv and "--stop-file" in argv and "--interactive" not in argv and "--bar" not in argv and
-          kw.get("stdout") == subprocess.PIPE, "firstrun.py runs with the given paths, a stop file, no question or bar")
+    check("--copy" in argv and "--stop-file" in argv and "--interactive" not in argv and "--bar" not in argv and
+          kw.get("stdout") == subprocess.PIPE, "firstrun.py runs with the given copy, a stop file, no question or bar")
 
     def popen_fail(argv, **kw):
         return FakeProc(["PROGRESS step=1/8 name=check done=0 total=1 elapsed=1 pct=0.0",
