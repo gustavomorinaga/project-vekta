@@ -24,7 +24,7 @@
 ; upgrade; running setup again (or scripts\run.cmd --dlss accept|decline) changes it.
 ; Silent install: setup /VERYSILENT /SUPPRESSMSGBOXES [/DIR=<folder>] [/COPY=<your game: folder, .pkg or .iso>
 ; [/RAP=<file>]] [/GAME=<dir> /EBOOT=<file> /PSARC=<file>] [/DLSS=accept] [/MERGETASKS="!buildnow"] /LOG=<file>
-; (0.8.x's /DISC= is taken as /COPY=). The pages are skipped; with a game given it builds (the log says how it went),
+; (0.8.x's /DISC= and /RPCS3=<RPCS3 folder> are taken as /COPY=). The pages are skipped; with a game given it builds (the log says how it went),
 ; without one it builds nothing and the first start asks. The saves and settings go to %APPDATA%\Project Vekta, or with the "portable" task (/MERGETASKS="portable")
 ; to the install folder's work\vfs; vekta-install.ini [install] portable tells launch.py which. The uninstaller removes
 ; what the build made (the lift, the build, the logs, the copies of your game files in the game folder) and keeps your
@@ -932,13 +932,26 @@ begin
   FPsarc := Pick('PSARC', 'Psarc');
   RapPath := Pick('RAP', 'Rap');
   FilesMode := (FGame <> '') and (FEboot <> '') and (ExpandConstant('{param:COPY|}') = '') and
+    (ExpandConstant('{param:DISC|}') = '') and (ExpandConstant('{param:RPCS3|}') = '') and
     ((ExpandConstant('{param:GAME|}') <> '') or (GetPreviousData('Source', '') = 'files'));
+  { The command line first, then the last install's answer. 0.8.x's /DISC= and /RPCS3= (an RPCS3 folder: intake.py
+    takes the game installed in it) are answers too; an upgrade from 0.8.x keeps what its source was: the disc it
+    built from (Source=disc), or the RPCS3 folder picked then (Source=rpcs3; none picked: the search finds it). The
+    disc field of an RPCS3 install is not filled in, as it would hide the copy found. }
   if FilesMode then
     SetBox(FGame)
-  else if Pick('COPY', 'Copy') <> '' then
-    SetBox(Pick('COPY', 'Copy'))
-  else
-    SetBox(Pick('DISC', 'Disc'));
+  else if ExpandConstant('{param:COPY|}') <> '' then
+    SetBox(ExpandConstant('{param:COPY|}'))
+  else if ExpandConstant('{param:DISC|}') <> '' then
+    SetBox(ExpandConstant('{param:DISC|}'))
+  else if ExpandConstant('{param:RPCS3|}') <> '' then
+    SetBox(ExpandConstant('{param:RPCS3|}'))
+  else if GetPreviousData('Copy', '') <> '' then
+    SetBox(GetPreviousData('Copy', ''))
+  else if GetPreviousData('Source', '') = 'disc' then
+    SetBox(GetPreviousData('Disc', ''))
+  else if GetPreviousData('Source', '') = 'rpcs3' then
+    SetBox(GetPreviousData('Rpcs3Dir', ''));
   { unticked unless the player accepted before (an upgrade) or passed /DLSS=accept }
   DlssCheck.Checked := CompareText(Pick('DLSS', 'Dlss'), 'accept') = 0;
   { no NVIDIA driver, no question: an earlier yes is not used unseen (/DLSS=accept still is) }

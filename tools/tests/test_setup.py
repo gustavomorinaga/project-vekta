@@ -198,8 +198,13 @@ check(labels and labels <= steps | {"copy", "rpcs3", "disc"} and steps - labels 
       f"StepLabel names firstrun.py's steps: {labels} {steps}")
 check("tools\\release\\firstrun.py" in text and "work\\toolchain-cache\\python\\python.exe" in text,
       "the wizard runs the payload's firstrun.py with its Python")
-for param in ("COPY", "RAP", "GAME", "EBOOT", "PSARC", "DISC", "DLSS"):
-    check(f"Pick('{param}'" in text, f"/{param}= is taken on the command line")
+for param in ("COPY", "RAP", "GAME", "EBOOT", "PSARC", "DISC", "RPCS3", "DLSS"):
+    check(f"Pick('{param}'" in text or f"SetBox(ExpandConstant('{{param:{param}|}}'))" in text,
+          f"/{param}= is taken on the command line")
+# An upgrade from 0.8.x: its disc only when it built from the disc, its RPCS3 folder when from RPCS3 (review m8)
+check("else if GetPreviousData('Source', '') = 'disc' then\r\n    SetBox(GetPreviousData('Disc', ''))" in text
+      and "else if GetPreviousData('Source', '') = 'rpcs3' then\r\n    SetBox(GetPreviousData('Rpcs3Dir', ''));" in text
+      and "Pick('DISC', 'Disc')" not in text, "0.8.x's remembered source: the disc or the RPCS3 folder, not both")
 check("LIBSRE" not in text and "libsre" not in text.lower(), "no libsre.prx is asked for (the runtime's own LFQueue)")
 # NVIDIA DLSS: an optional page whose box, unticked unless accepted before, accepts the licence firstrun.py shows;
 # its answer goes to firstrun.py and work\dlss-choice, and setup ships no NVIDIA file
