@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory() as tmp:
           f"two questions in all, the found copy in brackets: {asked}")
     check(f"\n{oneq.QUESTION}\n{oneq.QUESTION_HINT}" in text and f"1. Killzone HD, USA edition (NPUA80856): {installed}"
           in text, "the question, its hint and the copy found are shown")
-    check("Download:" not in text and "Found: Killzone HD, USA edition (NPUA80856), from an installed game folder." in text,
+    check("Download:" not in text and "Found: Killzone HD (USA), installed in your RPCS3." in text,
           "a copy that needs no RPCS3 download has no download line")
 
     FakeIntake.found = []
@@ -124,8 +124,8 @@ with tempfile.TemporaryDirectory() as tmp:
           sum(q.startswith("Your game") for q in asked) == 3, "a copy that is no game says why, then asks again")
     check(ch.kind == "copy" and ch.args == ["--copy", pkg, "--rap", rap] and oneq.RAP_QUESTION + ": " in asked and
           ("identify", pkg, rap) in FakeIntake.calls, f"a Store package asks for its .rap, then passes both: {ch}")
-    check("Download: the official RPCS3 (37 MB) from RPCS3's GitHub page." in text and
-          "Found: Killzone HD, European edition (NPEA00418), from a PlayStation Store package (.pkg)." in text,
+    check("Download: RPCS3, the PS3 emulator (37 MB, from RPCS3's own GitHub releases)." in text and
+          "Found: Killzone HD (Europe), in a .pkg file." in text,
           "a copy that needs the official RPCS3 says it is downloaded, and its size")
 
     # the real intake.py: a European Store package with no .rap beside it answers result=problem code=no_rap; the
@@ -174,7 +174,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ui, asked, said = console(["a", "2", g, e, p, ""])
     ch = oneq.choose(ui, root, work)
     check(ch.kind == "files" and ch.args == ["--game", g, "--eboot", e, "--psarc", p] and
-          "from your decrypted files." in "\n".join(said), f"Advanced, decrypted files: the three paths: {ch}")
+          "in your decrypted files." in "\n".join(said), f"Advanced, decrypted files: the three paths: {ch}")
     check(any(oneq.ADVANCED_ROWS[0] in s and oneq.ADVANCED_ROWS[1] in s for s in said), "Advanced lists both ways")
 
     # the files saved by an earlier run are offered first
@@ -195,10 +195,9 @@ with tempfile.TemporaryDirectory() as tmp:
     # ---- the confirmation
     ident = {"kind": "disc-us", "edition": "trilogy-us", "title": "NPUA80856", "need_rpcs3": 1, "need_bytes": 7 * GB}
     lines, probs = oneq.confirmation(ident, download=83306630, space=(8.6 * GB, 100 * GB), machine_=(4, 12 * GB, 4))
-    check(lines == ["Found: Killzone HD from the Killzone Trilogy disc (USA) (NPUA80856), from a copy of the Killzone "
-                    "Trilogy disc.",
-                    "Download: the official RPCS3 (83 MB) from RPCS3's GitHub page. It opens your copy's files for "
-                    "the port. It is not installed anywhere else.",
+    check(lines == ["Found: Killzone HD (USA, from the Killzone Trilogy disc), in a copy of the disc.",
+                    "Download: RPCS3, the PS3 emulator (83 MB, from RPCS3's own GitHub releases). The port uses it to "
+                    "read your game's files. It stays inside the port's folder.",
                     "Space: 8.6 GB needed, 100.0 GB free.",
                     "Time: about 8 to 20 minutes on this PC (4 cores, 12 GB of free memory). Longer on a hard disk. "
                     "You can stop and go on later."] and probs == [], f"the confirmation, line by line: {lines}")
@@ -225,7 +224,7 @@ with tempfile.TemporaryDirectory() as tmp:
     FakePrecheck.items = [{"item": "github", "status": "warn", "fix": "GitHub cannot be reached. Check the connection."}]
     lines, probs = oneq.summarise(root, work, {"kind": "iso", "edition": "eu", "title": "BCES01743", "need_rpcs3": 1,
                                                "need_bytes": 4 * GB})
-    check(any(ln.startswith("Download: the official RPCS3 (37 MB)") for ln in lines) and
+    check(any(ln.startswith("Download: RPCS3, the PS3 emulator (37 MB,") for ln in lines) and
           not any(ln.startswith("Space:") for ln in lines) and lines[-1].startswith("Warning: GitHub"),
           f"summarise: the download, the PC check; no space line of its own without the check's: {lines}")
     FakePrecheck.items = []
@@ -264,6 +263,11 @@ with tempfile.TemporaryDirectory() as tmp:
         oneq.precheck = lambda: FakePrecheck
     check("Space: 9.0 GB needed, 10.0 GB free." in lines and probs == [],
           f"the real PC check: intake's 6 GB plus the build's 3 GB, 10 GB free, nothing blocks: {lines} {probs}")
+
+    check(oneq.found_line({"kind": "pkg", "edition": "trilogy-us", "need_rpcs3": 1}) ==
+          "Found: Killzone HD (USA, from the Killzone Trilogy disc), in a .pkg file." and
+          oneq.found_line({"kind": "installed", "edition": "eu", "need_rpcs3": 1}) ==
+          "Found: Killzone HD (Europe), in a game folder.", "the Found line: the edition in short, then where")
 
     # ---- which window
     zen = lambda t: t == "zenity"   # noqa: E731
@@ -407,6 +411,18 @@ with tempfile.TemporaryDirectory() as tmp:
     check(w.question(found, installed) == "D:\\Spiele\\Killzone HD.iso" and w.run.env["KZ_Q_HEAD"] == oneq.QUESTION
           and w.run.env["KZ_Q_DEFAULT"] == installed and w.run.env["KZ_Q_ITEMS"] == installed
           and "*.pkg;*.iso" in w.run.env["KZ_Q_FILTER"], "Windows: the question's window answers a path")
+    check(w.run.env["KZ_Q_TEXT"].startswith("Found on this PC: Killzone HD, USA edition. Press Next to use it, or "
+                                            "pick another copy.\n"),
+          f"Windows: one copy found is named above the question: {w.run.env['KZ_Q_TEXT']!r}")
+    w = oneq.WinUi(work, run=ps("path=x"))
+    w.question(found * 2, "")
+    check(w.run.env["KZ_Q_TEXT"].startswith("Found 2 copies on this PC: open the list to choose one."),
+          "Windows: several copies found: open the list")
+    w = oneq.WinUi(work, run=ps("action=pick1"))
+    check(w.choose(oneq.ADVANCED, list(oneq.ADVANCED_ROWS)) == 1 and w.run.env["KZ_Q_MODE"] == "choose" and
+          w.run.env["KZ_Q_ITEMS"] == "\n".join(oneq.ADVANCED_ROWS) and
+          oneq.WinUi(work, run=ps("action=cancel")).choose(oneq.ADVANCED, list(oneq.ADVANCED_ROWS)) is None,
+          "Windows: Advanced has one button for each choice, named by it, and Back (it was Yes and No)")
     check(oneq.WinUi(work, run=ps("action=help")).question(found, "") == oneq.HELP and
           oneq.WinUi(work, run=ps("action=cancel")).question(found, "") is None, "Windows: help and quit")
     check(oneq.WinUi(work, run=ps("action=ok")).confirm("x") and not oneq.WinUi(work, run=ps("action=cancel")).confirm("x"),
@@ -437,7 +453,7 @@ with tempfile.TemporaryDirectory() as tmp:
           f"check: a package without its .rap says so first: {lines}")
     oneq.main(["check", pkg, "--rap", rap, "--root", root, "--out", str(out)])
     lines = out.read_text(encoding="utf-8-sig").splitlines()
-    check(any(ln.startswith("line=Found: Killzone HD, European edition") for ln in lines) and "block=0" in lines and
+    check("line=Found: Killzone HD (Europe), in a .pkg file." in lines and "block=0" in lines and
           lines[-1] == "result=ok", f"check: the confirmation's lines: {lines}")
     oneq.main(["check", str(tmp / "holiday.jpg"), "--out", str(out)])
     lines = out.read_text(encoding="utf-8-sig").splitlines()

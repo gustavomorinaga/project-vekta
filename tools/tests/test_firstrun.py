@@ -337,8 +337,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(sum(q.startswith("Your game") for q in asked) == 3 and oneq.help_text() in text
           and "That is a picture, not a game." in text,
           f"? shows what to pick, a copy that is no game says why, then the question again: {asked}")
-    check("Found: Killzone HD from the Killzone Trilogy disc (USA) (NPUA80856), from a copy of the Killzone Trilogy "
-          "disc." in text and firstrun.BUILD_TOOLS in text and "Time: about" in text and "Space:" in text,
+    check("Found: Killzone HD (USA, from the Killzone Trilogy disc), in a copy of the disc." in text and firstrun.BUILD_TOOLS in text and "Time: about" in text and "Space:" in text,
           f"the confirmation names the edition, the downloads, the space and the time: {text}")
     check(asked.index(next(q for q in asked if q.startswith("Install now"))) == len(asked) - 1
           and any(firstrun.DLSS_LICENSE_URL in s for s in said) and c.dlss == "decline"

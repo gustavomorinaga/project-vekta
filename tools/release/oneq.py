@@ -50,12 +50,13 @@ ADVANCED = "Advanced"
 # What to pick for each kind of copy the port takes (the plan's table of copies; docs/INSTALL.md has the same list)
 HELP_ROWS = (
     ("Killzone HD installed in RPCS3",
-     "Nothing. It is found by itself. Or pick its folder: dev_hdd0/game/NPUA80856 (NPEA00418 in Europe)."),
+     "It is found by itself. If it was not, pick your RPCS3 folder (where rpcs3.exe is)."),
     ("The Killzone Trilogy disc, copied to this PC",
      "The disc's folder (it has PS3_EXTRA in it), or the file DATA000.PKG."),
     ("The European Killzone HD disc (BCES-01743)", "The disc's folder (it has PS3_GAME in it)."),
     ("A disc image", "The .iso file."),
-    ("A PlayStation Store download", "The .pkg file. Keep its .rap licence file in the same folder."),
+    ("A PlayStation Store download",
+     "The .pkg file. If its .rap licence file is not in the same folder, you are asked for it."),
     ("A game folder copied from a PS3", "That folder (it has PARAM.SFO and USRDIR in it)."),
 )
 HELP_FOOT = "Not sure? Pick the top folder of your copy. You see what was found before anything happens."
@@ -63,11 +64,14 @@ ADVANCED_ROWS = ("My RPCS3 is in another place", "I have decrypted files (EBOOT.
 RAP_QUESTION = "This is a PlayStation Store package. Pick its licence file (.rap)."
 EDITIONS = {"us": "Killzone HD, USA edition", "eu": "Killzone HD, European edition",
             "trilogy-us": "Killzone HD from the Killzone Trilogy disc (USA)"}
-KINDS = {"installed": "an installed game folder", "disc-us": "a copy of the Killzone Trilogy disc",
-         "disc-eu": "a copy of the European disc", "pkg": "a game package (.pkg)",
-         "pkg-store": "a PlayStation Store package (.pkg)", "iso": "a disc image (.iso)",
-         "rpcs3-listed": "a disc in your RPCS3's game list", "decrypted": "your decrypted files",
-         "saved": "the files you used last time"}
+# The confirmation's "Found:" line: the edition in short, then where the copy is (WHERE by kind; an installed game
+# that the player's own RPCS3 reads, need_rpcs3=0, is "installed in your RPCS3")
+FOUND = {"us": "Killzone HD (USA)", "eu": "Killzone HD (Europe)",
+         "trilogy-us": "Killzone HD (USA, from the Killzone Trilogy disc)"}
+WHERE = {"installed": "in a game folder", "disc-us": "in a copy of the disc", "disc-eu": "in a copy of the disc",
+         "pkg": "in a .pkg file", "pkg-store": "in a .pkg file", "iso": "in a disc image (.iso)",
+         "rpcs3-listed": "in your RPCS3's game list", "decrypted": "in your decrypted files",
+         "saved": "in the files you used last time"}
 # The first install's time, measured: a fast Windows PC 238 s (2026-11-21; 7 check, 49 lift, 60 data, 121 compile),
 # the Linux desktop (VADER) 5 to 7 minutes, a Steam Deck about 20 minutes (#209: 4 cores, so 4 jobs) and a VM with 4
 # cores, 8 GB and a hard disk 22 to 24 minutes (#134: one job). By the jobs firstrun.py would run (jobs_for: physical
@@ -144,6 +148,18 @@ def edition_text(ident):
     return name + (f" ({ident['title']})" if ident.get("title") else "")
 
 
+def found_note(found):
+    """The Windows window's line above the question about the copies found (the setup says the same)."""
+    if len(found) == 1:
+        f = found[0]
+        what = EDITIONS.get(f.get("edition")) or ("the files you used last time" if f.get("kind") == "saved" else
+                                                  "Killzone HD")
+        return f"Found on this PC: {what}. Press Next to use it, or pick another copy.\n"
+    if found:
+        return f"Found {len(found)} copies on this PC: open the list to choose one.\n"
+    return ""
+
+
 def label(ident):
     """One line for a copy in a list: the edition and the path."""
     return f"{edition_text(ident)}: {ident.get('path', '')}"
@@ -207,6 +223,14 @@ def gb(n):
     return f"{n / GB:.1f} GB"
 
 
+def found_line(ident):
+    """"Found: Killzone HD (USA, from the Killzone Trilogy disc), in a .pkg file." """
+    kind = ident.get("kind")
+    where = "installed in your RPCS3" if kind == "installed" and not flag(ident.get("need_rpcs3", 0)) else \
+        WHERE.get(kind, "")
+    return f"Found: {FOUND.get(ident.get('edition'), 'Killzone HD')}" + (f", {where}." if where else ".")
+
+
 def confirmation(ident, *, download=0, space=None, machine_=None, checks=(), extra=()):
     """(lines, problems) for the confirmation: what was found, what is downloaded (only when download > 0), the space,
     the time, then the PC check's warnings. problems are the lines that stop the install (a failed check, too little
@@ -214,11 +238,10 @@ def confirmation(ident, *, download=0, space=None, machine_=None, checks=(), ext
     folder's drive, as the PC check's space item counted them (it also says when they are too few). extra: more
     download lines (DLSS, the build tools)."""
     lines, problems = [], []
-    kind = KINDS.get(ident.get("kind"), "your copy")
-    lines.append(f"Found: {edition_text(ident)}, from {kind}.")
+    lines.append(found_line(ident))
     if download:
-        lines.append(f"Download: the official RPCS3 ({download / 1e6:.0f} MB) from RPCS3's GitHub page. "
-                     "It opens your copy's files for the port. It is not installed anywhere else.")
+        lines.append(f"Download: RPCS3, the PS3 emulator ({download / 1e6:.0f} MB, from RPCS3's own GitHub releases). "
+                     "The port uses it to read your game's files. It stays inside the port's folder.")
     lines += list(extra)
     if space:
         need, free = space
@@ -720,6 +743,15 @@ function Button($row, $t, $act) {
 $script:act = 'cancel'
 Text $env:KZ_Q_HEAD $true
 Text $env:KZ_Q_TEXT $false
+if ($mode -eq 'choose') {
+  $i = 0
+  foreach ($t in ($env:KZ_Q_ITEMS -split "`n")) { if ($t) { [void](Button $col $t "pick$i"); $i++ } }
+  $back = Row
+  $f.CancelButton = (Button $back $env:KZ_Q_CANCEL 'cancel')
+  [void]$f.ShowDialog()
+  Answer 'action' $script:act
+  exit 0
+}
 if ($mode -eq 'question') {
   $r = Row
   $box = New-Object System.Windows.Forms.ComboBox
@@ -829,7 +861,7 @@ class WinUi:
         return k, v
 
     def question(self, found, default):
-        k, v = self.form("question", head=QUESTION, text=QUESTION_HINT, default=default,
+        k, v = self.form("question", head=QUESTION, text=found_note(found) + QUESTION_HINT, default=default,
                          items="\n".join(f["path"] for f in found), help=HELP, advanced=ADVANCED + "...",
                          filter="Game files (*.pkg, *.iso)|*.pkg;*.iso|All files|*.*", ok="Next", cancel="Quit")
         if k == "path":
@@ -847,11 +879,11 @@ class WinUi:
         return k == "action" and v == "ok"
 
     def choose(self, title, options):
-        # two choices: Yes and No of a message box, named in its text
-        if len(options) != 2:
-            return None
-        r = self.box(f"{title}:\n\nYes: {options[0]}\nNo: {options[1]}", 0x23)   # MB_YESNOCANCEL | MB_ICONQUESTION
-        return {6: 0, 7: 1}.get(r)
+        # one button for each choice, named by it, and Back
+        k, v = self.form("choose", head=title, text="", items="\n".join(options), cancel="Back")
+        if k == "action" and v.startswith("pick") and v[4:].isdigit() and int(v[4:]) < len(options):
+            return int(v[4:])
+        return None
 
     def pick_folder(self, title):
         k, v = self.form("folder", title=title)
