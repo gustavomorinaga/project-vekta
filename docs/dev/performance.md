@@ -308,7 +308,7 @@ Not measured here: the `prof1` spot with 13 bots and Level 7.
    takes on the main thread, plus the decoding on the RSX thread, but a large project.
 4. **The engine's own code** (about 72 % of the main thread, spread over thousands of functions): the next place to
    look for a steady 144 fps in Level 7, 5, 6 and 8.
-   - 2026-12-17, not measured yet: `Rasterizer::FindDefaultPrograms` (`func_0005456C`, called from `DrawIndexed` when
+   - 2026-12-17: `Rasterizer::FindDefaultPrograms` (`func_0005456C`, called from `DrawIndexed` when
      +0x3A4 or +0x3A8 is 0: the 2D draws) caches its result per key instead of building the key string each time
      (`native_ppu/defprog.cpp`, `defprog_cache.h`, host test `test_defprog_cache`; `KZ_DEFPROG_CACHE=0` runs the lifted body). RE note 36 puts
      the function at 0.054 ms a frame, 0.050 of it the key string. A hit skips that string's heap allocations and
