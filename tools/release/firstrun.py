@@ -1413,7 +1413,7 @@ def main(argv=None):
                          "is and prepares it into work/ (with the official RPCS3, downloaded pinned, when needed)")
     ap.add_argument("--rap", metavar="FILE",
                     help="with --copy: the PlayStation Store licence (.rap) of the .pkg, when it is not beside it "
-                         "named after the content ID (never opened: handed to the official RPCS3)")
+                         "named after the content ID (never read: linked or copied for the official RPCS3)")
     ap.add_argument("--jobs", type=int, help="parallel jobs (default: KZ_JOBS, else from free memory)")
     ap.add_argument("--cleanup", action="store_true",
                     help="after a good build, remove what no later build reads (the toolchain's downloaded archives, "

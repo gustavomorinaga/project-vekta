@@ -45,7 +45,8 @@ What is recognised (docs/GETTING-FILES.md, "Which copy to point at"):
   - a PlayStation Store package (UP9000-NPUA80856_00-GKILLZONE1000001, EP9000-NPEA00418_00-GKILLZONE1000001) with
     its .rap (given, or named after the content ID beside the package): both are only linked or copied into a
     staging folder of work/prep, and the official RPCS3 installs them there with --installpkg (this module never
-    opens the .rap: it only names it, checks that it is there, and links or copies it);
+    reads the .rap: it only names it, checks that it is there, and links or copies it; a copy, when work/ is on
+    another drive, moves its bytes without looking at them);
   - a decrypted disc image (.iso, US Trilogy or European disc): read here as ISO 9660, in pure Python, without
     mounting it or any other program; the files the route needs are extracted into work/prep/iso, then the disc
     route goes on from there. An image whose PARAM.SFO does not start with \\0PSF or whose EBOOT.BIN does not start
@@ -93,7 +94,7 @@ GIB = 1024 ** 3
 RPCS3_UNPACKED_WIN = 160 * 1024 ** 2
 ARCHIVES = (".zip", ".7z", ".rar", ".tar", ".gz", ".xz", ".bz2", ".zst")
 SFO_MAGIC, SCE_MAGIC, ELF_MAGIC, PSARC_MAGIC = b"\0PSF", b"SCE\0", b"\x7fELF", b"PSAR"
-RAP_NOTE = "(the port never opens it: it only hands it to the official RPCS3)"
+RAP_NOTE = "(the port never reads it: it only links or copies it for the official RPCS3)"
 
 
 # ------------------------------------------------------------------------------------------------- small helpers
@@ -521,7 +522,7 @@ def _identify_file(p, rap, work, depth):
 
 def _find_rap(pkg, cid, rap):
     """The licence for a Store package: the one given (it must be there), else <content ID>.rap beside the package
-    (any case). Only names are compared: the file is never opened."""
+    (any case). Only names are compared: the file is never read here."""
     if rap:
         return rap if os.path.isfile(rap) else None
     want = (cid + ".rap").lower()
@@ -978,8 +979,9 @@ def _quiet_errors(mode=None):
 
 # ---------------------------------------------------------------------------------------------------- prepare
 def _place(src, dst):
-    """dst as a hard link to src (no second copy, and the file is not even opened), else a copy. Used for the .rap
-    too: it is only ever handed on."""
+    """dst as a hard link to src (no second copy, and the file is not even opened), else (another drive, or a file
+    system without hard links) a byte-for-byte copy, which opens it but never looks at what is in it. Used for the
+    .rap too: it is only ever handed on."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     try:
         os.remove(dst)
@@ -1101,7 +1103,7 @@ def _decrypt_into(work, exe, game, title, log, step, hdd0=None, scrub=True):
 
 def _rap_home(stage, rap, cid):
     """A dev_hdd0 of the staging folder with the licence where RPCS3 looks for it (home/00000001/exdata/<content
-    ID>.rap), linked or copied, never opened; for rpcs3_import.decrypt's hdd0."""
+    ID>.rap), linked or copied (_place), never read; for rpcs3_import.decrypt's hdd0."""
     hdd0 = os.path.join(stage, "dev_hdd0")
     _place(rap, os.path.join(hdd0, *imp.EXDATA, cid + ".rap"))
     return hdd0
@@ -1275,7 +1277,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     a1 = sub.add_parser("identify", help="say what a folder or file is")
     a1.add_argument("path")
-    a1.add_argument("--rap", help="the PlayStation Store licence (.rap) of a .pkg (never opened)")
+    a1.add_argument("--rap", help="the PlayStation Store licence (.rap) of a .pkg (never read: linked or copied)")
     a1.add_argument("--work", help="the port's work folder (the RPCS3 download is left out of need_bytes when there)")
     a2 = sub.add_parser("find", help="the copies found without asking")
     a2.add_argument("--hint", help="an RPCS3 folder to look at instead of the usual places")

@@ -39,7 +39,7 @@ if os.name == "nt":
     print("test_intake: skipped on Windows (the stand-in RPCS3 is a POSIX script)")
     sys.exit(0)
 
-# The port never opens a .rap: any open() of one for reading fails the test (this test writes its stand-ins) (the stand-in RPCS3 runs in its own process).
+# The port never reads a .rap where it can link it: any open() of one for reading fails the test (this test writes its stand-ins) (the stand-in RPCS3 runs in its own process).
 RAP_OPENED = []
 _real_open = builtins.open
 
@@ -607,6 +607,26 @@ with tempfile.TemporaryDirectory() as tmp:
 check(not RAP_OPENED, f"the port never opened a .rap: {RAP_OPENED}")
 builtins.open = _real_open
 io.open = _real_open
+
+# Across drives (no hard link) the .rap is copied byte for byte: opened then, never read for its contents; the texts
+# say so (they said "never opened")
+with tempfile.TemporaryDirectory() as tmp:
+    src, dst = pathlib.Path(tmp) / "a.rap", pathlib.Path(tmp) / "stage" / "b.rap"
+    src.write_bytes(bytes(range(16)))
+    real_link = os.link
+
+    def no_link(a, b):
+        raise OSError(18, "Invalid cross-device link")
+    os.link = no_link
+    try:
+        intake._place(str(src), str(dst))
+    finally:
+        os.link = real_link
+    check(dst.read_bytes() == src.read_bytes() and os.stat(dst).st_ino != os.stat(src).st_ino,
+          "no hard link possible: the .rap is copied")
+    check("never opens" not in intake.RAP_NOTE and "copies" in intake.RAP_NOTE and
+          "never opened" not in intake.__doc__ + (intake._place.__doc__ or ""),
+          f"the texts say the .rap is linked or copied, not that it is never opened: {intake.RAP_NOTE}")
 if fails:
     print(f"test_intake: {fails} failure(s)")
     sys.exit(1)
