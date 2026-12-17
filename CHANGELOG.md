@@ -17,6 +17,9 @@ program and folder that build it. Until a release that calls itself playable
 - A local install record, `work/install-record.jsonl`: each install step's start, end, time and exit code, with the
   entry door, the copy kind and the edition, and no paths or names. The support package carries it and says at which
   step the last install stopped, also one closed halfway; `tools/triage.py` shows it. Nothing is sent anywhere.
+- CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container and on
+  Windows on another drive: everything but the final link, from a stand-in lift (`tools/stub_lift.py`,
+  `tools/hostile-path-build.sh`; `KZ_NO_LINK=1` in `tools/kzbuild.py`).
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
   line, as on Linux (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded
