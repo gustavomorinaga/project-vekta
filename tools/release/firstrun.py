@@ -50,6 +50,11 @@ data_ps3.psarc is used where it is.
 Trilogy or European disc's folder or package, a PlayStation Store .pkg with its .rap, a decrypted disc image .iso,
 decrypted files) is identified and prepared by its route into work/prep, and the paths are saved like --disc's.
 
+Before --copy, --disc and --rpcs3 the PC check runs (tools/release/precheck.py, pc_check): a failed item stops the run
+there with its fix as the REASON (RESULT ok=0 step=precheck), a warning goes to the log. Its GitHub item runs only
+when this run downloads the official RPCS3 (docs/PRIVACY.md). A run that resumes (work/paths.env saved earlier) is
+not stopped for space: what it already wrote is counted as used.
+
 The steps, each skipped when its marker in work/.firstrun says its inputs have not changed and, for the patch and
 the lift, that what it made is still there as it left it (the sources' count and size; since 0.8.2):
   check     tools/check-game-files.py (every run; a missing or different required file stops here, and so does a CPU
@@ -1207,6 +1212,57 @@ def intake():
     return m
 
 
+def precheck():
+    """tools/release/precheck.py (beside this file; the tests replace this function), or None."""
+    try:
+        import precheck as m   # noqa: E402
+    except ImportError:
+        return None
+    return m
+
+
+def pc_check(c, a, note=None):
+    """The PC check before the routes of --copy, --disc and --rpcs3 (they used to start with none): [the REASON
+    texts of the failed items] (the run stops), warnings written by note (the log). The copy's own bytes come from
+    intake.identify (need_bytes), and GitHub is asked only when this run downloads the official RPCS3 (need_rpcs3 and
+    not yet in work/)."""
+    note = note or (lambda line: None)
+    m = precheck()
+    if m is None:
+        return []
+    path = a.copy or a.disc or a.rpcs3 or None
+    game = need = None
+    online = False
+    if path:
+        try:
+            ident = intake().identify(path, rap=a.rap if a.copy else None, work=c.work)
+        except Exception:   # noqa: BLE001  (the route says what is wrong with the copy)
+            ident = {}
+        if ident.get("result") == "ok":
+            game = ident.get("src") or ident.get("path")
+            need = int(ident.get("need_bytes") or 0)
+            try:
+                online = str(ident.get("need_rpcs3", 0)) == "1" and not rpcs3_disc().installed_exe(c.work)
+            except Exception:   # noqa: BLE001
+                online = False
+    try:
+        items = m.check(c.root, c.work, game=game, need_bytes=need, online=online)
+    except Exception as e:   # noqa: BLE001  (a check that cannot answer never stops an install)
+        note(f"precheck: not run: {type(e).__name__}: {e}")
+        return []
+    resumed = os.path.isfile(os.path.join(c.work, PATHS_FILE))
+    out = []
+    for i in items:
+        status = i.get("status")
+        if status == "fail" and i.get("item") == "space" and resumed:
+            status = "warn"   # an earlier run's files are in work/ already: the free space left is not the need
+        if status == "fail":
+            out.append(("CPU: " if i.get("item") == "cpu" else "") + (i.get("fix") or i.get("detail") or ""))
+        elif status == "warn":
+            note(f"precheck: {i.get('item')}: {i.get('detail', '')}: {i.get('fix', '')}")
+    return out
+
+
 def use_copy(c, path, rap=None, say=print, step=None):
     """--copy: whatever copy of the game the player points at (intake.identify), prepared by its route
     (intake.prepare); the paths saved in work/paths.env like --disc's. Returns [] when done, else the problems'
@@ -1482,6 +1538,13 @@ def main(argv=None):
         said = legacy_archive(c)   # before the routes: with this archive they decrypt only the EBOOT
         if said:
             r.emit(said)
+        probs = pc_check(c, a, note=log.write)
+        if probs:
+            print("firstrun: this PC cannot build the port yet:\n" + "\n".join("  " + p for p in probs),
+                  file=sys.stderr)
+            rc = r.failed("precheck", *probs)
+            log.close()
+            return rc
     if a.copy:
         r.emit(f"PROGRESS step=0/{len(STEPS)} name=copy done=0 total=0 elapsed=0 pct=0.0")
         t0 = time.monotonic()

@@ -18,6 +18,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
 import firstrun  # noqa: E402
 
+# the PC check before the routes reads this PC (its space, memory, CPU): out of these runs (test_firstrun tests it)
+firstrun.precheck = lambda: None
+
 os.environ.pop("KZ_LINUX_TOOLCHAIN", None)   # the tests set it themselves where it matters (DLSS below)
 
 fails = 0
@@ -729,6 +732,90 @@ with tempfile.TemporaryDirectory() as t:
     [st for st in firstrun.STEPS if st.name == "data"][0].after(c)
     check(c.part("files") != f0 and firstrun.Ctx(root=str(ROOT), paths=dict(c.paths), work=c.work).part("game") == g0,
           "after the data step the files' hash is taken again, and the lift's stays the same")
+
+# The PC check before --copy, --disc and --rpcs3 (it ran only in the question's confirmation: the launchers' --prepare,
+# the setup and RecompLauncher never ran it): a failed item ends the run with its fix as the REASON (step=precheck),
+# a warning goes to the log, and GitHub is asked only when this run downloads the official RPCS3
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    root = tmp / "port"
+    (root / "work").mkdir(parents=True)
+    (root / "VERSION").write_text("0.9.0\n")
+    seen, prepared = [], []
+
+    class Pre:
+        items = []
+
+        @staticmethod
+        def check(root_, work, game=None, need_bytes=None, online=False):
+            seen.append({"game": game, "need": need_bytes, "online": online})
+            return list(Pre.items)
+
+    class In:
+        need_rpcs3 = 1
+
+        @staticmethod
+        def identify(path, rap=None, work=None):
+            return {"kind": "iso", "result": "ok", "path": path, "need_bytes": 4 << 30, "need_rpcs3": In.need_rpcs3,
+                    "message": "An image."}
+
+        @staticmethod
+        def prepare(work, ident, exe=None, log=None, step=None):
+            prepared.append(ident["path"])
+            return {"status": "problems", "problems": [{"text": "stand-in stops here"}]}
+
+    class Rd:
+        have = None
+
+        @staticmethod
+        def installed_exe(work):
+            return Rd.have
+
+    real = (firstrun.precheck, firstrun.intake, firstrun.rpcs3_disc)
+    firstrun.precheck, firstrun.intake, firstrun.rpcs3_disc = (lambda: Pre), (lambda: In), (lambda: Rd)
+    so, se = sys.stdout, sys.stderr
+
+    def main(*args):
+        st = tmp / "status.txt"
+        st.unlink(missing_ok=True)
+        sys.stdout, sys.stderr = io.StringIO(), io.StringIO()
+        try:
+            rc = firstrun.main(["--root", str(root), "--status-file", str(st), *args])
+        finally:
+            sys.stdout, sys.stderr = so, se
+        logs = sorted((root / "work" / "logs").glob("firstrun-*.log"))
+        return rc, st.read_text(), logs[-1].read_text() if logs else ""
+    try:
+        Pre.items = [{"item": "space", "status": "fail", "detail": "C: 2.0 GB free",
+                      "fix": "Free at least 5.0 GB on C:, then start again."},
+                     {"item": "vulkan", "status": "warn", "detail": "no loader", "fix": "Install a driver."}]
+        rc, status, log = main("--copy", str(tmp / "kz.iso"))
+        check(rc == 1 and "RESULT ok=0 step=precheck" in status and
+              "REASON Free at least 5.0 GB on C:, then start again." in status and not prepared,
+              f"--copy: a failed PC check stops before the copy, its fix is the REASON: {status!r}")
+        check("precheck: vulkan" in log and "Install a driver." in log and "REASON Install a driver." not in status,
+              "a warning goes to the log only")
+        check(seen[-1] == {"game": str(tmp / "kz.iso"), "need": 4 << 30, "online": True},
+              f"the check gets intake's bytes and the copy, and GitHub only for the RPCS3 download: {seen[-1]}")
+        Rd.have = ["rpcs3"]
+        main("--disc", str(tmp / "disc"))
+        check(seen[-1]["online"] is False, "RPCS3 already in work/: no GitHub request")
+        Rd.have, In.need_rpcs3 = None, 0
+        main("--rpcs3", str(tmp / "rpcs3"))
+        check(seen[-1]["online"] is False, "the player's own RPCS3: no download, no GitHub request")
+        Pre.items = [{"item": "cpu", "status": "fail", "detail": "x86-64-v2", "fix": "This processor is too old."}]
+        rc, status, _ = main("--copy", str(tmp / "kz.iso"))
+        import launch  # noqa: E402
+        reasons = [ln[7:] for ln in status.splitlines() if ln.startswith("REASON ")]
+        check(launch.classify("precheck", reasons, rc) == launch.EXIT_CPU,
+              f"a CPU the build cannot use is the launcher's CPU exit code: {reasons}")
+        Pre.items = [{"item": "space", "status": "fail", "detail": "", "fix": "Free at least 1.0 GB on C:."}]
+        (root / "work" / "paths.env").write_text("")
+        rc, status, log = main("--copy", str(tmp / "kz.iso"))
+        check("step=precheck" not in status and prepared and "precheck: space" in log,
+              f"a run that resumes is not stopped for space (its files are in work/ already): {status!r}")
+    finally:
+        firstrun.precheck, firstrun.intake, firstrun.rpcs3_disc = real
 
 print("test_firstrun:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

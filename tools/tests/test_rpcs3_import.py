@@ -18,6 +18,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
 import fake_game_files  # noqa: E402
 import firstrun  # noqa: E402
+
+# the PC check before the routes reads this PC (its space, memory, CPU): out of these runs (test_firstrun tests it)
+firstrun.precheck = lambda: None
 import rpcs3_import as ri  # noqa: E402
 
 fails = 0
