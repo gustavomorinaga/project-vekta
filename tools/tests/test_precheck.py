@@ -132,8 +132,11 @@ check(got["space"]["status"] == "warn" and got["space"]["detail"].count("needed"
       f"only the work folder's drive needs space: {got['space']}")
 
 # memory: firstrun's job budget (#209)
-got, _ = run(Fake(ram=GIB))
-check(got["memory"]["status"] == "fail" and sentence(got["memory"]), f"1 GB available fails: {got['memory']}")
+got, _ = run(Fake(ram=GIB * 9 // 10))
+check(got["memory"]["status"] == "fail" and sentence(got["memory"]), f"0.9 GB available fails: {got['memory']}")
+got, _ = run(Fake(ram=GIB * 5 // 4))
+check(got["memory"]["status"] == "warn" and "1 compile job" in got["memory"]["detail"],
+      f"1.25 GB available: the build runs one job (it was refused below 1.5 GB), warn: {got['memory']}")
 got, _ = run(Fake(ram=5 * GIB))
 check(got["memory"]["status"] == "warn" and "1 compile job" in got["memory"]["detail"],
       f"5 GB available: one job, warn: {got['memory']}")

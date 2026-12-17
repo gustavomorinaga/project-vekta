@@ -16,8 +16,8 @@ in a value. Exit 0 for ok and warn, 1 for fail, 2 for bad arguments. The items:
   space      free space on each drive against what the install writes there: the work folder's drive needs the build
              (BUILD_BYTES) plus --need-bytes (what tools/release/intake.py says the copy's route needs: the RPCS3
              download, an extraction, the decrypted EBOOT and archive); without --need-bytes, DEFAULT_BYTES
-  memory     available memory per compile job (firstrun.available_ram and jobs_for, #209, #212): fail below one job's
-             budget, warn when the build gets one job only
+  memory     available memory per compile job (firstrun.available_ram and jobs_for, #209, #212): fail below
+             MEMORY_FLOOR (1 GB, what one job needs at its peak), warn when the build gets one job only
   cpu        the x86-64 level the build is made for (KZ_MARCH, default x86-64-v3: AVX2, FMA, BMI2; #133). Linux reads
              /proc/cpuinfo, Windows asks the release folder's launcher (Project Vekta.exe --cpu-check, as
              check-game-files.py does) and, in a folder with no launcher, Windows' own AVX2 feature flag
@@ -59,6 +59,10 @@ BUILD_BYTES = {"windows": 3 * GIB, "linux": 5 * GIB // 2}
 # links; the setup program reserves 5.8 GB for the same).
 DEFAULT_BYTES = {"windows": 6 * GIB, "linux": 6 * GIB}
 SPACE_MARGIN = GIB          # less than this beyond the need: warn
+# Below this much available memory the check fails. The build always runs at least one job (firstrun.jobs_for), and
+# one compile job peaks at 0.9 to 1.1 GB (firstrun.JOB_MEMORY's 1.5 GB is a budget with room): between this and the
+# budget it only warns.
+MEMORY_FLOOR = GIB
 PYTHON_MIN = (3, 10)
 VCRUNTIME = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
 VCREDIST_URL = "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist"
@@ -345,9 +349,9 @@ def check_memory(f):
         return item("memory", "ok", "available memory not known: the build runs a few jobs at a time")
     jobs = f.jobs_for(avail)
     detail = f"{gb(avail)} available, {jobs} compile job{'s' if jobs != 1 else ''}"
-    if avail < fr.JOB_MEMORY:
+    if avail < MEMORY_FLOOR:
         return item("memory", "fail", detail, "Close other programs (browsers, games, launchers) to free memory, "
-                    f"at least {gb(fr.JOB_MEMORY)}, then start again.")
+                    f"at least {gb(MEMORY_FLOOR)}, then start again.")
     if jobs == 1 and avail < fr.JOB_RESERVE + fr.JOB_MEMORY:
         return item("memory", "warn", detail, "Close other programs while the port builds: with this little free "
                     "memory it builds one file at a time and takes longer.")
