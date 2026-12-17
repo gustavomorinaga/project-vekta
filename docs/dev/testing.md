@@ -12,7 +12,7 @@ host malloc heap in MiB (`heap=`: the port's own allocator, on Windows the proce
 and game ticks (60 flips and 120 ticks per 2 s = 60 fps on a 60 Hz game clock), the GCM user handler's label wait (`uh=`
 and `uhmax=`, [wws-jm-post.md](wws-jm-post.md#the-user-handler-and-the-command-buffer-2026-11-28)), and at the end the
 game's own heap (`port/kz1hd/guest_heap.h`): `gheap=` its bytes in use (gHeap 0x12F9940 +0x450, whole chunks with
-headers, the 21 MiB RSX I/O block included), `gtop=` the size of its top chunk (the untouched tail of the 184 MiB),
+headers, the 21 MiB RSX I/O block included), `gtop=` the size of its top chunk (the untouched tail of the 184 MiB; freed blocks below it are in neither),
 `rumble=` the rumble manager's slot count and capacity, and `level=` the current level's name (GamePlayInfo +0x0C,
 spaces and `=` written as `_`; `-` before there is one), always the last field. All are 0 until the game has set them
 up. `tools/perf/frametimes.py heap <log>` turns them into a table per level.

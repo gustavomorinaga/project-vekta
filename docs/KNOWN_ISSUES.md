@@ -79,8 +79,9 @@ developers are linked.
   180 MB. It drops at several loads, so it is not a steady leak. Those figures are `heap=` in the `[kz-stats]` lines:
   the host allocator's bytes in use (malloc; on Windows the process's private bytes), not the game's own 184 MiB heap,
   which lives in guest memory and which malloc never counts. From 0.9.0 the same lines end with the game's heap:
-  `gheap=` (bytes in use), `gtop=` (its untouched tail, the largest block a level load can still get), `rumble=`
-  (rumble slots, count/capacity) and `level=`. If a very long session ever crashes or stutters while a level loads,
+  `gheap=` (bytes in use), `gtop=` (its top chunk, the untouched tail; blocks freed below it count in neither, so
+  after leaving a level the two add up to far less than 184 MiB), `rumble=` (rumble slots, count/capacity) and
+  `level=` (it keeps the last level's name in the menus). If a very long session ever crashes or stutters while a level loads,
   look at `gtop=` first: `KZ_STATS=1` (on in `tools/play.sh`) logs them every 2 s in `play.log`, and
   `tools/perf/frametimes.py heap play.log` makes a table per level.
 - **Multiplayer maps below 144 fps, and a wide field of view costs (2026-11-25).** Battlefields with the most bots
