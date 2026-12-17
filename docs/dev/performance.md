@@ -313,6 +313,8 @@ Not measured here: the `prof1` spot with 13 bots and Level 7.
      (`native_ppu/defprog.cpp`, `defprog_cache.h`, host test `test_defprog_cache`; `KZ_DEFPROG_CACHE=0` runs the lifted body). RE note 36 puts
      the function at 0.054 ms a frame, 0.050 of it the key string. A hit skips that string's heap allocations and
      releases (an accepted difference, not checked). `KZ_NATIVE_VERIFY=1` compares +0x3A4/+0x3A8 after every hit.
-     The test of the change is `tools/prof_report.py --under 0x5456C` on both sides of an A/B, not fps: the expected
-     0.8 % is below the A/B's noise.
+     The test of the change is the inclusive samples under `func_0005456C` (`tools/prof_report.py --incl`, with
+     `KZ_PROF_STACK=1`) on both sides of an A/B, not fps: 2026-12-17, about 0.002 ms a frame against 0.052 with
+     `KZ_DEFPROG_CACHE=0` (Level 1 route, two pairs), and `KZ_NATIVE_VERIFY=1` found 0 mismatches in 123206
+     calls. The expected 0.8 % is below the A/B's noise.
 5. **The RSX thread (54 to 62 %):** not the limit.
