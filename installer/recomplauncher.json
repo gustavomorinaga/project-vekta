@@ -6,7 +6,7 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Where is your game? Pick its folder, its .pkg or its .iso (Killzone HD, USA or European edition). Not sure? Pick the top folder of your copy: the install says what it found, and downloads the official RPCS3 only if your copy needs it.",
+      "label": "Where is your game? Pick its folder, its .pkg or its .iso. Installed in RPCS3? Pick your RPCS3 folder. Not sure? Pick the top folder of your copy: the install says what it found, and downloads the official RPCS3 only if your copy needs it.",
       "role": "game",
       "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["pkg", "iso"] }],
       "dumps": [{ "name": "USA (PlayStation Store, NPUA80856)", "size": 3182645568, "crc32": "9de18d66" }]

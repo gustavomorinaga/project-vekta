@@ -76,6 +76,7 @@ check(rap["role"] == "key" and rap["formats"] == [{"type": "file", "extensions":
 check(not rl.question_problems(doc), f"question_problems passes the file: {rl.question_problems(doc)}")
 for what, spoil in (("no .iso", lambda d: d["inputs"][0]["formats"][1].__setitem__("extensions", ["pkg"])),
                     ("a long label", lambda d: d["inputs"][0].__setitem__("label", "Where is your game? " + "x " * 60)),
+                    ("no RPCS3 answer", lambda d: d["inputs"][0].__setitem__("label", "Where is your game? Pick it.")),
                     ("no .rap argument", lambda d: d["prepare"]["args"].remove("--rap={input:rap}")),
                     ("a required .rap", lambda d: d["inputs"][1].pop("optional"))):
     d = copy.deepcopy(doc)
