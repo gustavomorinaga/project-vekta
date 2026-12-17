@@ -737,7 +737,7 @@ class WinUi:
         self.box(text, 0x10 if error else 0x40)
 
     def yes_no(self, text):
-        return self.box(text, 0x24) == 6   # MB_YESNO | MB_ICONQUESTION, IDYES
+        return self.box(text, 0x124) == 6   # MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 (No), IDYES
 
     def confirm(self, text):
         k, v = self.form("confirm", head="Ready to install", text=text, ok="Install", cancel="Back")

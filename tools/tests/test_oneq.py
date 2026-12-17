@@ -370,6 +370,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check(w.run.script.startswith(b"\xef\xbb\xbf") and b"FolderBrowserDialog" in w.run.script and
           b"\r\n" in w.run.script and b"TopMost" in w.run.script,
           "Windows: the window's script is a .ps1 file in work/logs (UTF-8 with BOM, CRLF), run with -File")
+    flags = []
+    w = oneq.WinUi(work, box=lambda text, f: flags.append(f) or 7)
+    check(w.yes_no("DLSS?") is False and flags[-1] & 0x300 == 0x100 and flags[-1] & 0x0F == 0x04,
+          "Windows: a yes or no box (the DLSS question) has No as its default button")
     w = oneq.WinUi(work, run=ps(None))
     check(w.question(found, "") is None and w.failed, "Windows: no answer file means PowerShell failed (the console then)")
     check(all(k in oneq.WIN_FORM for k in ("FolderBrowserDialog", "OpenFileDialog", "KZ_Q_OUT", "LinkLabel")),
