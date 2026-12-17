@@ -218,6 +218,9 @@ skip = skip[:skip.index("\nend;")]
 check("{sys}\\nvapi64.dll" in text and "((PageID = DlssPage.ID) and not NvidiaPresent)" in skip
       and "if not NvidiaPresent and (ExpandConstant('{param:DLSS|}') = '') then DlssCheck.Checked := False;" in text,
       "the DLSS page is skipped without an NVIDIA driver, and no earlier yes is used unseen")
+# "Build now" unticked: the question is not asked here, the first start asks it (once; review m7)
+check("((PageID = CopyPage.ID) and not WizardIsTaskSelected('buildnow'))" in skip and "asks again" not in text,
+      "without Build now the setup does not ask where the game is; the first start does, once")
 check("'Download: NVIDIA DLSS, from NVIDIA''s own repository" in text and "Dlss := DlssCheck.Checked;" in text
       and "Result := Answer + '|' + RapPath + '|' + DlssChoice;" in text,
       "ticked, NVIDIA DLSS's download is on the confirmation, which is made again when the box changes")

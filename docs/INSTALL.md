@@ -93,7 +93,8 @@ administrator rights.
    Desktop, Downloads or your profile folder, or a path with `[`, `]` or `;` in it.
 2. **Pick the tasks.**
    - "Create a desktop shortcut".
-   - "Build now, in this wizard": on by default. Untick it to build on the first start instead.
+   - "Build now, in this wizard": on by default. Untick it to build on the first start instead: the setup then
+     does not ask where your game is, the first start does.
    - "Portable": off by default. Ticked, saves and settings stay in the install folder; left off, they go to
      `%APPDATA%\Project Vekta`. To change it later, run `scripts\play.cmd --move-data portable` (or `--move-data appdata`)
      in the install folder: it moves the saves and settings and remembers the choice, and moves nothing when the
@@ -110,7 +111,8 @@ administrator rights.
    **Install**. With "Build now", the wizard then builds the port with one progress bar and a Stop button. When the
    build stops, the wizard says why and opens its log.
 6. **Play.** At the end, tick "Play Project Vekta now", or start **Project Vekta** from the Start menu or the desktop.
-   If the build did not run in the wizard, the first start asks where your game is again, then builds.
+   If the build did not run in the wizard, the first start asks where your game is, then builds; a build that
+   stopped goes on where it stopped.
 
 The Start menu also has:
 

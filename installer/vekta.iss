@@ -83,6 +83,7 @@ DisableDirPage=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 ; The "Your game" page is the last one, with Install on it: what was found is shown there, so no Ready page after it
+; (without "Build now" that page is skipped, and Inno names the button of the page before it Install)
 DisableReadyPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -199,7 +200,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#LauncherExe}"; WorkingDir: 
 
 [Run]
 Filename: "{app}\{#LauncherExe}"; WorkingDir: "{app}"; Description: "&Play {#AppName} now"; Flags: postinstall nowait skipifsilent; Check: BuildSucceeded
-Filename: "{app}\scripts\run.cmd"; WorkingDir: "{app}"; Description: "&Build now in a console (it asks again where your game is)"; Flags: postinstall shellexec skipifsilent unchecked; Check: BuildNotDone
+Filename: "{app}\scripts\run.cmd"; WorkingDir: "{app}"; Description: "&Build now in a console (it asks where your game is)"; Flags: postinstall shellexec skipifsilent unchecked; Check: BuildNotDone
 
 [Messages]
 ; The licence page shows the port's own licence (LICENSE, MIT). Its label also says that the game's licence is the
@@ -1112,11 +1113,14 @@ begin
 end;
 
 { Silent installs never press Next: the page is skipped, and the answer is checked by the build itself. The DLSS
-  page only with an NVIDIA driver (NvidiaPresent). }
+  page only with an NVIDIA driver (NvidiaPresent). "Your game" only with "Build now": without it the launcher's first
+  start asks the question (once: setup keeps only decrypted files, firstrun.py --save-paths), so it is not asked here
+  too. }
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := (WizardSilent and ((PageID = CopyPage.ID) or (PageID = DlssPage.ID))) or
-    ((PageID = DlssPage.ID) and not NvidiaPresent);
+    ((PageID = DlssPage.ID) and not NvidiaPresent) or
+    ((PageID = CopyPage.ID) and not WizardIsTaskSelected('buildnow'));
 end;
 
 { Something to build from; silent installs with nothing given (or decrypted files that are not right) build nothing }
