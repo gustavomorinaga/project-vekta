@@ -68,10 +68,10 @@ RPCS3 downloaded as above); a copy on a removable drive or a mounted image is co
 box sends a Store package (with its `.rap` beside it) or an image this way too. The list of what is accepted:
 [GETTING-FILES.md](GETTING-FILES.md#which-copy-to-point-at).
 
-This project gives no instructions for decrypting anything. The setup and the scripts only read your files; on the
-RPCS3 route your own RPCS3 decrypts copies of them, and the disc's data archive is opened by the port's runtime with
-the key your game passes when it starts ([GETTING-FILES.md](GETTING-FILES.md)). Nothing is written into the game's or
-RPCS3's folders.
+This project gives no instructions for decrypting anything. The setup and the scripts only read your files; your
+own RPCS3, or the official one, decrypts copies of them into the port's `work` folder. The port itself opens no
+encrypted file: for the Killzone Trilogy disc's data archive, the install hands RPCS3 the key your game passes when it
+starts ([GETTING-FILES.md](GETTING-FILES.md)). Nothing is written into the game's or RPCS3's folders.
 
 Your PC: Windows x64 or Linux x64, a CPU with AVX2, and a Vulkan graphics card and driver
 ([requirements.md](requirements.md)). Beside the 4 GB of game files, keep free about 2.4 GB on Windows (3.2 GB
