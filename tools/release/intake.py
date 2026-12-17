@@ -616,8 +616,9 @@ def _other_version(fields, title):
     for k in ("VERSION", "APP_VER"):
         v = fields.get(k)
         if v and v != "01.00":
-            return (f"That is Killzone HD {title} version {v}, and the port was made from version 01.00. It may "
-                    "not work: please report it (docs/TROUBLESHOOTING.md), with the edition and version named here.")
+            return (f"That is Killzone HD {title} version {v}, and the port was made from version 01.00. The port "
+                    "cannot use this version yet. Please report it at github.com/gustavomorinaga/project-vekta/issues, "
+                    "with the edition and version named here.")
     return None
 
 

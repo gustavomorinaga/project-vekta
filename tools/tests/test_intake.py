@@ -363,7 +363,9 @@ with tempfile.TemporaryDirectory() as tmp:
     write(newer / "PS3_GAME" / "USRDIR" / "data_ps3.psarc", PSARC)
     a = intake.identify(str(newer))
     problem(a, "other_edition", "another version")
-    check("01.01" in a["message"] and "report" in a["message"], f"names the version, asks for a report: {a}")
+    check("01.01" in a["message"] and "cannot use this version yet" in a["message"] and
+          "github.com/gustavomorinaga/project-vekta/issues" in a["message"] and "may not work" not in a["message"]
+          and "docs/" not in a["message"], f"names the version, says it is refused, where to report it: {a}")
 
     # ---- on a removable drive or a mounted image: copied in first
     real_removable = intake.on_removable
