@@ -20,7 +20,7 @@
 
 #define FONT_KERN_CAP 0x44u
 #define FONT_KERN_ARRAY 0x48u
-#define FONT_KERN_MAX 0x10000u   /* ASSUMPTION: no font has more lists; a larger capacity is taken as a stray body */
+#define FONT_KERN_MAX 65536u    /* ASSUMPTION: no font has more lists; a larger capacity is taken as a stray body */
 
 /* Frees (through fr) and nulls the kerning list of every entry of the Font body at `body`; returns how many it
  * freed. rd/wr read and write a guest word. A null body (the deleting variant may get one) is left alone. */
