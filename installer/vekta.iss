@@ -265,6 +265,7 @@ var
   FoundLooked: Boolean;    { the search for a copy ran once, when the page was first shown }
   Updating: Boolean;       { the box is filled by the code, not typed in: OnChange keeps the check }
   CopyChecked, CheckedDir: String;   { the answer (and install folder) the note was made for }
+  FoundFill: String;       { the answer the search filled in: shown as found, looked at when the player presses Next }
   CopyOK, CopyBlock: Boolean;
   CopyProblem, RapPath: String;
   FilesMode: Boolean;      { Advanced: the decrypted files (FGame, FEboot, FPsarc) instead of a copy }
@@ -588,6 +589,23 @@ begin
   if not Result then Log('oneq: ' + Params + ': no answer in 60 s');
 end;
 
+{ What the note on the page was made for: the answer and its .rap }
+function CheckKey: String;
+begin
+  Result := Answer + '|' + RapPath;
+end;
+
+{ The page's button: Next until the answer has been looked at and can be used (what was found and the confirmation
+  are on the page), then Install }
+procedure SetCopyButton;
+begin
+  if WizardForm.CurPageID <> CopyPage.ID then Exit;
+  if CopyOK and (CopyChecked = CheckKey) and (CheckedDir = WizardDirValue) then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall)
+  else
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonNext);
+end;
+
 { The search before the question (intake.py find: RPCS3's usual places and its game list, the root of each drive; no
   wide search): the box's list. Exactly one copy found, and nothing answered yet: it is the answer. Hint: an RPCS3
   folder the player picked (Advanced). }
@@ -595,7 +613,7 @@ procedure FindCopies(Hint: String);
 var
   Lines: TArrayOfString;
   I, N: Integer;
-  P, First: String;
+  P, First, Ed: String;
 begin
   FoundLooked := True;
   P := 'find';
@@ -607,6 +625,7 @@ begin
   for I := 0 to GetArrayLength(Lines) - 1 do
     if Pos('copy=', Lines[I]) = 1 then begin
       P := Copy(Lines[I], 6, MaxInt);
+      if (N = 0) and (Pos('|', P) > 0) then Ed := Copy(P, Pos('|', P) + 1, MaxInt);
       if Pos('|', P) > 0 then P := Copy(P, 1, Pos('|', P) - 1);
       CopyBox.Items.Add(P);
       if N = 0 then First := P;
@@ -614,6 +633,12 @@ begin
     end;
   Log('oneq: ' + IntToStr(N) + ' copies found');
   if (N = 1) and ((Answer = '') or (Hint <> '')) then SetBox(First);
+  if (N = 1) and (Answer = First) then begin
+    FoundFill := First;
+    if Ed = '' then Ed := 'Killzone HD';
+    CopyNote.Text := 'Found on this PC: ' + Ed + '. Press Next to use it, or pick another copy.';
+  end else if N > 1 then
+    CopyNote.Text := 'Found ' + IntToStr(N) + ' copies on this PC: open the list to choose one.';
   if (N = 0) and (Hint <> '') then
     MsgBox('No Killzone HD was found in that RPCS3. Install the game in that RPCS3 first, or answer the question ' +
       'with your copy.', mbError, MB_OK);
@@ -623,7 +648,7 @@ procedure CheckCopy; forward;
 
 { What was found, and the confirmation: the edition, what is downloaded, the space, the time and the PC check's
   warnings (oneq.py check: intake.py and precheck.py), on the page }
-procedure CheckCopy;
+procedure LookAtCopy;
 var
   Lines: TArrayOfString;
   I: Integer;
@@ -639,7 +664,7 @@ begin
     if RapPath <> '' then P := P + ' --rap ' + Quote(RapPath);
   end;
   P := P + ' --root ' + Quote(WizardDirValue);
-  CopyChecked := Answer + '|' + RapPath;
+  CopyChecked := CheckKey;
   CheckedDir := WizardDirValue;
   if not RunHelper(P, 'Looking at your game...', Lines) then begin
     CopyProblem := 'Your game could not be looked at (the setup log says more). Try again, or pick it again.';
@@ -674,8 +699,8 @@ begin
     if Pos('line=', Lines[I]) = 1 then Note := Note + Copy(Lines[I], 6, MaxInt) + #13#10;
   CopyBlock := ResultValue(Lines, 'block') = '1';
   if CopyBlock then begin
-    CopyProblem := Note + #13#10 + 'Fix the problem above, then press Install again.';
-    Note := Note + #13#10 + 'Fix the problem above, then press Install again.';
+    CopyProblem := Note + #13#10 + 'Fix the problem above, then press Next again.';
+    Note := Note + #13#10 + 'Fix the problem above, then press Next again.';
   end else
     Note := Note + #13#10 + 'Press Install to start.';
   CopyOK := not CopyBlock;
@@ -684,13 +709,20 @@ begin
     ResultValue(Lines, 'block'));
 end;
 
+procedure CheckCopy;
+begin
+  LookAtCopy;
+  SetCopyButton;
+end;
+
 procedure CopyChange(Sender: TObject);
 begin
   if Updating then Exit;
   FilesMode := False;
   RapPath := '';
   CopyOK := False;
-  CopyNote.Text := 'Press Install: setup first shows what it found.';
+  CopyNote.Text := 'Press Next: setup first shows what it found.';
+  SetCopyButton;
 end;
 
 procedure FolderClick(Sender: TObject);
@@ -749,7 +781,7 @@ begin
     D := '';
     if BrowseForFolder('Your RPCS3 folder (where rpcs3.exe is):', D, False) then begin
       FindCopies(D);
-      if CopyBox.Items.Count > 0 then CheckCopy;
+      if CopyBox.Items.Count = 1 then CheckCopy;
     end;
   end else if R = IDNO then begin
     G := FGame;
@@ -934,14 +966,17 @@ begin
     DirNoteShown := True;
   end;
   if CurPageID = CopyPage.ID then begin
-    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
     if FilesMode then begin
       FGame := MovedPath(FGame);
       FEboot := MovedPath(FEboot);
       FPsarc := MovedPath(FPsarc);
     end;
     if not FoundLooked then FindCopies('');
-    if (Answer <> '') and ((CopyChecked <> Answer + '|' + RapPath) or (CheckedDir <> WizardDirValue)) then CheckCopy;
+    { an answer given before (the last install's, /COPY=) is looked at now; the one the search filled in waits for
+      Next, with its "Found on this PC" note }
+    if (Answer <> '') and (Answer <> FoundFill) and ((CopyChecked <> CheckKey) or (CheckedDir <> WizardDirValue)) then
+      CheckCopy;
+    SetCopyButton;
   end;
 end;
 
@@ -1034,8 +1069,9 @@ begin
       MsgBox('Where is your game? Pick its folder, its .pkg or its .iso first (Folder... or File...). Not sure? ' +
         'Press "I don''t know what to pick".', mbInformation, MB_OK);
       Result := False;
-    end else if (CopyChecked <> Answer + '|' + RapPath) or (CheckedDir <> WizardDirValue) then begin
-      { a new answer: what was found comes first, and Install starts on the next press }
+    end else if (CopyChecked <> CheckKey) or (CheckedDir <> WizardDirValue) then begin
+      { a new answer: what was found comes first (the button then reads Install), and Install starts on the next
+        press }
       CheckCopy;
       Result := False;
     end else if not CopyOK then begin

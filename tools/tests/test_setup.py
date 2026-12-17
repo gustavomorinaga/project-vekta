@@ -153,9 +153,19 @@ helper_code = text[text.index("function RunHelper("):text.index("procedure FindC
 check("ewWaitUntilTerminated" not in helper_code and "npbstMarquee" in helper_code,
       "the helper shows a progress page and never blocks the window")
 check(f"CreateCustomPage(DlssPage.ID, 'Your game', '{oneq.QUESTION}')" in text and "DisableReadyPage=yes" in text
-      and "WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);" in text
+      and "WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall)" in text
       and "if (N = 1) and ((Answer = '') or (Hint <> '')) then SetBox(First);" in text,
       "one page asks the one question after the DLSS page, with the one copy found filled in and Install on it")
+# The button reads Next until the answer has been looked at and can be used, then Install; the one copy the search
+# found is named, and pressed Next looks at it (UX review)
+btn = text[text.index("procedure SetCopyButton;"):text.index("{ The search before the question")]
+check("if CopyOK and (CopyChecked = CheckKey) and (CheckedDir = WizardDirValue) then" in btn
+      and "SetupMessage(msgButtonInstall)" in btn and "SetupMessage(msgButtonNext)" in btn
+      and "  LookAtCopy;\r\n  SetCopyButton;" in text, "Next until the copy is accepted, then Install")
+check("'Found on this PC: ' + Ed + '. Press Next to use it, or pick another copy.'" in text
+      and "'Found ' + IntToStr(N) + ' copies on this PC: open the list to choose one.'" in text
+      and "(Answer <> FoundFill)" in text, "the copy found is named, and waits for Next")
+check("press Install again" not in text, "a problem says to press Next again, as the button reads")
 flat = re.sub(r"' \+\r\n\s*'", "", text)
 check(all(f"'- {what}: {pick}".replace("'s ", "''s ") in flat for what, pick in oneq.HELP_ROWS)
       and oneq.HELP_FOOT in flat and "'I don''t know what to pick'" in text,
