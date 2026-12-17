@@ -45,15 +45,19 @@ class FakeIntake:
                                                       path=os.path.join(hint, "NPEA00418"), result="ok")]
 
     @classmethod
-    def identify(cls, path, rap=None):
+    def identify(cls, path, rap=None, work=None):
         cls.calls.append(("identify", path, rap))
         name = os.path.basename(path)
         if name == "holiday.jpg":
             return {"kind": "unknown", "result": "problem", "code": "not_a_game", "path": path,
                     "message": "That is a picture, not a game. Pick the folder of your copy."}
         if name.endswith(".pkg"):
+            if not rap:   # as intake.py answers: a problem that asks for the .rap
+                return {"kind": "pkg-store", "edition": "eu", "title": "NPEA00418", "path": path, "need_rpcs3": "1",
+                        "need_rap": "1", "result": "problem", "code": "no_rap", "message": "Its licence was not found.",
+                        "content_id": "EP9000-NPEA00418_00-GKILLZONE1000001"}
             return {"kind": "pkg-store", "edition": "eu", "title": "NPEA00418", "path": path, "need_rpcs3": "1",
-                    "need_rap": "0" if rap else "1", "need_bytes": str(7 * GB), "result": "ok",
+                    "need_rap": "0", "need_bytes": str(7 * GB), "result": "ok",
                     "content_id": "EP9000-NPEA00418_00-GKILLZONE1000001"}
         if name.endswith(".iso"):
             return {"kind": "iso", "edition": "eu", "title": "BCES01743", "path": path, "need_rpcs3": 1,
@@ -123,6 +127,36 @@ with tempfile.TemporaryDirectory() as tmp:
     check("Download: the official RPCS3 (37 MB) from RPCS3's GitHub page." in text and
           "Found: Killzone HD, European edition (NPEA00418), from a PlayStation Store package (.pkg)." in text,
           "a copy that needs the official RPCS3 says it is downloaded, and its size")
+
+    # the real intake.py: a European Store package with no .rap beside it answers result=problem code=no_rap; the
+    # question asks for the .rap all the same (it was a dead end: only result=ok asked), then takes both
+    import intake as real_intake  # noqa: E402
+    import rpcs3_disc  # noqa: E402
+    store = tmp / "store"
+    store.mkdir()
+    spkg, srap = store / "kzhd.pkg", store / "licence.rap"
+    head = bytearray(0x100)
+    head[:4] = rpcs3_disc.PKG_MAGIC
+    head[0x30:0x30 + len(rpcs3_disc.EU_CONTENT_ID)] = rpcs3_disc.EU_CONTENT_ID.encode()
+    spkg.write_bytes(bytes(head))
+    srap.write_bytes(b"\0" * 16)
+    real = real_intake.identify(str(spkg))
+    check(real["result"] == "problem" and real.get("code") == "no_rap" and oneq.flag(real.get("need_rap")),
+          f"intake.py: a Store package without its .rap is a problem that needs the .rap: {real}")
+    oneq.intake = lambda: real_intake
+    try:
+        ui, asked, said = console([str(spkg), str(srap), ""])
+        ch = oneq.choose(ui, root, work)
+        check(ch is not None and ch.args == ["--copy", str(spkg), "--rap", str(srap)] and
+              oneq.RAP_QUESTION in [s.strip() for s in said] and oneq.RAP_QUESTION + ": " in asked,
+              f"with the real intake.py the .rap is asked for, then the package and the .rap are passed: {ch} {asked}")
+        out = tmp / "store.txt"
+        oneq.main(["check", str(spkg), "--root", root, "--out", str(out)])
+        lines = out.read_text(encoding="utf-8-sig").splitlines()
+        check("need_rap=1" in lines and "code=no_rap" in lines and not any(ln.startswith("line=") for ln in lines),
+              f"check with the real intake.py: need_rap=1 and code=no_rap, no confirmation yet: {lines}")
+    finally:
+        oneq.intake = lambda: FakeIntake
 
     ui, asked, said = console(["q"])
     check(oneq.choose(ui, root, work) is None, "q quits")

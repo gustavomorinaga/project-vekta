@@ -270,7 +270,7 @@ with tempfile.TemporaryDirectory() as tmp:
             return []
 
         @staticmethod
-        def identify(path, rap=None):
+        def identify(path, rap=None, work=None):
             if path.endswith("bad"):
                 return {"kind": "unknown", "result": "problem", "code": "not_a_game", "path": path,
                         "message": "That is a picture, not a game."}

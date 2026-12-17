@@ -117,14 +117,23 @@ def find_copies(hint=None):
             and f.get("kind") not in ("unknown", "missing", "iso-encrypted")]
 
 
-def identify(path, rap=None):
+def identify(path, rap=None, work=None):
+    """intake.identify(path, rap, work) as a dict; a problem answer when it stops. work lets intake leave out a copy
+    to work/ that is not needed (the copy already on work/'s drive)."""
+    kw = {k: v for k, v in (("rap", rap), ("work", work)) if v}
     try:
-        r = dict(intake().identify(path, rap=rap) if rap else intake().identify(path))
+        r = dict(intake().identify(path, **kw))
     except Exception as e:   # noqa: BLE001
         return {"kind": "unknown", "result": "problem", "code": "error", "path": path,
                 "message": f"That could not be read ({type(e).__name__}: {e})."}
     r.setdefault("path", path)
     return r
+
+
+def needs_rap(ident):
+    """A PlayStation Store copy whose licence (.rap) was not found: intake answers result=problem, code=no_rap,
+    need_rap=1 (an answer that is ok but still needs the .rap is taken the same way)."""
+    return flag(ident.get("need_rap", 0)) and (ident.get("result") == "ok" or ident.get("code") == "no_rap")
 
 
 def copy_args(ident, rap=None):
@@ -336,13 +345,14 @@ def choose(ui, root, work, hint=None, saved=None, dlss=None, extra=()):
             if known and known["kind"] == "saved":
                 choice = Choice("saved", known, [])
             else:
-                ident = identify(path)
+                ident = identify(path, work=work)
                 rap = None
-                if ident.get("result") == "ok" and flag(ident.get("need_rap", 0)):
+                if needs_rap(ident):
+                    ui.info(RAP_QUESTION)   # the system's file pickers do not show their title
                     rap = ui.pick_file(RAP_QUESTION, ["rap"])
                     if not rap:
                         continue
-                    ident = identify(path, rap)
+                    ident = identify(path, rap, work)
                 if ident.get("result") != "ok":
                     ui.info(ident.get("message") or "That is not a copy of Killzone HD the port can use. "
                             + HELP_FOOT, error=True)
@@ -820,12 +830,14 @@ def cmd_check(a):
         ident = {"kind": "decrypted", "result": "ok", "path": os.path.abspath(a.path), "need_bytes": 0,
                  "need_rpcs3": 0}
     else:
-        ident = identify(os.path.abspath(a.path), a.rap)
+        ident = identify(os.path.abspath(a.path), a.rap, work)
     pairs = [(k, v) for k, v in ident.items() if k not in ("result",) and not isinstance(v, (list, dict))]
+    if needs_rap(ident):
+        # before the problem: a Store package without its .rap asks for the .rap (need_rap=1, code=no_rap), it is no
+        # dead end
+        return lines_of(pairs + [("result", "ok" if ident.get("result") == "ok" else "problem")])
     if ident.get("result") != "ok":
         return lines_of(pairs + [("result", "problem")])
-    if flag(ident.get("need_rap", 0)):
-        return lines_of(pairs + [("result", "ok")])
     lines, problems = summarise(root, work, ident)
     return lines_of(pairs + [("line", ln) for ln in lines] + [("block", int(bool(problems))), ("result", "ok")])
 
