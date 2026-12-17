@@ -295,6 +295,8 @@ with tempfile.TemporaryDirectory() as tmp:
         def check(root, work, game=None, need_bytes=None, online=False):
             return [{"item": "space", "status": "ok", "detail": "", "fix": "", "need": 9 << 30, "free": 99 << 30}]
     oneq.intake, oneq.precheck = (lambda: FakeIntake), (lambda: FakePre)
+    real_nvidia = oneq.nvidia_present
+    oneq.nvidia_present = lambda *a, **k: True   # the DLSS question is asked on any PC here (Windows: NVIDIA only)
     real_license = firstrun.fetch_license
     firstrun.fetch_license = lambda c: str(tmp / "LICENSE.txt")   # no network in a test
     asked = []
@@ -380,6 +382,7 @@ with tempfile.TemporaryDirectory() as tmp:
           and sum(q.startswith("Your game") for q in asked) == 1,
           f"a failed CPU line ends the first run after one check, saying why: rc {rc}, {checks_run}, {asked}")
     oneq.intake, oneq.precheck = real_intake, real_pre
+    oneq.nvidia_present = real_nvidia
     firstrun.fetch_license = real_license
     os.environ.pop("FAIL_STEP", None)
 
