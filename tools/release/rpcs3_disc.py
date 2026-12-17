@@ -94,26 +94,26 @@ RESULT_LINE = re.compile(r"Successfully installed|Cannot install|Failed to insta
 HELP = {
     "no_pkg": "No Killzone HD package was found there. Pick the disc's folder (the one with PS3_EXTRA in it) or the "
               "package itself (PS3_EXTRA/.../DATA000.PKG).",
-    "iso": "A disc image (.iso) is not opened here: give it as your copy instead (--copy FILE), which reads a "
-           "decrypted image without mounting it.",
+    "iso": "A disc image (.iso) is not opened here: answer \"Where is your game?\" with the .iso itself, which is "
+           "read without mounting it.",
     "not_pkg": "That file is not a PS3 package of Killzone HD (NPUA80856).",
-    "eu_pkg": "That is the European Killzone HD package (NPEA00418). This route installs only the US Killzone Trilogy "
-              "disc's package: give the package as your copy with its licence (.rap) instead (--copy PKG --rap "
-              "FILE), or install it in your own RPCS3 and choose \"Use my RPCS3 install\".",
+    "eu_pkg": "That is the European Killzone HD package (NPEA00418). It needs its licence file (.rap). Put the .rap in "
+              "the same folder as the .pkg, named EP9000-NPEA00418_00-GKILLZONE1000001.rap, then answer \"Where is "
+              "your game?\" again. Or install it in your RPCS3, then start again: it is found by itself.",
     "eu_disc_raw": "The files of this European disc copy are still encrypted as they are on the disc (its EBOOT.BIN or "
                    "data_ps3.psarc does not start as the game reads it). The port needs a copy of the disc's files "
                    "as the game reads them: docs/GETTING-FILES.md.",
     "eu_disc_files": "This European disc copy is not the one the port was made from: PS3_GAME/USRDIR/EBOOT.BIN or "
                      "data_ps3.psarc is missing or its size differs. Copy the disc again.",
-    "psn_pkg": "That is the PlayStation Store package of Killzone HD: it needs your licence (.rap). Give the package "
-               "as your copy with its .rap (beside it, named after its content ID, or --copy PKG --rap FILE), or "
-               "install it in your RPCS3 and choose \"Use my RPCS3 install\".",
+    "psn_pkg": "That is the PlayStation Store package of Killzone HD. It needs its licence file (.rap). Put the .rap in "
+               "the same folder as the .pkg, named UP9000-NPUA80856_00-GKILLZONE1000001.rap, then answer \"Where is "
+               "your game?\" again.",
     "bad_pkg": "The package is not the Killzone Trilogy disc's (its size or SHA-256 differs): the disc copy may be "
                "damaged. Copy it from the disc again.",
     "no_space": "Not enough free space in the install folder: about 7 GB more is needed for the game installed from "
                 "the disc.",
     "download": "The official RPCS3 could not be downloaded from RPCS3's GitHub releases. Check the connection and "
-                "try again, or install the game in your own RPCS3 and choose \"Use my RPCS3 install\".",
+                "try again, or install the game in your own RPCS3, then start again: it is found by itself.",
     "bad_download": "The RPCS3 download is not the pinned file (its size or SHA-256 differs); it was deleted. Try "
                     "again later.",
     "unpack": "The RPCS3 download could not be unpacked, neither by Windows nor by 7-Zip (the log names each try). "

@@ -190,7 +190,7 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         sys.stderr = se
         os.environ.pop("KZ_GAME") if old_game is None else os.environ.__setitem__("KZ_GAME", old_game)
-    check(r == launch.FILE_MISSING and "missing or still encrypted" in err.getvalue(),
+    check(r == launch.FILE_MISSING and launch.EXIT_TEXT[launch.FILE_MISSING] in err.getvalue(),
           f"an empty folder, its game folder missing: the first run's check fails, and launch says so: {r} "
           f"{err.getvalue()}")
     try:
@@ -368,7 +368,7 @@ with tempfile.TemporaryDirectory() as tmp:
     q = subprocess.run([sys.executable, str(ROOT / "tools/check-game-files.py"), "--quick"], capture_output=True,
                        text=True, env=dict(env, KZ_PSARC=os.path.join(tmp, "none.psarc")))
     check("MISSING  data_ps3.psarc (required)" in q.stdout and "only the encrypted data_ps3.psarc.edat" in q.stdout
-          and "Use my RPCS3 install" in q.stdout and "ok       data_ps3.psarc.edat" not in q.stdout,
+          and "found by itself" in q.stdout and "ok       data_ps3.psarc.edat" not in q.stdout,
           f"no archive: the decrypted one is required, the game's .edat named with the RPCS3 route: {q.stdout}")
 
 # The CPU question before the first page: the launcher (a dontcopy entry, first in [Files] so unpacking it reads

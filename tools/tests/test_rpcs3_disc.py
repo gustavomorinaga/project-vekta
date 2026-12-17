@@ -139,13 +139,17 @@ with tempfile.TemporaryDirectory() as tmp:
     eu = tmp / "eu"
     make_pkg(eu / "PS3_EXTRA" / "D0F4" / "DATA000.PKG", cid=rd.EU_CONTENT_ID)
     check(rd.find_pkg(eu) == (None, "eu_pkg") and rd.find_pkg(eu / "PS3_EXTRA" / "D0F4" / "DATA000.PKG") == (None, "eu_pkg"),
-          "the EU edition's package is named, and sent to \"Use my RPCS3 install\"")
+          "the EU edition's package is named, with its .rap or the player's RPCS3")
 
     # ---- the disc's package, not the Store's or a damaged one
     rd.DISC_PKG = (len(data), sha(data))
     check(rd.check_pkg(pkg) is None, "the disc's package passes")
     psn = make_pkg(tmp / "psn" / "x.pkg", body=b"package BODY")
     check(len(psn) == len(data) and rd.check_pkg(str(tmp / "psn" / "x.pkg")) == "psn_pkg", "same size, other hash: Store")
+    check(rd.CONTENT_ID + ".rap" in rd.HELP["psn_pkg"] and "Where is your game?" in rd.HELP["psn_pkg"]
+          and rd.EU_CONTENT_ID + ".rap" in rd.HELP["eu_pkg"]
+          and not any(w in v for v in rd.HELP.values() for w in ("Use my RPCS3 install", "From my disc", "--copy")),
+          "a Store package without its .rap: where to put the .rap, by its name; no removed choice or flag is named")
     make_pkg(tmp / "cut" / "x.pkg", body=b"pack")
     check(rd.check_pkg(str(tmp / "cut" / "x.pkg")) == "bad_pkg", "another size: a damaged copy")
     refused = rd.prepare(str(tmp / "w-cut"), str(tmp / "cut" / "x.pkg"), exe=["unused"])
