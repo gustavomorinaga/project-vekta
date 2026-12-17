@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-246 switches: 106 read in `port/kz1hd/`, 146 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+246 switches: 105 read in `port/kz1hd/`, 146 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -60,6 +60,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_JM_TIME` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_VERIFY` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_WATCH` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
+| `KZ_KLIC_PIPE` | [klic_pipe.h](../../port/kz1hd/klic_pipe.h) | [AGENTS.md](../../AGENTS.md), [BUILDING.md](../BUILDING.md) |
 | `KZ_LOG` | [cpu_check.c](../../port/kz1hd/cpu_check.c); [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md), [windows-build.md](windows-build.md) |
 | `KZ_LOOKLOG` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |
 | `KZ_LUA_TRACE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |
@@ -76,12 +77,11 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_PGO_DUMP` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_POKE` | [main.cpp](../../port/kz1hd/main.cpp) | [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_POST_LOG` | [native_ppu/post.cpp](../../port/kz1hd/native_ppu/post.cpp) | [testing.md](testing.md), [wws-jm-post.md](wws-jm-post.md) |
-| `KZ_PREPARE_DATA` | [main.cpp](../../port/kz1hd/main.cpp) |  |
-| `KZ_PROF` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
-| `KZ_PROF_STACK` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
+| `KZ_PROF` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
+| `KZ_PROF_STACK` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
 | `KZ_PROF_TRIGGER` | [prof.cpp](../../port/kz1hd/prof.cpp) | [testing.md](testing.md) |
 | `KZ_PROF_TS` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md) |
-| `KZ_PROF_WALL` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md) |
+| `KZ_PROF_WALL` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md) |
 | `KZ_PTRACER` | [main.cpp](../../port/kz1hd/main.cpp) | [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_RENDERDOC` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_RL_ACH` | [rl_bridge.cpp](../../port/kz1hd/rl_bridge.cpp) | [FEATURES.md](../FEATURES.md), [PRIVACY.md](../PRIVACY.md), [trophies.md](trophies.md) |
@@ -203,7 +203,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_WINDOW` | [main.cpp](../../port/kz1hd/main.cpp) | [AGENTS.md](../../AGENTS.md), [BUILDING.md](../BUILDING.md), [editions.md](editions.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md), [windows-build.md](windows-build.md) |
 | `PS3RECOMP_VK_WINDOW_THREAD` | patch 2090 |  |
 | `PS3RECOMP_WTRACK` | patch 3031 | [patch-numbers.md](patch-numbers.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |
-| `PS3_EDAT_CACHE` | [main.cpp](../../port/kz1hd/main.cpp); patch 4014 |  |
+| `PS3_EDAT_CACHE` | patch 4014 |  |
 | `PS3_GCM_MAX_QUEUED_FLIPS` | patch 2012 | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [patch-numbers.md](patch-numbers.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [windows-build.md](windows-build.md) |
 | `PS3_HDD1_ROOT` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `PS3_LANG` | [trophy_list.h](../../port/kz1hd/trophy_list.h); patch 5002 | [editions.md](editions.md), [trophies.md](trophies.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |

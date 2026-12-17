@@ -101,6 +101,13 @@ with tempfile.TemporaryDirectory() as tmp:
                                 "work/toolchain-cache/llvm-mingw-linux/", "work/ps3recomp-patched/docs/"))
                   for p in paths), "no submodule, patches, workflows, downloads, Linux compiler or ps3recomp docs")
     check("work/ps3recomp-patched/tools/extract_jobmods.py" not in paths, "ps3recomp's extract_jobmods.py is left out")
+    check("work/ps3recomp-patched/libs/filesystem/edat.c" not in paths
+          and "work/ps3recomp-patched/runtime/ppu/sdata_decrypt.h" not in paths
+          and "work/ps3recomp-patched/libs/filesystem/edat_keyless.c" in paths,
+          "the EDAT reader and the SDATA decryptor are left out, the keyless reader of patch 4023 is in")
+    check(not any("test_edat_guest_klicensee" in p for p in paths), "upstream's test of the EDAT reader goes with it")
+    keyed = [p for p, src in files.items() if ap.KEY_RULE.search(pathlib.Path(src).read_bytes())]
+    check(not keyed, f"no file of the payload holds a key-like constant (patch 4023): {keyed}")
     check(not any("/lib/linux/" in p or "/amiga/" in p for p in paths), "clang's Linux runtimes and zlib's Amiga "
           "files are left out")
     check(not any("__pycache__" in p or p.endswith(".pyc") for p in paths), "no Python caches")
@@ -253,9 +260,9 @@ with tempfile.TemporaryDirectory() as tmp:
     fake_key = ", ".join(f"0x{i:02x}" for i in range(16)).encode()   # a stand-in, not a real key
     (bad / "k.c").write_bytes(b"static const uint8_t MY_KEY[16] = {\n    " + fake_key + b"};\n")
     got = ap.scrub("work/ps3recomp-patched/libs/k.c", str(bad / "k.c"))
-    check(got and "key-like" in got, f"a key-like constant outside KEY_ALLOWED is refused: {got}")
-    check(ap.scrub("work/ps3recomp-patched/libs/filesystem/edat.c", str(bad / "k.c")) is None,
-          "the EDAT reader may hold its format's keys (KEY_ALLOWED)")
+    check(got and "key-like" in got, f"a key-like constant is refused: {got}")
+    got = ap.scrub("work/ps3recomp-patched/libs/filesystem/edat.c", str(bad / "k.c"))
+    check(got and "key-like" in got, f"a key-like constant is refused in the EDAT reader too (no allowed file): {got}")
     (bad / "nk.c").write_bytes(b"static const uint8_t table[16] = {" + fake_key + b"};\n")
     check(ap.scrub("nk.c", str(bad / "nk.c")) is None, "a 16-byte table not named like a key passes")
     (bad / "ok.txt").write_text("C:\\Us" "ers\\Public\\x and %USERPROFILE%")
@@ -496,6 +503,14 @@ for plat, rules in (("windows", ap.RULES + ap.RULES_WINDOWS), ("linux", ap.RULES
     check(not missing, f"the {plat} folder ships everything port/kz1hd's build reads above it: missing {missing}")
 check("third_party/minimp3" in refs and "third_party/fidelityfx-fsr3" in refs and "VERSION" in refs,
       f"the paths are found (minimp3, FSR 3, VERSION): {sorted(refs)}")
+
+# Every script toolchain.json's build entries name ships in both folders: fetch_toolchain.py refuses an entry whose
+# script is missing, so without it the player's first build fails (build_ffmpeg.py, 0.9.0 review, 2026-12-16).
+scripts = {e["build"] for e in ft.load(ROOT / "tools" / "release" / "toolchain.json")["components"] if "build" in e}
+check(scripts, "toolchain.json has build entries")
+for plat, rules in (("windows", ap.RULES + ap.RULES_WINDOWS), ("linux", ap.RULES + ap.RULES_LINUX)):
+    shipped = ap.collect(str(ROOT), rules)
+    check(scripts <= shipped.keys(), f"the {plat} folder ships the build scripts: missing {sorted(scripts - shipped.keys())}")
 
 r = subprocess.run([sys.executable, str(ROOT / "tools" / "release" / "assemble_payload.py"), "--dry-run", "--cache",
                     "/nonexistent"], capture_output=True, text=True)
