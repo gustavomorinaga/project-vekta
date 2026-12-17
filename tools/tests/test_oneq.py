@@ -352,7 +352,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # ---- Windows: the window writes its answer to a file (PowerShell replaced)
     def ps(answer):
         def run(argv, **kw):
-            assert argv[0] == "powershell.exe" and "-EncodedCommand" in argv
+            assert argv[0] == "powershell.exe" and argv[-2] == "-File" and "-EncodedCommand" not in argv
+            run.script = pathlib.Path(argv[-1]).read_bytes()
             if answer is not None:
                 pathlib.Path(kw["env"]["KZ_Q_OUT"]).write_text(answer + "\n", encoding="utf-8")
             run.env = kw["env"]
@@ -366,6 +367,9 @@ with tempfile.TemporaryDirectory() as tmp:
           oneq.WinUi(work, run=ps("action=cancel")).question(found, "") is None, "Windows: help and quit")
     check(oneq.WinUi(work, run=ps("action=ok")).confirm("x") and not oneq.WinUi(work, run=ps("action=cancel")).confirm("x"),
           "Windows: Install and Back")
+    check(w.run.script.startswith(b"\xef\xbb\xbf") and b"FolderBrowserDialog" in w.run.script and
+          b"\r\n" in w.run.script and b"TopMost" in w.run.script,
+          "Windows: the window's script is a .ps1 file in work/logs (UTF-8 with BOM, CRLF), run with -File")
     w = oneq.WinUi(work, run=ps(None))
     check(w.question(found, "") is None and w.failed, "Windows: no answer file means PowerShell failed (the console then)")
     check(all(k in oneq.WIN_FORM for k in ("FolderBrowserDialog", "OpenFileDialog", "KZ_Q_OUT", "LinkLabel")),

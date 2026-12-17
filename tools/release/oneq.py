@@ -583,6 +583,8 @@ $f.MinimizeBox = $false
 $f.AutoSize = $true
 $f.AutoSizeMode = 'GrowAndShrink'
 $f.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$f.TopMost = $true
+$f.Add_Shown({ $f.Activate() })
 $col = New-Object System.Windows.Forms.FlowLayoutPanel
 $col.FlowDirection = 'TopDown'
 $col.AutoSize = $true
@@ -664,10 +666,28 @@ if ($script:act -eq 'next') { Answer 'path' $box.Text } else { Answer 'action' $
 """
 
 
-def powershell_argv(script):
-    import base64
-    return ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-STA",
-            "-EncodedCommand", base64.b64encode(script.encode("utf-16-le")).decode("ascii")]
+def powershell_argv(path):
+    """PowerShell running the window's script from a file (-File; an -EncodedCommand is what antivirus programs flag
+    in malware). -ExecutionPolicy Bypass for this one process only: Windows' default policy runs no script file."""
+    return ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-STA", "-File", path]
+
+
+def write_form(work):
+    """WIN_FORM in work/logs/oneq-form.ps1 (UTF-8 with a byte order mark, so that Windows PowerShell 5.1 reads it as
+    UTF-8), rewritten only when it differs; its path."""
+    path = os.path.join(work, "logs", "oneq-form.ps1")
+    data = WIN_FORM.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8-sig")
+    try:
+        with open(path, "rb") as f:
+            if f.read() == data:
+                return path
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(path + ".tmp", path)
+    return path
 
 
 class WinUi:
@@ -681,7 +701,8 @@ class WinUi:
     @staticmethod
     def _box(text, flags):
         import ctypes
-        return ctypes.windll.user32.MessageBoxW(None, text, "Project Vekta", flags)
+        # MB_SETFOREGROUND | MB_TOPMOST: started by pythonw from a launcher, a box would open behind its window
+        return ctypes.windll.user32.MessageBoxW(None, text, "Project Vekta", flags | 0x10000 | 0x40000)
 
     def form(self, mode, **env):
         out = os.path.join(self.work, "logs", "oneq-answer.txt")
@@ -689,7 +710,12 @@ class WinUi:
         if os.path.exists(out):
             os.remove(out)
         e = dict(os.environ, KZ_Q_MODE=mode, KZ_Q_OUT=out, **{"KZ_Q_" + k.upper(): v for k, v in env.items()})
-        rc, _ = run_quiet(powershell_argv(WIN_FORM), self.run, env=e,
+        try:
+            script = write_form(self.work)
+        except OSError:
+            self.failed = True
+            return None, None
+        rc, _ = run_quiet(powershell_argv(script), self.run, env=e,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         try:
             with open(out, encoding="utf-8-sig") as f:
