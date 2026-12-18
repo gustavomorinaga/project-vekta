@@ -13,6 +13,10 @@
  * The entries up to the capacity are freed, not only up to the count: when a re-read shrinks the count, the entries
  * past it keep lists Font_ReadBody never frees again. Every entry below the capacity was zeroed or allocated by
  * Font_ReadBody, so none points at freed memory.
+ *
+ * Two leaks inside Font_ReadBody stay out of reach here: a re-read with a larger count after a shrink zeroes the
+ * entries from the old count to the new one without freeing their lists, and a re-read with count 0 frees the array
+ * but not its lists. There is no sign that either happens in practice.
  */
 #ifndef KZ_FONT_KERNING_H
 #define KZ_FONT_KERNING_H
