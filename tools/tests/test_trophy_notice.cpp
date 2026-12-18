@@ -2,6 +2,7 @@
 // rest waiting, the slide-in/hold/slide-out timing, the stacking, the scale with the window, and the slide up when a
 // card above leaves. The HLE's side (a blocked unlock is never notified, so never queued) is
 // test_trophy_notify.c's.
+#include <cmath>
 #include <cstdio>
 #include <vector>
 
@@ -66,6 +67,37 @@ int main()
     q2.step(3e9 + tn::kTotalMs + 1 + tn::kMoveMs, 1920, 1080, p, on_start);
     EXPECT(p[0].y == 56, "after kMoveMs it is at the top");
     EXPECT(tn::slide(-1) == 0 && tn::slide(tn::kTotalMs) == 0 && tn::slide(tn::kInMs) == 1, "slide: hidden, in, gone");
+
+    // The Trophies page's icons. The menus' 512 x 450 units over a 1920x1080 window: 3.75 x 2.4 px per unit.
+    tn::MenuFrame f = tn::menu_frame(1920, 1080, 0);
+    EXPECT(f.x0 == 0 && f.y0 == 0 && f.w == 1920 && f.h == 1080, "16:9 window: the frame is the window");
+    f = tn::menu_frame(2560, 1080, 0);
+    EXPECT(f.w == 1920 && f.x0 == 320 && f.h == 1080, "21:9 at the game's 16:9: bars left and right");
+    f = tn::menu_frame(1920, 1200, 0);
+    EXPECT(f.h == 1080 && f.y0 == 60, "16:10 at 16:9: bars above and below");
+    f = tn::menu_frame(2560, 1080, 2560.0f / 1080);
+    EXPECT(std::fabs(f.w - 1920) < 0.01f && std::fabs(f.x0 - 320) < 0.01f, "widescreen picture: the menus stay in the 16:9 middle");
+
+    // the pause page's list: 8 rows of 30 units from y 100, its text from x 60
+    tn::PageList L{ 60, 100, 440, 340, 30, 0, 59 };
+    tn::IconPlaced ic[16];
+    int ni = tn::page_icons(L, 1920, 1080, 0, ic, 16);
+    EXPECT(ni == 8, "unscrolled: the 8 rows in view get an icon");
+    EXPECT(ic[0].row == 0 && ic[0].size == 58 && ic[0].y == 247 && ic[0].skip == 0 && ic[0].h == 58,
+           "row 0: 24 units square (58 px), 3 units below the row's top");
+    EXPECT(ic[0].x + ic[0].size == 203, "the icon ends 6 units left of the row's text");
+    EXPECT(ic[7].row == 7 && ic[7].y == 247 + 7 * 72, "rows 72 px apart");
+    L.scroll = 45;   // a row and a half down
+    ni = tn::page_icons(L, 1920, 1080, 0, ic, 16);
+    EXPECT(ni == 9 && ic[0].row == 1 && ic[0].skip > 0 && ic[0].h == 58,
+           "scrolled half a row: the top icon cut at the list's top, nine in view");
+    EXPECT(ic[ni - 1].row == 9 && ic[ni - 1].h < 58 && ic[ni - 1].y + ic[ni - 1].h == 816,
+           "and the bottom one cut at the list's bottom");
+    L.count = 0;
+    EXPECT(tn::page_icons(L, 1920, 1080, 0, ic, 16) == 0, "no trophy set (no rows): no icons");
+    L.count = 59; L.scroll = 0;
+    EXPECT(tn::page_icons(L, 1920, 1080, 0, ic, 3) == 3, "never more than asked for");
+    EXPECT(tn::page_icons(L, 0, 0, 0, ic, 16) == 0, "no window: nothing");
 
     if (fails) return 1;
     std::puts("test_trophy_notice: ok");

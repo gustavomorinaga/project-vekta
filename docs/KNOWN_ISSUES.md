@@ -118,8 +118,10 @@ developers are linked.
   launcher). Without the game's trophy set (`TROPDIR` in the game folder, [GETTING-FILES.md](GETTING-FILES.md)),
   nothing is stored and the Trophies page says the set was not found. With a debug option or scripted input on,
   trophies are not stored, by design. The trophy for a Battlefields win in split screen needs Game > Battlefields >
-  Two Players. The Trophies page shows no trophy pictures (the notice does), and importing the trophies earned in
-  RPCS3 is not there yet ([ROADMAP.md](ROADMAP.md)).
+  Two Players. The Trophies page's pictures (2026-12-18) were checked on Linux only; while the list scrolls, the
+  picture of a row cut by the list's bottom edge can end before its text: about 30 pixels in Extras and about
+  10 in the pause menu at 1920x1080. Importing the trophies earned
+  in RPCS3 is not there yet ([ROADMAP.md](ROADMAP.md)).
 
 ## PC
 

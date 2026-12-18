@@ -16,6 +16,10 @@ void kz_notice_init(void);
 void kz_notice_options(int notices, int sound);
 void kz_notice_add(int id, int grade, const char* name, int got, int total);
 
+// The Trophies page's icons (trophy_notice.cpp): its list box in view, as the game keeps it (the menus' 512 x 450
+// units, trophy_notice.h tn::PageList) and the cameras' aspect (0: 16:9); called each frame by the page's Update.
+void kz_trophy_page_show(float x0, float y0, float x1, float y1, float item_h, float scroll, int count, float aspect);
+
 // The Trophies page: moves when the frame loop takes an unlock report or the set's size changes (its data is made
 // again then).
 unsigned kz_trophy_gen(void);

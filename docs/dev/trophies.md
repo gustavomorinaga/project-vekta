@@ -235,7 +235,27 @@ added) and Extras opens on Trophies, its topmost visible item.
 - No count card on the page (the title says "TROPHIES 2 / 59"); notices of new unlocks still show over it.
 - Pad and keyboard (through the key map) move as in any list; the mouse is the PC page's (`menu_mouse`: on a list
   longer than its box, the pointer's height picks a row as a scroll bar would).
-- Not done: icons in the list.
+- Icons (2026-12-18): each row in view has its trophy's picture left of its text, the same `TROPnnn.PNG` the notice
+  shows, read from the player's own `TROPHY.TRP` at run time (never shipped). The game's menus cannot draw a picture
+  that is not in their own texture sets, so the port draws them on the notice's layer (`trophy_notice.cpp`, the
+  overlay of patch 2097, blended by 2098; no new patch): the page's `Update` writes its row count to
+  `PC settings.TrophyRows` every frame; the list box in front with that many rows is the page's (`front_box`, the
+  mouse's own choice), and its rectangle, item height and scroll (`+0x50..+0x5C`, `+0x128`, `+0xDC`) go to
+  `kz_trophy_page_show`. `tn::page_icons` (`trophy_notice.h`) maps the menus' 512 x 450 units to the window as the
+  mouse does (`tn::menu_frame`, now shared with `menu_mouse`) and places a square of the row's height less 3 units
+  above and below, ending 6 units left of the text, cut at the list's top and bottom. With no `Update` for 200 ms
+  (the page closed) nothing is drawn. Each picture is decoded the first time its row is in view, drawn at the
+  window's size and kept; the store's changes (`kz_trophy_gen`) make them again. ENHANCEMENT, the port's look: a
+  locked trophy's picture is grey at half brightness, and a hidden one still locked shows the empty square (its
+  name is hidden too). Under a notice: notices are drawn after the icons.
+- A row cut by the list's bottom edge while the list scrolls: the game clips its text a little below the list's
+  rectangle (about 4 units on the pause page, 13 in Extras, measured in the shots below), the icon at the rectangle,
+  so the icon of that partial row ends before its text: about 13 units (about 30 px at 1080p) in Extras, about 4
+  units (about 10 px) on the pause page.
+- After Back, the icons can stay over the previous menu for up to 200 ms (`kPageGoneMs`, the gate above); not tested
+  either way.
+- Each icon's PNG is read from the TRP and decoded on the presenting thread under `s_mu`, up to about 9 rows the
+  first time the page is in view; no stall was seen in the logs of the runs below.
 
 Checked: `tools/tests/test_trophy_list.sh` (order, count, words in six languages, hidden, Latin-1, the Lua's
 escaping and pieces). Game (2026-11-27, Linux, RTX 3070 Ti, window 1920x1080, Level 1, a store with 2 of 59, input
@@ -256,6 +276,22 @@ name at x 213 (the title's text at 210), the selected one too, and "Locked" and 
 the rows themselves; under the list only the description; no count card; 30 rows down, the day of Burn Baby Burn on
 its row; left/right change nothing (the pause frame identical before and after); Back returns to Extras and to the
 pause menu.
+
+Checked with the icons (2026-12-18, VADER, Linux, KDE Wayland with the game on XWayland, window 1920x1080, V-Sync off,
+60 fps limit, a store with 33 of 59; build `b566670c`; the shots are local, they hold game frames,
+`work/v090-evidence/2C/QV5/`): `tools/tests/test_trophy_notice.sh` (the menus over the window at 16:9, 21:9, 16:10 and a
+widescreen picture; the icons' rows, size, gap, scroll and cuts). Extras > Trophies (run A): the five rows with their
+icons, unlocked ones in colour; 6 pad presses down scrolled with the icons on their rows and the top and bottom icons
+cut with the list; 58 more reached Two's Company at the bottom; real key events (a uinput keyboard, sent only while the
+game's window was the active one): Down and Up moved one row per key, except the first two Downs, which moved the
+selection many rows (open: the keylog shows the earlier XTEST keys never reached the key state, so they are not the
+cause; likelier but unproven, the pointer's position picked a row when the window became active, as `menu_mouse` selects
+by pointer height on long lists; the mouse was not tested on this page), Backspace returned to Extras with no icons
+left, Enter opened the page again at its top. Pause page in Level 1 (run B): Escape paused, Down x4 and Enter opened
+Trophies; 9 Downs selected "One For You And One For You" (the tenth row); Backspace returned to the pause menu; the PC
+page and play showed no icons; the pad (START, d-pad, X, 12 down, O) did the same. Without `TROPDIR` (run C, the log's
+`no TROPHY.TRP for NPWR03819`): Extras > Trophies showed the title "TROPHIES", the not-found line and no rows or icons;
+Down twice changed nothing; Backspace returned to Extras.
 
 ## RecompLauncher's achievements (stage 4, 2026-11-27)
 

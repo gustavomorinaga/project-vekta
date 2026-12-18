@@ -166,6 +166,66 @@ float draw_text(Canvas& cv, const Font& fn, float size, float spacing, float x, 
 
 bool has_glyph(const Font& fn, int cp) { return stbtt_FindGlyphIndex(&fn.f, cp) != 0; }
 
+// The trophy's picture (RGBA, iw x ih; none: empty) in an is x is square at (ix, iy), its corners cut icut, bilinear
+// from its own size over the track colour. dim: a locked trophy on the Trophies page, grey at half brightness
+// (ENHANCEMENT: the port's own look for a locked trophy).
+void draw_icon(Canvas& cv, int ix, int iy, int is, float icut, const std::vector<unsigned char>& icon, int iw, int ih,
+               bool dim)
+{
+    const float fis = (float)is;
+    auto icon_in = [&](float x, float y) { return x + y >= icut && (fis - x) + (fis - y) >= icut; };
+    for (int y = 0; y < is; y++)
+        for (int x = 0; x < is; x++) {
+            const float a = cover(x, y, icon_in);
+            if (a <= 0) continue;
+            cv.blend(ix + x, iy + y, kTrack, a);   // under a transparent icon (or none): the track colour
+            if (icon.empty()) continue;
+            const float u = std::clamp((x + 0.5f) * iw / fis - 0.5f, 0.0f, iw - 1.0f);
+            const float v = std::clamp((y + 0.5f) * ih / fis - 0.5f, 0.0f, ih - 1.0f);
+            const int u0 = (int)u, v0 = (int)v, u1 = std::min(u0 + 1, iw - 1), v1 = std::min(v0 + 1, ih - 1);
+            const float fu = u - u0, fv = v - v0;
+            float rgba[4];
+            for (int k = 0; k < 4; k++) {
+                auto at = [&](int uu, int vv) { return icon[((size_t)vv * iw + uu) * 4 + k] / 255.0f; };
+                rgba[k] = (at(u0, v0) * (1 - fu) + at(u1, v0) * fu) * (1 - fv) + (at(u0, v1) * (1 - fu) + at(u1, v1) * fu) * fv;
+            }
+            Rgb c = { rgba[0], rgba[1], rgba[2] };
+            if (dim) { const float l = 0.5f * (0.299f * c.r + 0.587f * c.g + 0.114f * c.b); c = { l, l, l }; }
+            cv.blend(ix + x, iy + y, c, a * rgba[3]);
+        }
+}
+
+// The canvas in the window's byte order, alpha premultiplied (the overlay blends it, patch 2098).
+std::vector<uint8_t> to_bytes(const Canvas& cv, int bgra)
+{
+    std::vector<uint8_t> out(cv.px.size() * 4);
+    for (size_t i = 0; i < cv.px.size(); i++) {
+        const uint8_t r = (uint8_t)std::lround(std::clamp(cv.px[i].r, 0.0f, 1.0f) * 255);
+        const uint8_t g = (uint8_t)std::lround(std::clamp(cv.px[i].g, 0.0f, 1.0f) * 255);
+        const uint8_t bl = (uint8_t)std::lround(std::clamp(cv.px[i].b, 0.0f, 1.0f) * 255);
+        uint8_t* d = &out[i * 4];
+        d[0] = bgra ? bl : r; d[1] = g; d[2] = bgra ? r : bl;
+        d[3] = (uint8_t)std::lround(std::clamp(cv.al[i], 0.0f, 1.0f) * 255);
+    }
+    return out;
+}
+
+// RGBA of trophy id's picture in the player's TRP (TROPnnn.PNG), empty when there is none.
+std::vector<unsigned char> load_icon(int id, int* w, int* h)
+{
+    std::vector<unsigned char> out;
+    size_t size = 0;
+    if (void* png = ps3_trophy_icon(id, &size)) {
+        int n;
+        if (unsigned char* rgba = stbi_load_from_memory((const unsigned char*)png, (int)size, w, h, &n, 4)) {
+            out.assign(rgba, rgba + (size_t)*w * *h * 4);
+            stbi_image_free(rgba);
+        }
+        std::free(png);
+    }
+    return out;
+}
+
 struct Card {
     int id = 0, grade = 0, got = 0, total = 0;
     std::string name;
@@ -211,26 +271,7 @@ void draw(Card& c, int w, int h, double s, int bgra)
 
     // the icon: the trophy's own picture from the player's TRP, 68 px, corners cut 8 px
     const int is = tn::px(68, s), ix = tn::px(18, s), iy = (h - is) / 2;
-    const float icut = (float)tn::px(8, s), fis = (float)is;
-    auto icon_in = [&](float x, float y) { return x + y >= icut && (fis - x) + (fis - y) >= icut; };
-    for (int y = 0; y < is; y++)
-        for (int x = 0; x < is; x++) {
-            const float a = cover(x, y, icon_in);
-            if (a <= 0) continue;
-            if (c.icon.empty()) { cv.blend(ix + x, iy + y, kTrack, a); continue; }
-            // bilinear from the icon's size
-            const float u = std::clamp((x + 0.5f) * c.iw / fis - 0.5f, 0.0f, c.iw - 1.0f);
-            const float v = std::clamp((y + 0.5f) * c.ih / fis - 0.5f, 0.0f, c.ih - 1.0f);
-            const int u0 = (int)u, v0 = (int)v, u1 = std::min(u0 + 1, c.iw - 1), v1 = std::min(v0 + 1, c.ih - 1);
-            const float fu = u - u0, fv = v - v0;
-            float rgba[4];
-            for (int k = 0; k < 4; k++) {
-                auto at = [&](int uu, int vv) { return c.icon[((size_t)vv * c.iw + uu) * 4 + k] / 255.0f; };
-                rgba[k] = (at(u0, v0) * (1 - fu) + at(u1, v0) * fu) * (1 - fv) + (at(u0, v1) * (1 - fu) + at(u1, v1) * fu) * fv;
-            }
-            cv.blend(ix + x, iy + y, kTrack, a);   // under a transparent icon: the track colour
-            cv.blend(ix + x, iy + y, { rgba[0], rgba[1], rgba[2] }, a * rgba[3]);
-        }
+    draw_icon(cv, ix, iy, is, (float)tn::px(8, s), c.icon, c.iw, c.ih, false);
 
     // the three lines, centred in the card: kind and grade (15 px), name (26 px, line-height 1.1), progress (14 px)
     const Font& fb = bold();
@@ -307,15 +348,7 @@ void draw(Card& c, int w, int h, double s, int bgra)
     for (int y = by; y < by + bh; y++)
         for (int xx = bx0; xx < bx1; xx++) cv.blend(xx, y, xx < fill ? kSteel : kTrack, 1);
 
-    c.pixels.resize((size_t)w * h * 4);
-    for (size_t i = 0; i < cv.px.size(); i++) {
-        const uint8_t r = (uint8_t)std::lround(std::clamp(cv.px[i].r, 0.0f, 1.0f) * 255);
-        const uint8_t g = (uint8_t)std::lround(std::clamp(cv.px[i].g, 0.0f, 1.0f) * 255);
-        const uint8_t bl = (uint8_t)std::lround(std::clamp(cv.px[i].b, 0.0f, 1.0f) * 255);
-        uint8_t* d = &c.pixels[i * 4];
-        d[0] = bgra ? bl : r; d[1] = g; d[2] = bgra ? r : bl;
-        d[3] = (uint8_t)std::lround(std::clamp(cv.al[i], 0.0f, 1.0f) * 255);
-    }
+    c.pixels = to_bytes(cv, bgra);
     c.pw = w; c.ph = h; c.bgra = bgra;
 }
 
@@ -369,11 +402,58 @@ double now_ms()
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
+// The Trophies page's icons: where its list is (kz_trophy_page_show, the page's Update on the game's thread, under
+// s_mu), its rows' trophies, and each row's icon drawn at the size the window wants (made on the presenting thread
+// the first time a row is in view: its PNG read from the TRP and decoded then).
+struct PageRow { int id; bool hidden, unlocked; };
+struct PageIcon { int size = 0, bgra = -1; std::vector<uint8_t> px; };
+tn::PageList s_list;
+float s_list_aspect;
+double s_list_ms = -1e9;
+std::vector<PageRow> s_page_rows;
+std::vector<PageIcon> s_page_icons;   // by row
+constexpr double kPageGoneMs = 200;   // no Update for that long: the page has closed
+
+int page_overlay(double t, uint32_t ww, uint32_t wh, int bgra, rsx_overlay_rect* r, int max)
+{
+    if (t - s_list_ms > kPageGoneMs) return 0;
+    tn::IconPlaced ic[32];
+    const int ni = tn::page_icons(s_list, ww, wh, s_list_aspect, ic, std::min(max, 32));
+    int n = 0;
+    for (int k = 0; k < ni; k++) {
+        if (ic[k].row >= (int)s_page_rows.size()) break;
+        const PageRow& row = s_page_rows[ic[k].row];
+        PageIcon& pi = s_page_icons[ic[k].row];
+        if (pi.size != ic[k].size || pi.bgra != bgra) {
+            const int is = ic[k].size;
+            Canvas cv{ is, is, std::vector<Rgb>((size_t)is * is, Rgb{ 0, 0, 0 }), std::vector<float>((size_t)is * is, 0.0f) };
+            int iw = 0, ih = 0;
+            // ENHANCEMENT: a hidden trophy still locked shows an empty square, its picture kept back as its name (trophy_list.h)
+            const std::vector<unsigned char> icon = row.hidden && !row.unlocked ? std::vector<unsigned char>()
+                                                                                 : load_icon(row.id, &iw, &ih);
+            draw_icon(cv, 0, 0, is, is * 8.0f / 68.0f, icon, iw, ih, !row.unlocked);
+            pi.px = to_bytes(cv, bgra);
+            pi.size = is; pi.bgra = bgra;
+        }
+        const uint32_t off = (uint32_t)(s_out.size() + (size_t)ic[k].skip * pi.size * 4);
+        s_out.insert(s_out.end(), pi.px.begin(), pi.px.end());
+        r[n++] = { ic[k].x, ic[k].y + ic[k].skip, (uint32_t)pi.size, (uint32_t)(ic[k].h - ic[k].skip), off,
+                   (uint32_t)pi.size };
+    }
+    return n;
+}
+
 int overlay(uint32_t ww, uint32_t wh, int bgra, const void** pixels, size_t* bytes, rsx_overlay_rect* r, int max)
 {
     std::lock_guard<std::mutex> g(s_mu);
     const double t = now_ms();
-    if (!s_q.n) return 0;
+    s_out.clear();
+    int n = page_overlay(t, ww, wh, bgra, r, max);   // under the notices
+    if (!s_q.n) {
+        *pixels = s_out.data();
+        *bytes = s_out.size();
+        return n;
+    }
     tn::Placed p[tn::kShown];
     const int np = s_q.step(t, ww, wh, p, [](Item& it) {
         const bool snd = s_sound.load() && !s_pcm.empty();
@@ -381,8 +461,6 @@ int overlay(uint32_t ww, uint32_t wh, int bgra, const void** pixels, size_t* byt
         std::fprintf(stderr, "[trophy] notice shown %d %s%s\n", it.c->id, it.c->name.c_str(), snd ? ", sound played" : "");
     });
     const double s = tn::scale_for(wh);
-    s_out.clear();
-    int n = 0;
     for (int k = 0; k < np; k++) {
         Card& c = *s_q.item(p[k].slot).c;
         if (c.pw != p[k].w || c.ph != p[k].h || c.bgra != bgra) draw(c, p[k].w, p[k].h, s, bgra);
@@ -405,6 +483,29 @@ extern "C" void kz_notice_init(void)
     ps3_audio_set_host_mix(mix);
 }
 
+extern "C" void kz_trophy_page_show(float x0, float y0, float x1, float y1, float item_h, float scroll, int count,
+                                    float aspect)
+{
+    std::vector<PageRow> rows;
+    static unsigned s_gen = ~0u;   // the rows again only when the store changed (kz_trophy_gen)
+    const unsigned gen = kz_trophy_gen();
+    if (gen != s_gen) {
+        const int total = ps3_trophy_count();
+        ps3_trophy_def d;
+        for (int id = 0; id < total; id++)
+            if (ps3_trophy_get(id, &d) == 0) rows.push_back({ d.id, d.hidden != 0, d.unlocked != 0 });
+    }
+    std::lock_guard<std::mutex> g(s_mu);
+    if (gen != s_gen) {
+        s_gen = gen;
+        s_page_rows = std::move(rows);
+        s_page_icons.assign(s_page_rows.size(), PageIcon{});
+    }
+    s_list = { x0, y0, x1, y1, item_h, scroll, std::min(count, (int)s_page_rows.size()) };
+    s_list_aspect = aspect;
+    s_list_ms = now_ms();
+}
+
 extern "C" void kz_notice_options(int notices, int sound)
 {
     s_notices = notices != 0;
@@ -416,16 +517,7 @@ extern "C" void kz_notice_add(int id, int grade, const char* name, int got, int 
     if (!s_notices) return;
     auto c = std::make_shared<Card>();
     c->id = id; c->grade = grade; c->name = name ? name : ""; c->got = got; c->total = total;
-    size_t size = 0;
-    if (void* png = ps3_trophy_icon(id, &size)) {
-        int w, h, n;
-        if (unsigned char* rgba = stbi_load_from_memory((const unsigned char*)png, (int)size, &w, &h, &n, 4)) {
-            c->icon.assign(rgba, rgba + (size_t)w * h * 4);
-            c->iw = w; c->ih = h;
-            stbi_image_free(rgba);
-        }
-        std::free(png);
-    }
+    c->icon = load_icon(id, &c->iw, &c->ih);
     std::lock_guard<std::mutex> g(s_mu);
     if (!s_q.push(Item{ c })) std::fprintf(stderr, "[trophy] notice queue full: %d not shown\n", id);
 }

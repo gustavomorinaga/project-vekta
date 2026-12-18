@@ -111,4 +111,50 @@ struct Queue {
     }
 };
 
+// ---- the Trophies page's icons (trophy_notice.cpp draws them over the page's list, pcoptions.cpp says where) ----
+
+// The menus lay out on 512 x 450 over the 16:9 frame: in the middle of a widescreen picture (aspect > 0, the
+// cameras' aspect: hud.cpp widens their layout by it over 16:9), else the frame as shown, with bars around it.
+// The window rectangle those 512 x 450 units cover (the mouse in menus reads it the other way, pcoptions.cpp).
+struct MenuFrame { float x0, y0, w, h; };
+inline MenuFrame menu_frame(float win_w, float win_h, float aspect)
+{
+    MenuFrame f{ 0, 0, win_w, win_h };
+    if (aspect > 0) { f.w = win_w * (16.0f / 9.0f) / aspect; f.x0 = (win_w - f.w) * 0.5f; }
+    else if (win_w * 9 > win_h * 16) { f.w = win_h * 16.0f / 9.0f; f.x0 = (win_w - f.w) * 0.5f; }
+    else { f.h = win_w * 9.0f / 16.0f; f.y0 = (win_h - f.h) * 0.5f; }
+    return f;
+}
+
+// A list box as the game keeps it (pcoptions.cpp: +0x50..+0x5C its rectangle in the 512 x 450 units, +0x128 the
+// item height, +0xDC how far it has scrolled, +0x104 the item count).
+struct PageList { float x0, y0, x1, y1, item_h, scroll; int count; };
+constexpr float kIconPad = 3, kIconGap = 6;   // units: the icon inside its row, and left of the row's text
+
+// One row's icon in the window: the square at (x, y) of side `size`, its first `skip` lines and all after `h`
+// cut off by the list's top and bottom (rows scroll under them).
+struct IconPlaced { int row, x, y, size, skip, h; };
+
+// The icons of the rows in view, left of the list (the rows' text starts at its left edge), each a square of the
+// row's height less kIconPad above and below. Returns how many are placed (at most max).
+inline int page_icons(const PageList& L, uint32_t win_w, uint32_t win_h, float aspect, IconPlaced* out, int max)
+{
+    if (L.item_h <= 2 * kIconPad || L.count <= 0 || L.y1 <= L.y0 || !win_w || !win_h) return 0;
+    const MenuFrame f = menu_frame((float)win_w, (float)win_h, aspect);
+    const float sx = f.w / 512.0f, sy = f.h / 450.0f;
+    const int size = (int)std::lround((L.item_h - 2 * kIconPad) * sy);
+    const int x = (int)std::lround(f.x0 + (L.x0 - kIconGap) * sx) - size;
+    const int top = (int)std::lround(f.y0 + L.y0 * sy), bottom = (int)std::lround(f.y0 + L.y1 * sy);
+    if (size <= 0 || x < 0 || x + size > (int)win_w) return 0;
+    int n = 0;
+    for (int r = std::max(0, (int)((L.scroll) / L.item_h)); r < L.count && n < max; r++) {
+        const int y = (int)std::lround(f.y0 + (L.y0 + r * L.item_h - L.scroll + kIconPad) * sy);
+        if (y >= bottom) break;
+        const int skip = std::max(0, std::max(top, 0) - y);
+        const int h = std::min(size, std::min(bottom, (int)win_h) - y);
+        if (h > skip) out[n++] = { r, x, y, size, skip, h };
+    }
+    return n;
+}
+
 }  // namespace tn

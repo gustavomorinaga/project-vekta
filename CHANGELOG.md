@@ -8,6 +8,8 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Added
+- The Trophies page (pause menu and Extras) now shows each trophy's picture beside its name, the same picture the
+  notice shows, from your game's own trophy set; a locked trophy's picture is greyed.
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
   line, as on Linux (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded

@@ -60,6 +60,7 @@
 #include "pc_deps.h"     /* which rows are in use */
 #include "trophies.h"    /* kz_notice_options, the Trophies page */
 #include "trophy_list.h" /* the Trophies page's words */
+#include "trophy_notice.h" /* tn::menu_frame: the menus over the window */
 #include "res_list.h"    /* the sizes the Resolution row offers */
 #include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
 #include "sys_info.h"    /* kz_sys_pair: the session header's settings line */
@@ -838,6 +839,8 @@ static unsigned deps_mask(void)
 }
 static void get_deps(ppu_context* c) { attr_log("get_deps", c); wrf((uint32_t)c->gpr[4], (float)deps_mask()); }
 static void set_deps(ppu_context* c) { attr_log("set_deps", c); if ((int32_t)c->gpr[5] == 2) s_deps_dirty = false; }
+static void get_trows(ppu_context* c);   /* the Trophies page's icons: with the mouse code below */
+static void set_trows(ppu_context* c);
 /* Quit: Options > Quit Game (the frontend) sets it; true ends the process (main.cpp). */
 extern "C" void kz_quit(const char* why);
 /* Ready: lua_binding's probe sets it when the state still has a menu
@@ -915,6 +918,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "Reflex",                kFloatVtbl, get_reflex,  set_reflex },
         { kSysClass, "Preset",                kFloatVtbl, get_preset,  set_preset },
         { kSysClass, "Deps",                  kFloatVtbl, get_deps,    set_deps },
+        { kSysClass, "TrophyRows",            kFloatVtbl, get_trows,   set_trows },
     };
     const uint32_t pc_cat = guest_str(ctx, "PC settings");
     for (unsigned i = 0; i < sizeof a / sizeof a[0]; i++) {
@@ -1109,6 +1113,7 @@ static std::string kz_lua(void)
     " KZTRUPDATE = function(S)\n"
     "  local d, i = KZTRDATA, S.ListBox:GetSelectedItemIndex()\n"
     "  if d and i ~= S.Sel then S.Sel = i if d[i + 1] then KZTRDESC(S, d[i + 1].d) end end\n"
+    "  if d then gGameSystem:SetAttribute('PC settings.TrophyRows', tostring(d.n)) end\n"
     "  if gMenu:IsPressed(JOY_CANCEL) then gMenu:PlaySound(SOUND_BACK) gMenu:ReturnToPreviousSafeMenu() end\n"
     " end\n"
     "end\n"
@@ -1345,6 +1350,32 @@ static void add_list_box(ppu_context* ctx)
     s_boxes[s_nboxes++ % 64] = (uint32_t)ctx->gpr[3];
 }
 
+/* The box shown most recently made is the one in front, if the game drives
+ * it (active: menu_box.h); an inactive one (VICTORY's statistics) leaves the
+ * pointer to the selections. 0: none. */
+static uint32_t front_box(void)
+{
+    for (unsigned i = 0; i < 64 && i < s_nboxes; i++) {
+        const uint32_t lb = s_boxes[(s_nboxes - 1 - i) % 64];
+        if (lb && menu_box_drivable(rd32(lb), rdf(lb + 0x38), vm_base[lb + 0x41])) return lb;
+    }
+    return 0;
+}
+
+/* TrophyRows: the Trophies page's Update writes its row count each frame
+ * (KZTRUPDATE); the list in front with that many rows is the page's, and its
+ * icons are drawn over it (trophy_notice.cpp). */
+static void get_trows(ppu_context* c) { wrf((uint32_t)c->gpr[4], 0.0f); }
+static void set_trows(ppu_context* c)
+{
+    if ((int32_t)c->gpr[5] != 2) return;
+    const uint32_t box = front_box();
+    const int n = (int)lroundf(rdf((uint32_t)c->gpr[4]));
+    if (!box || (int)rd32(box + 0x104) != n) return;
+    kz_trophy_page_show(rdf(box + 0x50), rdf(box + 0x54), rdf(box + 0x58), rdf(box + 0x5C), (float)(int)rd32(box + 0x128),
+                        rdf(box + 0xDC), n, kz_view.aspect);
+}
+
 /* Selections (gMenu:CreateSelection, func_0026D03C) are the frontend's
  * menus: +0x08 group count, +0x10 groups (0x10 each: item count, -, items
  * {widget, name} x8 bytes, selected item), +0x18 the current group. Their
@@ -1579,22 +1610,11 @@ static void menu_mouse(void)
     const unsigned pressed = b & ~prev_b;
     prev_b = b;
     if (!ui || !w || !h) { menu_hover_reset(&hover); s_goal = {}; return; }
-    /* The menus lay out on 512 x 450, over the 16:9 frame: in the middle of a
-     * widescreen picture (hud.cpp widens their layout by the window's aspect
-     * over 16:9), else the frame as shown, with bars around it. */
-    float fx0 = 0.0f, fy0 = 0.0f, fw = (float)w, fh = (float)h;
-    if (kz_view.aspect > 0.0f) { fw = (float)w * (16.0f / 9.0f) / kz_view.aspect; fx0 = ((float)w - fw) * 0.5f; }
-    else if (w * 9 > h * 16) { fw = h * 16.0f / 9.0f; fx0 = ((float)w - fw) * 0.5f; }
-    else { fh = w * 9.0f / 16.0f; fy0 = ((float)h - fh) * 0.5f; }
-    const float vx = (x - fx0) * 512.0f / fw, vy = (y - fy0) * 450.0f / fh;
-    /* The box shown most recently made is the one in front, if the game
-     * drives it (active: menu_box.h); an inactive one (VICTORY's statistics)
-     * leaves the pointer to the selections. */
-    uint32_t box = 0;
-    for (unsigned i = 0; i < 64 && i < s_nboxes; i++) {
-        const uint32_t lb = s_boxes[(s_nboxes - 1 - i) % 64];
-        if (lb && menu_box_drivable(rd32(lb), rdf(lb + 0x38), vm_base[lb + 0x41])) { box = lb; break; }
-    }
+    /* The menus lay out on 512 x 450, over the 16:9 frame (trophy_notice.h). */
+    const tn::MenuFrame mf = tn::menu_frame((float)w, (float)h, kz_view.aspect);
+    const float fw = mf.w;
+    const float vx = (x - mf.x0) * 512.0f / mf.w, vy = (y - mf.y0) * 450.0f / mf.h;
+    const uint32_t box = front_box();
     static const bool fake_pos = kz_switch_on(getenv("PAD_MOUSE_POS"));   /* tests: hover every tick */
     /* Moved by hand: not the window changing under a pointer standing still (menu_hover.h). */
     const bool moved = menu_hover_moved(&hover, x, y, w, h, t, s_display_changed_ms.load(std::memory_order_relaxed)) != 0;
