@@ -25,6 +25,11 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
 
 ### Changed
+- The Linux folder brings its own Python (CPython 3.13 from python-build-standalone, in
+  `work/toolchain-cache/python-linux`): `./project-vekta` and `scripts/*.sh` no longer need the system's Python 3.10
+  or newer. On glibc 2.31 systems such as Debian 11 and Ubuntu 20.04, whose Python is older, the scripts and the
+  folder's check now run, but the first run still stops at "Preparing the game's data": the game needs the system's
+  SDL2 2.24 or newer ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
 - A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch
   2118). In Battlefields with bots the first frame after a match restart now spends 3 to 10 ms on its new textures
   instead of 15 to 51 ms (two runs each way).

@@ -4,9 +4,11 @@
 # game are in their usual places (tools/release/launch.py --build-if-needed). Its options: --game DIR, --eboot FILE,
 # --psarc FILE, --rpcs3 [DIR] (kept in work/paths.env), --fullscreen, --prepare (no window, no question: see
 # scripts/prepare.sh), --help. Exit codes: port/kz1hd/kz_exit.h. Uses no HOME, USER or XDG_RUNTIME_DIR of its own.
-# The first run's questions: scripts/run.sh. Needs Python 3.10 or newer, a Vulkan driver and the system's SDL2.
+# The first run's questions: scripts/run.sh. Runs on the Python the folder
+# brings (work/toolchain-cache/python-linux); needs glibc 2.31 or newer, a Vulkan driver and the system's SDL2.
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 cd "$here" || exit 1
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null ||
-  { echo "project-vekta: Python 3.10 or newer is needed (python3): install it from your distribution" >&2; exit 1; }
-exec python3 "$here/tools/release/launch.py" --root "$here" --build-if-needed "$@"
+py="$here/work/toolchain-cache/python-linux/bin/python3.13"   # the bundled Python (toolchain.json python-linux)
+[ -x "$py" ] ||
+  { echo "project-vekta: the bundled Python is missing ($py): unpack the whole release again" >&2; exit 1; }
+exec "$py" "$here/tools/release/launch.py" --root "$here" --build-if-needed "$@"

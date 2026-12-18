@@ -15,6 +15,19 @@ developers are linked.
   data step stops with exit code 79; give the decrypted `data_ps3.psarc` yourself. Store copies (with the `.rap`), the
   European disc and upgrades from 0.8.x are not affected. The Flatpak RPCS3 on Linux has not been tried yet. The port
   will not ship the key.
+- **The Linux folder's game needs SDL2 2.24 or newer from the system (2026-12-18).** The game is linked so that
+  every SDL2 function it calls must be there when it starts. With an older SDL2 it stops at once with `symbol lookup
+  error: ... undefined symbol: SDL_JoystickAttachVirtualEx` (Ubuntu 22.04, SDL 2.0.20) or `SDL_JoystickDetachVirtual`
+  (Ubuntu 20.04, SDL 2.0.10): seen with ps3recomp's boot smoke test, built by the folder, in containers of those
+  systems. What each lacks: Ubuntu 22.04 only `SDL_JoystickAttachVirtualEx` (2.24); Debian 11 (SDL 2.0.14) also
+  `SDL_GetTicks64` and `SDL_GameControllerHasRumble` (2.0.18); Ubuntu 20.04 also `SDL_GameControllerGetType`,
+  `SDL_GameControllerSetPlayerIndex` (2.0.12), `SDL_JoystickSetVirtualAxis`, `SDL_JoystickSetVirtualButton`,
+  `SDL_JoystickDetachVirtual`, `SDL_GameControllerHasLED` and `SDL_GameControllerSetLED` (2.0.14). On those systems
+  the folder's scripts and its check run on the folder's own Python since 0.9.0, but the first run stops at "Preparing
+  the game's data". Tried there (2026-12-18): in Debian 11 the folder's check (libraries, ps3recomp's shader test, boot
+  smoke on the folder's own SDL2); in Ubuntu 20.04 `--help`, the prepare step without the game, `support.sh` and
+  `fetch_toolchain.py --check`. The lift and the game's build ran only on the maintainer's PC. Today: use a
+  distribution whose SDL2 is 2.24 or newer, or one with sdl2-compat.
 
 ## Game
 

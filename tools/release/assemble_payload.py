@@ -193,7 +193,15 @@ PRUNE_LINUX = {"zig": ["lib/libc/mingw/*", "lib/libc/musl/*", "lib/libc/wasi/*",
                "sdl2-src": ["test/*", "Xcode/*", "Xcode-iOS/*", "VisualC/*", "VisualC-GDK/*", "VisualC-WinRT/*",
                             "android-project/*", "android-project-ant/*", "docs/*"],
                "ffmpeg-linux": ["bin/*", "doc/*", "man/*", "share/*", "lib/pkgconfig/*", "lib/libavdevice*",
-                                "lib/libavfilter*", "lib/*.so"], **UNUSED_SOURCES}
+                                "lib/libavfilter*", "lib/*.so"],
+               # the Python keeps its program, its standard library and lib-dynload (ctypes, curses); not its shared
+               # libpython, headers, Tcl/Tk, dbm (Berkeley DB), pip, IDLE, terminfo or man pages (the symlinks never ship: bin/python3.13)
+               "python-linux": ["bin/idle*", "bin/pip*", "bin/pydoc*", "bin/python*-config", "include/*", "share/*",
+                                "lib/pkgconfig/*", "lib/libpython*", "lib/libtcl*", "lib/itcl*", "lib/tcl*", "lib/tk*",
+                                "lib/thread*", "lib/python3*/site-packages/*", "lib/python3*/ensurepip/*",
+                                "lib/python3*/idlelib/*", "lib/python3*/tkinter/*", "lib/python3*/turtledemo/*",
+                                "lib/python3*/config-3*", "lib/python3*/lib-dynload/_tkinter*",
+                                "lib/python3*/lib-dynload/_dbm*"], **UNUSED_SOURCES}
 # The ._pth of the embeddable Python: its own zip and folder, then the folders whose scripts import their neighbours
 # (relative to the ._pth, in work/toolchain-cache/python/).
 PTH_EXTRA = ["..\\..\\..\\tools", "..\\..\\..\\tools\\release", "..\\..\\ps3recomp-patched\\tools"]

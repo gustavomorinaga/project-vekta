@@ -348,9 +348,13 @@ the game folder gets copies of the EBOOT and the archive. The payload's scrub re
 secrets; `manifest.json` lists every file with its SHA-256. macOS is not supported.
 
 Linux, without a developer setup: from the release after 0.2.0 a Linux folder ships beside them, the same layout with
-its own toolchain, so the player needs only Python 3.10 or newer (ps3recomp's tools), glibc 2.31 or newer (with that
-Python: Ubuntu 22.04, Debian 12, Fedora 35, SteamOS 3 and later), SDL2 and a Vulkan driver, no compiler and no
-packages to install. Its compiler is [Zig](https://ziglang.org) 0.17.0 (`zig cc`, pinned in
+its own toolchain and, from 0.9.0, its own Python, so the player needs only glibc 2.31 or newer, SDL2 2.24 or newer
+(the system's: see [KNOWN_ISSUES.md](KNOWN_ISSUES.md)) and a Vulkan driver, no compiler, no Python and no packages to
+install. Its Python is [python-build-standalone](https://github.com/astral-sh/python-build-standalone)'s relocatable
+CPython 3.13 for `x86_64-unknown-linux-gnu` (built for glibc 2.17; `python-linux` in `tools/release/toolchain.json`,
+in `work/toolchain-cache/python-linux`), which `./project-vekta` and `scripts/*.sh` run instead of the system's
+`python3`: Debian 11 has Python 3.9 and Ubuntu 20.04 has 3.8, older than ps3recomp's tools take. Up to 0.8.2 the
+folder needed the system's Python 3.10 or newer. Its compiler is [Zig](https://ziglang.org) 0.17.0 (`zig cc`, pinned in
 `tools/release/toolchain.json` from its PyPI wheel) aimed at `x86_64-linux-gnu.2.31` (`port/cmake/zig-linux.cmake`,
 the wrappers in `tools/release/zig/`), so what it builds runs on any distribution with that glibc or newer; CMake,
 Ninja, SDL2 (built to link against, the system's `libSDL2-2.0.so.0` is used at run time), zlib, glslang, the Vulkan
@@ -358,7 +362,7 @@ headers and FFmpeg 9's shared libraries (the port's own minimal build; placed in
 `tools/play.sh` puts that folder on the library path) come with it.
 
 ```sh
-tools/release/fetch_toolchain.py --host native                          # Zig, CMake, Ninja, SDL2, FFmpeg
+tools/release/fetch_toolchain.py --host native                          # Zig, CMake, Ninja, SDL2, FFmpeg, Python
 tools/release/fetch_toolchain.py --only zlib,glslang,vulkan-headers     # the sources it also builds
 tools/release/assemble_payload.py --platform linux --out work/release/linux \
     [--tar work/release/project-vekta-<version>-linux.tar.xz]
@@ -369,5 +373,5 @@ without a question, and then plays; `scripts/run.sh` asks where your files are a
 `tools/release/build_linux_deps.py` compiles SDL2, zlib and glslang on the first run), and `scripts/play.sh` plays. In a source
 checkout `KZ_LINUX_TOOLCHAIN=pinned tools/install.sh` takes the same route. The release workflow unpacks the folder
 in a Debian 11 container with no compiler, builds its libraries and ps3recomp's boot smoke test with it and runs
-them (`tools/release/check_linux_folder.sh`). A launcher packaged as a Flatpak or AppImage around this folder is a
+them, all on the folder's own Python (`tools/release/check_linux_folder.sh`). A launcher packaged as a Flatpak or AppImage around this folder is a
 later step.

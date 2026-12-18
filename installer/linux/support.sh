@@ -5,6 +5,7 @@
 # folder is written as ~, and it holds no saves and no game files. Nothing is sent anywhere: you attach the zip.
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 cd "$here" || exit 1
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null ||
-  { echo "support.sh: Python 3.10 or newer is needed (python3): install it from your distribution" >&2; exit 1; }
-exec python3 "$here/tools/release/launch.py" --root "$here" --support-package "$@"
+py="$here/work/toolchain-cache/python-linux/bin/python3.13"   # the bundled Python (toolchain.json python-linux)
+[ -x "$py" ] ||
+  { echo "support.sh: the bundled Python is missing ($py): unpack the whole release again" >&2; exit 1; }
+exec "$py" "$here/tools/release/launch.py" --root "$here" --support-package "$@"

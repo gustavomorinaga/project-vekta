@@ -146,7 +146,8 @@ Run `scripts\run.cmd` again after you move your files. A build that was stopped 
 ## Linux: the folder
 
 The file is `project-vekta-X.Y.Z-linux.tar.xz` (a `.tar.gz` up to 0.6.0). It has its own compiler and build tools.
-You need Python 3.10 or newer, glibc 2.31 or newer, SDL2 and a Vulkan driver.
+It brings its own Python too. You need glibc 2.31 or newer, SDL2 2.24 or newer and a Vulkan driver (see
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md) about SDL2 on older distributions).
 
 1. **Unpack it:** `tar xf project-vekta-X.Y.Z-linux.tar.xz`.
 2. **Start `./project-vekta`.** With RPCS3 and the game in their usual places it builds without a question, then

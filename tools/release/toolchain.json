@@ -212,6 +212,20 @@
    "about": "FFmpeg 9.0.3 for Linux, the same minimal build as the Windows pin with the pinned Zig for glibc 2.31: the headers the movie loader compiles against and the shared libraries it loads from beside the program (libavcodec.so.63 and the rest). Served from the same release as the Windows pin (deps-ffmpeg-{version}); move both FFmpeg pins together (docs/dev/deps-mirror.md)."
   },
   {
+   "name": "python-linux",
+   "host": "native",
+   "version": "3.13.18",
+   "release": "20261215",
+   "pin": "confirmed",
+   "release_page": "https://github.com/astral-sh/python-build-standalone/releases/tag/20261215",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/{release}/cpython-{version}%2B{release}-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+   "sha256": "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7",
+   "archive": "tar.gz",
+   "strip_top": true,
+   "license": "PSF-2.0 (CPython); the libraries built into it under their own terms: OpenSSL Apache-2.0; libffi, expat, ncurses MIT; mpdecimal BSD-2-Clause; libedit, libuuid, zstd BSD-3-Clause; bzip2 its own BSD-style licence; liblzma 0BSD; zlib, zlib-ng Zlib; SQLite public domain (texts in licenses/python-linux/, from the same release's pgo+lto-full archive). Tcl/Tk and Berkeley DB (dbm) are in the package but left out of the folder (assemble_payload.py PRUNE_LINUX)",
+   "about": "The Python the Linux release folder's scripts run (project-vekta, scripts/*.sh: launch.py, firstrun.py and ps3recomp's lifters): python-build-standalone's relocatable CPython for x86_64-unknown-linux-gnu, built for glibc 2.17, so the folder runs on a glibc 2.31 distribution whose own Python is older than 3.10 (Debian 11 has 3.9, Ubuntu 20.04 has 3.8). Not used by a clone. Hash: the one GitHub publishes for the asset (release 20261215), checked by download 2026-12-18."
+  },
+  {
    "name": "ffmpeg-src",
    "host": "build",
    "version": "9.0.3",

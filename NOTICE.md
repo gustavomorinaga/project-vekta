@@ -58,6 +58,12 @@ which is (c) Sony Interactive Entertainment and is not part of this repository.
 |---|---|---|---|
 | Rajdhani | Indian Type Foundry | SIL Open Font License 1.1 | the text of the images in `assets/` and `installer/art/` (drawn by `tools/release/installer_art.py` and `tools/release/press_badges.py`) and the website's headings: the Bold weight's latin subset as `site/fonts/rajdhani-700.woff2` (Google Fonts' file, unchanged), with its licence in `site/fonts/OFL.txt`; Rajdhani Bold and Medium (Google Fonts' `ofl/rajdhani` files, unchanged, SHA-256 pinned in `tools/release/installer_art.py`) in `port/kz1hd/assets/`, built into the program for the trophy notice's text (`port/kz1hd/trophy_notice.cpp`), never installed on the system, with the family's licence in `licenses/Rajdhani-OFL.txt` |
 
+## Shipped in the Linux release folder
+
+| Component | Author | Licence | What was used |
+|---|---|---|---|
+| python-build-standalone: CPython 3.13 for Linux (the Linux release folder's `work/toolchain-cache/python-linux`: its files unmodified, with pip, IDLE, Tcl/Tk and dbm left out) | the Python Software Foundation (CPython); Astral and Gregory Szorc (the build); the authors of the libraries built in | CPython: PSF-2.0; built in: OpenSSL (Apache-2.0), libffi, expat, ncurses (MIT), mpdecimal (BSD-2-Clause), libedit, libuuid (BSD-3-Clause), bzip2 (its own BSD-style licence), liblzma (0BSD), zlib and zlib-ng (Zlib), zstd (BSD-3-Clause), SQLite (public domain); the texts in [licenses/python-linux/](licenses/python-linux/): CPython's is the shipped `lib/python3.13/LICENSE.txt`, the others come from the same release's `pgo+lto-full` archive | the Python the Linux folder's scripts run (`tools/release/toolchain.json` `python-linux`, release 20261215); not used to build from a clone |
+
 ## Libraries the build links or loads (not part of this repository)
 
 SDL2 (zlib licence), zlib (zlib licence), glslang (BSD-3-Clause and others), the Vulkan loader (Apache-2.0) and
@@ -74,7 +80,8 @@ They come from your system or toolchain; see [docs/BUILDING.md](docs/BUILDING.md
 pinned toolchain unmodified, each part with its own licence files: on Windows llvm-mingw (Apache-2.0 with LLVM
 exceptions, and the MinGW-w64 licences), CMake (BSD-3-Clause), Ninja (Apache-2.0, [licenses/Ninja-LICENSE.txt](licenses/Ninja-LICENSE.txt)), Python (PSF) and the port's own
 FFmpeg build (below); on Linux [Zig](https://ziglang.org) (MIT, with the licences of the libc headers and
-libc++ it bundles), CMake, Ninja, SDL2's source and the same FFmpeg build's shared libraries.
+libc++ it bundles), CMake, Ninja, SDL2's source, the same FFmpeg build's shared libraries and a relocatable CPython
+(python-build-standalone, above).
 
 FFmpeg's build in the release folders is the port's own: FFmpeg 9.0.3 (<https://ffmpeg.org>) built by
 `tools/release/build_ffmpeg.py` with the pinned Zig (Linux) and llvm-mingw (Windows), with only what the game's movies

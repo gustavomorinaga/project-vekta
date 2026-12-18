@@ -7,6 +7,7 @@ first run's step and reasons map onto it; --prepare prints only 'progress <0..1>
 line on a failure, returns 0 when built, and its --timeout stops the run through firstrun.py's stop file; the entry
 point uses no HOME, USER or XDG_RUNTIME_DIR, and the scripts in scripts/ find the folder above them. No game data."""
 import io
+import json
 import os
 import pathlib
 import re
@@ -239,14 +240,45 @@ with tempfile.TemporaryDirectory() as tmp:
     d = pathlib.Path(tmp) / "a folder"
     (d / "tools" / "release").mkdir(parents=True)
     (d / "tools" / "release" / "launch.py").write_text(
-        "import os, sys\nprint(os.getcwd()); print(' '.join(sys.argv[1:])); print(os.environ.get('HOME', '-'))\n")
+        "import os, sys\nprint(os.getcwd()); print(' '.join(sys.argv[1:])); print(os.environ.get('HOME', '-'))\n"
+        "print(os.environ.get('KZ_TEST_PY', 'system'))\n")
     (d / "project-vekta").write_text(entry)
     (d / "project-vekta").chmod(0o755)
-    r = subprocess.run(["env", "-i", "PATH=/usr/bin:/bin", str(d / "project-vekta")], capture_output=True, text=True,
-                       cwd="/")
+    (d / "scripts").mkdir()
+    for f in ("run.sh", "prepare.sh", "support.sh"):
+        (d / "scripts" / f).write_text((ROOT / "installer" / "linux" / f).read_text())
+        (d / "scripts" / f).chmod(0o755)
+
+    def start(prog, *args):
+        return subprocess.run(["env", "-i", "PATH=/usr/bin:/bin", str(d / prog), *args], capture_output=True,
+                              text=True, cwd="/")
+    # without the folder's own Python nothing falls back to the system's (an old distribution's is too old)
+    r = start("project-vekta")
+    check(r.returncode == 1 and "bundled Python is missing" in r.stderr and not r.stdout,
+          f"no bundled Python: project-vekta stops and says so: {r.returncode} {r.stderr!r}")
+    r = start("scripts/prepare.sh")
+    check(r.returncode == 1 and r.stdout.startswith("reason the bundled Python is missing"),
+          f"no bundled Python: prepare.sh gives the launcher a reason line: {r.stdout!r}")
+    pin = next(e for e in json.loads((ROOT / "tools/release/toolchain.json").read_text())["components"]
+               if e["name"] == "python-linux")
+    rel = "work/toolchain-cache/python-linux/bin/python" + ".".join(pin["version"].split(".")[:2])
+    for f in ("installer/linux/project-vekta", "installer/linux/run.sh", "installer/linux/prepare.sh",
+              "installer/linux/support.sh", "tools/release/check_linux_folder.sh"):
+        t = (ROOT / f).read_text()
+        check(rel.split("work/", 1)[1] in t and not re.search(r"^[^#]*\bpython3\b(?!\.)", t, re.M),
+              f"{f} runs {rel} (the python-linux pin), never the system's python3")
+    py = d / rel
+    py.parent.mkdir(parents=True)
+    py.write_text(f'#!/bin/sh\nKZ_TEST_PY=bundled exec "{sys.executable}" "$@"\n')
+    py.chmod(0o755)
+    r = start("project-vekta")
     out = r.stdout.splitlines()
     check(r.returncode == 0 and out[:1] == [str(d)] and out[1:2] == [f"--root {d} --build-if-needed"] and
-          out[2:3] == ["-"], f"started with no environment from another folder: runs launch.py from its own: {out}")
+          out[2:3] == ["-"] and out[3:4] == ["bundled"],
+          f"started with no environment from another folder: runs launch.py from its own on its own Python: {out}")
+    for f, flag in (("scripts/prepare.sh", "--prepare"), ("scripts/support.sh", "--support-package")):
+        out = start(f).stdout.splitlines()
+        check(out[1:2] == [f"--root {d} {flag}"] and out[3:4] == ["bundled"], f"{f} runs on the bundled Python: {out}")
 
 print("test_launcher_contract:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

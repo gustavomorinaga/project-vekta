@@ -176,6 +176,17 @@ with tempfile.TemporaryDirectory() as tmp:
     (cache / "ffmpeg-linux" / "lib").mkdir(parents=True, exist_ok=True)
     (cache / "ffmpeg-linux" / "lib" / "libavutil.so.61.1.100").write_bytes(b"\x7fELF")
     (cache / "ffmpeg-linux" / "lib" / "libavutil.so").write_bytes(b"\x7fELF")
+    pyl = cache / "python-linux"
+    py_keep = ("bin/python3.13", "lib/python3.13/os.py", "lib/python3.13/lib-dynload/_ctypes.cpython-313.so",
+               "lib/libncursesw.so.6")
+    py_drop = ("bin/pip3.13", "bin/python3.13-config", "include/python3.13/Python.h", "share/man/man1/python3.1",
+               "lib/libpython3.13.so.1.0", "lib/tcl9.0/init.tcl", "lib/python3.13/site-packages/pip/__init__.py",
+               "lib/python3.13/tkinter/__init__.py", "lib/python3.13/lib-dynload/_tkinter.cpython-313.so",
+               "lib/python3.13/lib-dynload/_dbm.cpython-313-x86_64-linux-gnu.so")
+    for p in py_keep + py_drop:
+        (pyl / p).parent.mkdir(parents=True, exist_ok=True)
+        (pyl / p).write_bytes(b"\x7fELF" if p.endswith((".so", ".so.6", "3.13", ".so.1.0")) else b"x\n")
+    (pyl / "bin/python3.13").chmod(0o755)
     lf, lg, lman = ap.plan(str(ROOT), str(cache), platform="linux")
     lp = set(lf) | set(lg)
     for need in ("project-vekta", "scripts/run.sh", "scripts/play.sh", "scripts/prepare.sh", "scripts/support.sh",
@@ -210,6 +221,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check(not any(s in p for p in lp for s in ("aarch64-linux-gnu", "/musl/", "/mingw/", "zig/doc/", "zig/RECORD"))
           and "work/toolchain-cache/ffmpeg-linux/lib/libavutil.so" not in lp,
           "Zig's other targets, docs and wheel files and FFmpeg's link names are left out")
+    pyp = "work/toolchain-cache/python-linux/"
+    check(all(pyp + p in lp for p in py_keep) and not any(pyp + p in lp for p in py_drop),
+          "the bundled Python keeps its program, standard library and lib-dynload; not pip, Tcl/Tk, headers or "
+          f"libpython: {[p for p in py_keep if pyp + p not in lp]} {[p for p in py_drop if pyp + p in lp]}")
     ltc = {e["name"] for e in ap.linux_entries(m)}
     check(lman["platform"] == "linux" and {t["name"] for t in lman["toolchain"]} == ltc and
           set(json.loads(lg["work/toolchain-cache/fetched.json"])) == ltc and
@@ -240,7 +255,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(all(n.startswith(top) for n in mem), "the tar has one top folder")
     for x in ("project-vekta", "scripts/run.sh", "scripts/play.sh", "scripts/prepare.sh", "scripts/support.sh",
               "tools/release/zig/cc",
-              "work/toolchain-cache/zig/zig"):
+              "work/toolchain-cache/zig/zig", "work/toolchain-cache/python-linux/bin/python3.13"):
         check(mem.get(top + x) is not None and mem[top + x].mode == 0o755, f"{x} keeps its execute bit in the tar")
     check(mem[top + "VERSION"].mode == 0o644 and mem[top + "VERSION"].uid == 0, "a plain file is 644, owner 0")
     check(ap.scrub("t/zig", str(z / "zig"), toolchain=True, elf_ok=True) is None and
