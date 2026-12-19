@@ -348,8 +348,8 @@ the game folder gets copies of the EBOOT and the archive. The payload's scrub re
 secrets; `manifest.json` lists every file with its SHA-256. macOS is not supported.
 
 Linux, without a developer setup: from the release after 0.2.0 a Linux folder ships beside them, the same layout with
-its own toolchain and, from 0.9.0, its own Python, so the player needs only glibc 2.31 or newer, SDL2 2.24 or newer
-(the system's: see [KNOWN_ISSUES.md](KNOWN_ISSUES.md)) and a Vulkan driver, no compiler, no Python and no packages to
+its own toolchain and, from 0.9.0, its own Python, so the player needs only glibc 2.31 or newer, SDL2 2.0.10 or newer
+(the system's; older than 2.24 not played yet: see [KNOWN_ISSUES.md](KNOWN_ISSUES.md)) and a Vulkan driver, no compiler, no Python and no packages to
 install. Its Python is [python-build-standalone](https://github.com/astral-sh/python-build-standalone)'s relocatable
 CPython 3.13 for `x86_64-unknown-linux-gnu` (built for glibc 2.17; `python-linux` in `tools/release/toolchain.json`,
 in `work/toolchain-cache/python-linux`), which `./project-vekta` and `scripts/*.sh` run instead of the system's

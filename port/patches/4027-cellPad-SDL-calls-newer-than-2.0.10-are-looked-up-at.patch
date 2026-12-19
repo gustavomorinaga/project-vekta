@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Fri, 18 Dec 2026 23:01:13 -0300
+Subject: [PATCH] cellPad: SDL calls newer than 2.0.10 are looked up at run
+ time
+
+Symptom: a Linux build linked against a current SDL2 (2.24 or newer)
+stopped at start on a system whose libSDL2 is older, before main ran:
+"symbol lookup error: undefined symbol: SDL_JoystickDetachVirtual" with
+Ubuntu 20.04's 2.0.10, the same for SDL_JoystickAttachVirtualEx with
+Ubuntu 22.04's 2.0.20. The program is linked with immediate binding, so
+one missing function is enough.
+
+Cause: cellPad called nine SDL functions directly that came after 2.0.10:
+SDL_GameControllerGetType and SDL_GameControllerSetPlayerIndex (2.0.12),
+SDL_GameControllerHasLED, SDL_GameControllerSetLED and the virtual
+joystick calls SDL_JoystickDetachVirtual, SDL_JoystickSetVirtualAxis and
+SDL_JoystickSetVirtualButton (2.0.14), SDL_GameControllerHasRumble
+(2.0.18) and SDL_JoystickAttachVirtualEx (2.24).
+
+Fix: off Windows, PAD_SDLX(name) looks each of them up once with dlsym in
+the program's global scope (the SDL it was started with) and gives NULL
+when that SDL lacks it; on Windows, where the SDL2 DLL ships with the
+program, it is the direct call as before. Where one is missing:
+- the controller type is SDL_CONTROLLER_TYPE_UNKNOWN, so the style and the
+  button family come from the vendor id, as for an unknown pad already;
+- no LED colour and no player index are set;
+- "(no rumble)" in the connect line follows SDL_GameControllerRumble's
+  return (that SDL has it since 2.0.9), which the connect already calls;
+- PAD_VIRTUAL makes no virtual pad and says why:
+  "[cellPad] PAD_VIRTUAL: this SDL (2.0.10) has no virtual joysticks (2.24
+  or newer needed); no virtual pad".
+With a current SDL every function is found and nothing changes.
+
+Not specific to any title. tools/tests/test_sdl_old_lib.sh (Project
+Vekta) compiles cellPad.c alone and checks that none of the nine is an
+undefined symbol of the object.
+---
+ libs/input/cellPad.c | 56 ++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 46 insertions(+), 10 deletions(-)
+
+diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
+index 5702ff1..6ce4d54 100644
+--- a/libs/input/cellPad.c
++++ b/libs/input/cellPad.c
+@@ -65,6 +65,24 @@ static double pad_clock(unsigned long long t0_ms)
+ 
+ #if PAD_BACKEND_SDL2
+   #include <SDL2/SDL.h>
++  /* SDL calls newer than 2.0.10 (controller type, player index, LED, rumble
++   * query, virtual joysticks) are looked up at run time, so the program also
++   * starts with an older system libSDL2 (Ubuntu 20.04 has 2.0.10) and does
++   * without them there; PAD_SDLX(name) is the function, or NULL. On Windows
++   * the program carries its own SDL2, so the call is direct. */
++  #if defined(_WIN32)
++    #define PAD_SDLX(name) (&name)
++  #else
++    #include <dlfcn.h>
++static void* pad_sdl_sym(const char* name)
++{
++    static void* self;
++    if (!self) self = dlopen(NULL, RTLD_LAZY);   /* the program and the libraries it loaded */
++    return self ? dlsym(self, name) : NULL;
++}
++    #define PAD_SDLX(name) __extension__({ static __typeof__(&name) f_; \
++        if (!f_) { f_ = (__typeof__(&name))pad_sdl_sym(#name); } f_; })
++  #endif
+ #endif
+ 
+ /* ---------------------------------------------------------------------------
+@@ -583,9 +601,15 @@ static void pad_assign_now(PadAssign* as)
+ static int s_sdl_family[PAD_MAX_HOST_PORTS];
+ static int s_sdl_style[PAD_MAX_HOST_PORTS];
+ 
++static SDL_GameControllerType pad_sdl_type(SDL_GameController* gc)
++{
++    __typeof__(&SDL_GameControllerGetType) f = PAD_SDLX(SDL_GameControllerGetType);
++    return f ? f(gc) : SDL_CONTROLLER_TYPE_UNKNOWN;   /* before 2.0.12: by maker below */
++}
++
+ static int pad_sdl_style(SDL_GameController* gc)
+ {
+-    switch (SDL_GameControllerGetType(gc)) {
++    switch (pad_sdl_type(gc)) {
+     case SDL_CONTROLLER_TYPE_XBOX360: return PAD_STYLE_XBOX_360;
+     case SDL_CONTROLLER_TYPE_XBOXONE: return PAD_STYLE_XBOX_ONE;
+     case SDL_CONTROLLER_TYPE_PS3:     return PAD_STYLE_PS3;
+@@ -609,7 +633,7 @@ static int pad_sdl_style(SDL_GameController* gc)
+ 
+ static int pad_sdl_family(SDL_GameController* gc)
+ {
+-    switch (SDL_GameControllerGetType(gc)) {
++    switch (pad_sdl_type(gc)) {
+     case SDL_CONTROLLER_TYPE_PS3: case SDL_CONTROLLER_TYPE_PS4: case SDL_CONTROLLER_TYPE_PS5:
+         return PAD_DEV_PLAYSTATION;
+     case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO:
+@@ -649,7 +673,7 @@ static void pad_virtual_keys(int k);
+ static void pad_virtual_plug(int k)
+ {
+     SDL_NumJoysticks();   /* refreshes sdl2-compat's index list */
+-    const int idx = SDL_JoystickAttachVirtualEx(&s_virt[k].d);
++    const int idx = PAD_SDLX(SDL_JoystickAttachVirtualEx)(&s_virt[k].d);
+     SDL_Joystick* js = idx >= 0 ? SDL_JoystickOpen(idx) : NULL;
+     s_virt[k].js = js;
+     s_virt[k].id = js ? SDL_JoystickInstanceID(js) : -1;
+@@ -663,7 +687,7 @@ static void pad_virtual_unplug(int k)
+     s_virt[k].js = NULL;
+     const int n = SDL_NumJoysticks();
+     for (int j = 0; j < n; j++)
+-        if (SDL_JoystickGetDeviceInstanceID(j) == s_virt[k].id) { SDL_JoystickDetachVirtual(j); break; }
++        if (SDL_JoystickGetDeviceInstanceID(j) == s_virt[k].id) { PAD_SDLX(SDL_JoystickDetachVirtual)(j); break; }
+     printf("[cellPad] virtual controller %d detached (instance %d)\n", k, (int)s_virt[k].id);
+     s_virt[k].id = -1;
+ }
+@@ -671,6 +695,14 @@ static void pad_virtual_attach(void)
+ {
+     const char* list = getenv("PAD_VIRTUAL");
+     char kind[32];
++    if (list && *list && !(PAD_SDLX(SDL_JoystickAttachVirtualEx) && PAD_SDLX(SDL_JoystickDetachVirtual) &&
++                           PAD_SDLX(SDL_JoystickSetVirtualAxis) && PAD_SDLX(SDL_JoystickSetVirtualButton))) {
++        SDL_version v;
++        SDL_GetVersion(&v);
++        printf("[cellPad] PAD_VIRTUAL: this SDL (%d.%d.%d) has no virtual joysticks (2.24 or newer needed); no virtual pad\n",
++               v.major, v.minor, v.patch);
++        return;
++    }
+     for (s_nvirt = 0; s_nvirt < PAD_MAX_VIRTUAL && padv_list_item(list, s_nvirt, kind, sizeof kind); s_nvirt++) {
+         SDL_VirtualJoystickDesc* d = &s_virt[s_nvirt].d;
+         SDL_zero(*d);
+@@ -695,9 +727,9 @@ static void pad_virtual_attach(void)
+ }
+ static void pad_virtual_set(SDL_Joystick* js, unsigned b, const int ax[6])
+ {
+-    for (int i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++) SDL_JoystickSetVirtualButton(js, i, (b >> i) & 1);
++    for (int i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++) PAD_SDLX(SDL_JoystickSetVirtualButton)(js, i, (b >> i) & 1);
+     for (int i = 0; i < 6; i++)   /* a virtual trigger's raw range is the full axis */
+-        SDL_JoystickSetVirtualAxis(js, i, (Sint16)(i < 4 ? ax[i] : ax[i] * 2 - 32768));
++        PAD_SDLX(SDL_JoystickSetVirtualAxis)(js, i, (Sint16)(i < 4 ? ax[i] : ax[i] * 2 - 32768));
+ }
+ static void pad_virtual_feed(void)
+ {
+@@ -808,15 +840,19 @@ static void pad_sdl_scan(void)
+         s_sdl_last_guid[port] = guid;
+         s_sdl_had[port] = 1;
+         memset(&s_rumble[port], 0, sizeof s_rumble[port]);   /* nothing left over from before */
+-        SDL_GameControllerRumble(gc, 0, 0, 0);
++        const int rumble_ok = SDL_GameControllerRumble(gc, 0, 0, 0) == 0;
+         s_sdl_family[port] = pad_sdl_family(gc);
+         s_sdl_style[port] = pad_sdl_style(gc);
+-        if (SDL_GameControllerHasLED(gc)) SDL_GameControllerSetLED(gc, 255, 48, 0);   /* Helghast orange */
+-        SDL_GameControllerSetPlayerIndex(gc, port);
++        __typeof__(&SDL_GameControllerHasLED) has_led = PAD_SDLX(SDL_GameControllerHasLED);
++        __typeof__(&SDL_GameControllerSetLED) set_led = PAD_SDLX(SDL_GameControllerSetLED);
++        if (has_led && set_led && has_led(gc)) set_led(gc, 255, 48, 0);   /* Helghast orange */
++        __typeof__(&SDL_GameControllerSetPlayerIndex) set_index = PAD_SDLX(SDL_GameControllerSetPlayerIndex);
++        if (set_index) set_index(gc, port);
++        __typeof__(&SDL_GameControllerHasRumble) has_rumble = PAD_SDLX(SDL_GameControllerHasRumble);
+         const char* name = SDL_GameControllerName(gc);
+         fprintf(stderr, "[cellPad] SDL controller %s on port %d: %s (instance %d)%s\n",
+                 back ? "reconnected" : "connected", port, name ? name : "?", (int)id,
+-                SDL_GameControllerHasRumble(gc) ? "" : " (no rumble)");
++                (has_rumble ? has_rumble(gc) : rumble_ok) ? "" : " (no rumble)");
+     }
+ }
+ 

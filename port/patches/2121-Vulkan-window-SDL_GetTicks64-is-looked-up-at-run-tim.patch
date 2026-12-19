@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Fri, 18 Dec 2026 23:01:23 -0300
+Subject: [PATCH] Vulkan window: SDL_GetTicks64 is looked up at run time
+
+Symptom: a Linux build linked against a current SDL2 stopped at start on a
+system whose libSDL2 is older than 2.0.18 (Ubuntu 20.04, Debian 11) with
+"symbol lookup error": the program is linked with immediate binding, and
+the window thread (patch 2090) called SDL_GetTicks64 directly.
+
+Fix: vk_ticks_ms() looks SDL_GetTicks64 up once with dlsym in the
+program's global scope; when that SDL lacks it, the 32-bit SDL_GetTicks
+stands in (it only times the wait between a close request and the quit
+hook, PS3RECOMP_VK_QUIT_WAIT_MS). On Windows, where the SDL2 DLL ships
+with the program, it stays the direct call. With a current SDL nothing
+changes.
+
+Not specific to any title. tools/tests/test_sdl_old_lib.sh (Project
+Vekta) checks that the backend calls SDL_GetTicks64 only through it.
+---
+ libs/video/rsx_vulkan_backend.c | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index 9fcbbd6..02a8966 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -2607,7 +2607,7 @@ static struct {
+     volatile int  drop;      /* vk_window_drop asks the thread to close the window (2106) */
+     SDL_threadID  tid;       /* the window's thread */
+     SDL_sem*      gone;      /* posted once the thread closed the window */
+-    uint64_t      quit_ms;   /* when (SDL_GetTicks64) */
++    uint64_t      quit_ms;   /* when (vk_ticks_ms) */
+     int           hooked;    /* the quit hook was called */
+     SDL_sem*      ready;
+     const char*   title;
+@@ -2618,6 +2618,25 @@ void rsx_vulkan_set_quit_hook(void (*hook)(const char* why)) { s_quit_hook = hoo
+ 
+ static int vk_handle_event(const SDL_Event* e);
+ 
++/* SDL_GetTicks64 came in SDL 2.0.18: off Windows it is looked up at run time,
++ * so the program also starts with an older system libSDL2, where the 32-bit
++ * SDL_GetTicks stands in. Windows carries its own SDL2: a direct call. */
++static uint64_t vk_ticks_ms(void)
++{
++#ifdef _WIN32
++    return SDL_GetTicks64();
++#else
++    static __typeof__(&SDL_GetTicks64) f;
++    static int looked;
++    if (!looked) {
++        void* self = dlopen(NULL, RTLD_LAZY);   /* the program and the libraries it loaded */
++        f = self ? (__typeof__(&SDL_GetTicks64))dlsym(self, "SDL_GetTicks64") : NULL;
++        looked = 1;
++    }
++    return f ? f() : SDL_GetTicks();
++#endif
++}
++
+ static int vk_window_thread(void* arg)
+ {
+     (void)arg;
+@@ -2633,11 +2652,11 @@ static int vk_window_thread(void* arg)
+         if (SDL_WaitEventTimeout(&e, 10)) {
+             do {
+                 if (vk_handle_event(&e) && !__atomic_exchange_n(&s_win.quit, 1, __ATOMIC_ACQ_REL))
+-                    s_win.quit_ms = SDL_GetTicks64();
++                    s_win.quit_ms = vk_ticks_ms();
+             } while (SDL_PollEvent(&e));
+         }
+         vk_apply_display();
+-        if (rsx_vk_quit_due(__atomic_load_n(&s_win.quit, __ATOMIC_ACQUIRE), s_win.quit_ms, SDL_GetTicks64(),
++        if (rsx_vk_quit_due(__atomic_load_n(&s_win.quit, __ATOMIC_ACQUIRE), s_win.quit_ms, vk_ticks_ms(),
+                             wait_ms, s_win.hooked) && s_quit_hook) {
+             s_win.hooked = 1;
+             VK_LOG("window: closed, and the frame loop has not quit in %u ms; quitting from the window's thread\n",

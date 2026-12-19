@@ -28,8 +28,12 @@ program and folder that build it. Until a release that calls itself playable
 - The Linux folder brings its own Python (CPython 3.13 from python-build-standalone, in
   `work/toolchain-cache/python-linux`): `./project-vekta` and `scripts/*.sh` no longer need the system's Python 3.10
   or newer. On glibc 2.31 systems such as Debian 11 and Ubuntu 20.04, whose Python is older, the scripts and the
-  folder's check now run, but the first run still stops at "Preparing the game's data": the game needs the system's
-  SDL2 2.24 or newer ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
+  folder's check now run.
+- The Linux game no longer stops at start with "symbol lookup error" when the system's SDL2 is older than 2.24
+  (Ubuntu 20.04 and 22.04, Debian 11): the SDL functions newer than 2.0.10 are looked up when it runs (patches 4027
+  and 2121), and an older SDL2 goes without what they add (the light bar colour, the player number, the
+  `PAD_VIRTUAL` test tool; a controller's kind from its maker's id). Seen in containers of those systems, without a
+  GPU or the game: it now gets to its own start lines; not played on one yet ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
 - A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch
   2118). In Battlefields with bots the first frame after a match restart now spends 3 to 10 ms on its new textures
   instead of 15 to 51 ms (two runs each way).

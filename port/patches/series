@@ -201,3 +201,5 @@
 4024-sceNp-a-host-hook-gets-each-klicensee-sceNpDrmIsAvai.patch
 2118-Vulkan-a-new-texture-s-first-layout-barrier-goes-int.patch
 2119-rsx-engine-texture-new-stall-time-covers-the-whole-m.patch
+4027-cellPad-SDL-calls-newer-than-2.0.10-are-looked-up-at.patch
+2121-Vulkan-window-SDL_GetTicks64-is-looked-up-at-run-tim.patch

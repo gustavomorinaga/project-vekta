@@ -15,19 +15,20 @@ developers are linked.
   data step stops with exit code 79; give the decrypted `data_ps3.psarc` yourself. Store copies (with the `.rap`), the
   European disc and upgrades from 0.8.x are not affected. The Flatpak RPCS3 on Linux has not been tried yet. The port
   will not ship the key.
-- **The Linux folder's game needs SDL2 2.24 or newer from the system (2026-12-18).** The game is linked so that
-  every SDL2 function it calls must be there when it starts. With an older SDL2 it stops at once with `symbol lookup
-  error: ... undefined symbol: SDL_JoystickAttachVirtualEx` (Ubuntu 22.04, SDL 2.0.20) or `SDL_JoystickDetachVirtual`
-  (Ubuntu 20.04, SDL 2.0.10): seen with ps3recomp's boot smoke test, built by the folder, in containers of those
-  systems. What each lacks: Ubuntu 22.04 only `SDL_JoystickAttachVirtualEx` (2.24); Debian 11 (SDL 2.0.14) also
-  `SDL_GetTicks64` and `SDL_GameControllerHasRumble` (2.0.18); Ubuntu 20.04 also `SDL_GameControllerGetType`,
-  `SDL_GameControllerSetPlayerIndex` (2.0.12), `SDL_JoystickSetVirtualAxis`, `SDL_JoystickSetVirtualButton`,
-  `SDL_JoystickDetachVirtual`, `SDL_GameControllerHasLED` and `SDL_GameControllerSetLED` (2.0.14). On those systems
-  the folder's scripts and its check run on the folder's own Python since 0.9.0, but the first run stops at "Preparing
-  the game's data". Tried there (2026-12-18): in Debian 11 the folder's check (libraries, ps3recomp's shader test, boot
-  smoke on the folder's own SDL2); in Ubuntu 20.04 `--help`, the prepare step without the game, `support.sh` and
-  `fetch_toolchain.py --check`. The lift and the game's build ran only on the maintainer's PC. Today: use a
-  distribution whose SDL2 is 2.24 or newer, or one with sdl2-compat.
+- **The Linux folder on systems with an SDL2 older than 2.24 has not been played yet (2026-12-19).** Up to 0.8.2 the
+  game was linked so that every SDL2 function it calls had to be there when it started, and with an older system SDL2
+  it stopped at once with `symbol lookup error: ... undefined symbol: SDL_JoystickAttachVirtualEx` (Ubuntu 22.04, SDL
+  2.0.20), `SDL_GameControllerHasRumble` (Debian 11, 2.0.14) or `SDL_JoystickDetachVirtual` (Ubuntu 20.04, 2.0.10).
+  Patches 4027 and 2121 look the ten functions newer than 2.0.10 up when the game runs instead. Seen 2026-12-19 in
+  containers of those three systems with their own SDL2, no GPU and no game: the folder-built game prints its version,
+  its usage and its `[kz]` start lines and stops only at the missing EBOOT, and ps3recomp's boot smoke runs to its
+  end; on Ubuntu 20.04 ps3recomp's controller hot-plug test (`test_pad_hotplug.c`) passes on the system's SDL 2.0.10
+  with a stub for the controller's maker id (without it the test's fake controllers reach the real SDL and it
+  crashes). What an older SDL2 does without: before 2.0.12 a controller's kind (button prompts, face-button layout)
+  comes from its maker's id only and no player number is set; before 2.0.14 the DualShock 4 and DualSense light bar
+  keeps its own colour; before 2.0.18 the connect line's "(no rumble)" comes from a test rumble; before 2.24 the
+  `PAD_VIRTUAL` test tool makes no virtual pad and says so. Not tried yet on such a system: the first run's "Preparing
+  the game's data" (it starts the game), the game itself, a real controller. SDL2 older than 2.0.10 was not tried.
 
 ## Game
 

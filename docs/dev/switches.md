@@ -137,7 +137,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PAD_NO_MOUSE` | patch 4005 | [port-journal.md](port-journal.md) |
 | `PAD_STICK_FILE` | patch 2028 | [perf-bench.md](perf-bench.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [trophies.md](trophies.md) |
 | `PAD_TRACE` | patch 4003 | [patch-numbers.md](patch-numbers.md), [port-journal.md](port-journal.md) |
-| `PAD_VIRTUAL` | patch 4010, 4019 | [port-journal.md](port-journal.md), [testing.md](testing.md) |
+| `PAD_VIRTUAL` | patch 4010, 4019 | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
 | `PAD_VIRTUAL_FILE` | patch 4010 | [port-journal.md](port-journal.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `PAD_VIRTUAL_KEYS` | patch 4019 | [testing.md](testing.md) |
 | `PPU_RESV_WORD` | patch 3011 |  |
