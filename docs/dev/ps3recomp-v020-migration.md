@@ -102,8 +102,14 @@ the tools ran from B's tree, so A's runs are told apart by the binary's hash.
   runs, with no difference before the replay's documented fork.
 - Soak (`tools/perf/soak.sh`, fase1-082 in a loop, 2 h per side): no growth in memory, threads or file descriptors,
   and no hang, on either side (B: RSS +0.39 MB/h, VRAM +0.22 MB/h). In B's fifth loop the player left the level and
-  stayed out for the rest of the soak; nothing in the log explains it, it was seen once and not reproduced, so B's
-  soak says little about play after that loop.
+  stayed out for the rest of the soak, so B's soak says little about play after that loop. Two more 1 h soaks of B
+  (2026-12-19) did the same at loop 5 or 6, and so did a scratch build of B with every workload held at
+  maxContention 1, so maxContention is not the cause. Only the first loop starts from the saved profile and replays
+  exactly: there B matches A (at most 0.319 units off the recording, in both). Later loops are loose, starting where
+  the last one ended (`docs/dev/measuring.md`), and the drift from the recording grows in both arms. It grows faster in
+  B (loop 4: at most 92.5 units against 29.1 in A), until the player leaves the map. Hypothesis: the timing changes
+  of the move make the loose replay drift further, as any change of frame timing can; it is not a gameplay fault,
+  and no route replay (which starts from the save every time) diverged.
 - Two-player FIFO stress (2P Team Deathmatch on Canyon Crossing, 14 runs per side of 192 s of play each, with a 4 ms
   sleep after each frame-end fence from a scratch build's stress hook): no FIFO resync (CO2), no hang and no crash on
   either side. User-handler waits: 1 in A, 6 in B, none deferred or late, the largest 0.2 ms; the difference is not
