@@ -61,6 +61,8 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Linux (Wayland, KDE Plasma): holding A, S or D no longer opens a small box of accented letters in the window's
+  corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
 - Uneven frames at the 30 fps limit: the flips were shown on a
   59.94 Hz cadence against the game's own 30.000 Hz clock, so every ~17 s a run of frames came out 17 and 50 ms
   apart. The cadence at 30 is now twice the game clock, 60.000 Hz with no drift (Level 1: 99.6 % of frames even

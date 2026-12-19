@@ -201,3 +201,4 @@
 4024-sceNp-a-host-hook-gets-each-klicensee-sceNpDrmIsAvai.patch
 2118-Vulkan-a-new-texture-s-first-layout-barrier-goes-int.patch
 2119-rsx-engine-texture-new-stall-time-covers-the-whole-m.patch
+2120-Vulkan-window-text-input-off-so-a-held-key-is-not-an.patch
