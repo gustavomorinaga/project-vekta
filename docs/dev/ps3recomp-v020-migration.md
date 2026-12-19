@@ -81,7 +81,44 @@ Upstream changes with no switch, to be checked in the game:
   It refused one new upstream file, `tools/test_check_public_tree.py` (the test of upstream's own tree guard), for
   its example Windows user path; the downloads now leave it out (`TOOLKIT_LEFT_OUT`, checked by
   `tools/tests/test_payload.py`). No player runs it.
-- Not yet done: the game runs. To check there: the SPURS job managers with maxContention above 1 (the log's
-  `AddWorkloadWA ... maxC=`), the lwmutex hand-off and the FIFO resync (CO2), frame pacing with the
-  new `cellGcmGetLastFlipTime`, the Windows clock from host boot, a Nintendo-layout controller, audio on Linux, and
-  every level replayed to its end on both systems, with speed compared to v0.19.0.
+- The game runs are in the next section.
+
+## How it was checked in the game (2026-12-17 to 2026-12-19)
+
+On one Linux machine (RTX 4050 Laptop, NVIDIA driver 595.112.7.0), headless (`PS3RECOMP_VK_WINDOW=0`), cores 0-3,
+one run at a time under `work/bench.lock`, on AC and with the CPU below 75 C at each start, on test copies of the
+game's VFS. A is the release branch before the move (3e6f8f0, Linux binary sha12 `249d07f5f32b`); B is this branch
+(7eb3cd2, `32d0b33b7504`). Every run's manifest (`.run.json`) names its commit, a clean tree, the binary and the GPU;
+the tools ran from B's tree, so A's runs are told apart by the binary's hash.
+
+- Boot to the menu, 60 s each: both reach the menu movie. The log's `AddWorkloadWA` lines show `maxC=1` on the nine
+  `Wws_Job` job managers in A and `maxC=4` in B, as expected from #646.
+- Route replays (`tools/perf/ab.sh`, three A/B pairs per route): fase1-082, fase1-082-60rb, patio9-082-144rb and
+  patio9-082-60rb each replay to the end with accepted outcomes in all six runs. B is slower by 1.3 to 2.8 % in fps
+  on three routes (the interval excludes zero on fase1-082 and patio9-082-60rb), 4.2 % in 1 % low on
+  patio9-082-144rb, and uses 6.5 to 9.3 % more CPU time per frame, carried by the SPU threads (+1.0 to +2.0 ms per
+  frame). Not bisected; the likely cause is the job managers' maxContention of 4.
+- Pictures (`tools/perf/shots_compare.py`, `SHOTS=250` on patio9-082-60rb): every B run passes against the three A
+  runs, with no difference before the replay's documented fork.
+- Soak (`tools/perf/soak.sh`, fase1-082 in a loop, 2 h per side): no growth in memory, threads or file descriptors,
+  and no hang, on either side (B: RSS +0.39 MB/h, VRAM +0.22 MB/h). In B's fifth loop the player left the level and
+  stayed out for the rest of the soak; nothing in the log explains it, it was seen once and not reproduced, so B's
+  soak says little about play after that loop.
+- Two-player FIFO stress (2P Team Deathmatch on Canyon Crossing, 14 runs per side of 192 s of play each, with a 4 ms
+  sleep after each frame-end fence from a scratch build's stress hook): no FIFO resync (CO2), no hang and no crash on
+  either side. User-handler waits: 1 in A, 6 in B, none deferred or late, the largest 0.2 ms; the difference is not
+  significant (Fisher p=0.165, exact binomial p=0.125).
+- The sweep of every campaign section and multiplayer cell (`tools/perf/sweep.py`, 73 cells, against 1B's sweep
+  of 60a6353): 73 of 73 pass in B, 59.8 to 60.1 fps (A: 59.0 to 60.1). The frame pacing with the new
+  `cellGcmGetLastFlipTime` holds the 60 fps limit everywhere.
+- Features, one run per side: the intro and every Level 1 and Level 2 cutscene play with their audio; six checkpoint
+  autosaves complete and the game continues from them after a restart; save files stay in the test VFS; Quit Game
+  from the main menu and after pause > Quit exits with 0; over 20 minutes idle in Level 2 the audio device queue
+  stays at 1024 samples and the output is never silent. The one difference is upstream's trophy change (ed346edb):
+  B writes an empty `gamedata/trophies/NPWR03819.json` at `RegisterContext`, and on the next boot
+  `GetRequiredDiskSpace` answers 0 bytes and the store loads from it.
+- Windows build under Wine 11.0 (`tools/wine-test.sh --seconds 60`, an exe of 00b4bd5 with the same patch set): it
+  reaches the menu at 60 fps.
+
+Not checked: the Windows clock from host boot and a Nintendo-layout controller on real Windows, the Windows build of
+7eb3cd2 on Windows itself, `KZ_STRESS_UCMD_STOP` (#229's stress, not in the tree), and soaks longer than 2 h.
