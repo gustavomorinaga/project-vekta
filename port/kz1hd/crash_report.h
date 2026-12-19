@@ -36,6 +36,12 @@ void kz_hang_watch_start(unsigned (*frames)(void));
  * as hung). */
 void kz_hang_tick(int minimized);
 
+/* A part of the port adds lines to each hang report: note() writes one or more lines, '\n' between them, into buf (at
+ * most cap bytes, NUL-terminated). Called on the watchdog's thread while the hung threads are stopped or still
+ * running; it must not take a lock they may hold. native/jm.c gives jm_post's queue (#246). One note; a later call
+ * replaces it. */
+void kz_hang_note_set(void (*note)(char* buf, unsigned cap));
+
 /* KZ_CRASH_TEST=<kind> (default unset), for testing a build: null-main, null-thread, abort, illegal, stack, fastfail,
  * hang; KZ_CRASH_TEST_DELAY=<seconds> (default 5) before it fires. kz_crash_test_start() (main(), after
  * kz_crash_install) starts the thread kinds (null-thread, hang); kz_crash_test_main_point() (main(), right before

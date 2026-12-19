@@ -102,6 +102,8 @@ the game is never stopped:
 [kz-hang] uptime: 312.0 s
 [kz-hang] frames: 8812
 [kz-hang] frame loop: last ran 0.0 s ago
+[kz-hang] jm_post: done; queue 3 base 0 ticket 0 slots -,-,-,-,-,- target 0; at the ticket the end; ready 0 contention 0
+[kz-hang] jm_post: jobs not published (0.9.0 default), worker finished 0
 [kz-hang] thread: 4242 ppu main
 [kz-hang] #0 ntdll.dll+0x9f6a4
 [kz-hang] ...
@@ -111,7 +113,12 @@ the game is never stopped:
 ```
 
 `frames` is the guest's flip count; `frame loop: last ran` tells a game whose frame loop still runs (the guest is
-stuck) from one stuck inside the loop (a present, the driver). Every thread but the watchdog's own follows, with up
+stuck) from one stuck inside the loop (a present, the driver). The `jm_post` lines (native/jm.c, `jm_state.h`) say
+whether jm_post's job list is finished as JobPort::WaitIdle judges it: `done`, `waiting on its list` (the least of the
+ticket and the slots below the target; `ticket behind the base` when the ticket fell behind), or `list done, waiting
+on SPURS` (the workload's ready count or contention not 0), with the command at the ticket (a job, a barrier and its
+count, the end). In 0.8.2 the main thread waited there for good at Unlimited fps, in PostChain::CopyFrame (#246).
+Every thread but the watchdog's own follows, with up
 to 32 frames each. Windows: a Toolhelp snapshot of the process's threads, each stopped (`SuspendThread`) only for
 its registers and a copy of its stack, then let go and unwound on the copy. Linux: each thread in `/proc/self/task`
 gets a real-time signal (`SIGRTMIN+6`) whose handler unwinds its own stack; a thread that does not answer in 0.5 s

@@ -944,6 +944,8 @@ static unsigned (*s_frames_fn)(void);
 static volatile int s_minimized;
 static volatile uint64_t s_last_tick_us;
 static unsigned s_hang_secs = 5;
+static void (*volatile s_hang_note)(char* buf, unsigned cap);
+void kz_hang_note_set(void (*note)(char* buf, unsigned cap)) { s_hang_note = note; }
 static char s_hang_file[256 * 1024];
 
 void kz_hang_tick(int minimized)
@@ -1112,6 +1114,20 @@ static void hang_report(unsigned secs, unsigned frames)
     const uint64_t lt = s_last_tick_us;
     if (lt) { r_s(&r, "frame loop: last ran "); r_secs(&r, now > lt ? now - lt : 0); r_s(&r, " s ago"); r_end(&r); }
     else r_line(&r, "frame loop: no tick seen");
+    void (*note)(char*, unsigned) = s_hang_note;
+    if (note) {
+        static char nb[1024];
+        nb[0] = 0;
+        note(nb, sizeof nb);
+        nb[sizeof nb - 1] = 0;
+        for (char* p = nb; *p;) {   /* one report line per line of the note */
+            char* e = strchr(p, '\n');
+            if (e) *e = 0;
+            r_line(&r, p);
+            if (!e) break;
+            p = e + 1;
+        }
+    }
     dump_threads(&r);
     r_line(&r, "end");
     write_copy("hang", r.file, r.fn);

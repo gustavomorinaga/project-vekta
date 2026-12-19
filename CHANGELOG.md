@@ -8,6 +8,8 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Added
+- Hang reports now say where jm_post's job list stood when the game stopped (finished or not, the command it
+  waits at, the SPURS ready count), so a freeze like #246 shows its cause ([docs/dev/crash-reports.md](docs/dev/crash-reports.md)).
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
   line, as on Linux (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded

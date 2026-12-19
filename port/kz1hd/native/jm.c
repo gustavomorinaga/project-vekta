@@ -32,6 +32,8 @@
  */
 #include "native.h"
 #include "skin_sync.h"
+#include "jm_state.h"
+#include "../crash_report.h"   /* kz_hang_note_set */
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -198,7 +200,7 @@ static int native_job(const kz_job* j, kz_slot* out)
 /* jm_post's header (its workload argument) and its SPURS instance, "HiPrio":
  * taken when the game adds the workload (g_spurs_workload_added_hook), since
  * the heap layout differs between runtime versions. 0 until then. */
-static volatile uint32_t s_jm_hdr, s_jm_spurs, s_gfx_hdr;
+static volatile uint32_t s_jm_hdr, s_jm_spurs, s_jm_wid, s_gfx_hdr;
 #define JM_HDR s_jm_hdr
 static const struct { uint32_t code_ea; int module; } s_code[] = {
     { KZ_GA(0x005AB500u), 201 }, { KZ_GA(0x005A8F00u), 204 },
@@ -672,17 +674,39 @@ static int s_jm_workers;   /* KZ_JM_HLE: jm_post is taken over only with workers
 int kz_jm_post_skipped(void) { return s_skip && !s_skip_us && s_jm_workers; }
 static void jm_found(uint32_t spurs_ea, uint32_t wid, const char* cls, const char* inst, uint64_t data)
 {
-    (void)wid; (void)cls;
+    (void)cls;
     if (!strcmp(inst, "jm_gfx")) __atomic_store_n(&s_gfx_hdr, (uint32_t)data, __ATOMIC_RELEASE);
     if (strcmp(inst, "jm_post") || s_jm_hdr || !s_jm_workers) return;
-    s_jm_spurs = spurs_ea;
+    s_jm_spurs = spurs_ea; s_jm_wid = wid;
     spu_coh_pin((uint32_t)data);   /* see kz_jm_init; takes the lock itself */
     __atomic_store_n(&s_jm_hdr, (uint32_t)data, __ATOMIC_RELEASE);
     fprintf(stderr, "[kz-jm] jm_post: header 0x%08X, instance 0x%08X\n", (uint32_t)data, spurs_ea);
 }
 
+/* The hang report's jm_post line (crash_report.h kz_hang_note_set, jm_state.h): in 0.8.2 at Unlimited fps the main
+ * thread waited on jm_post for good in PostChain::CopyFrame (#246), and the report did not say whether the list or
+ * the SPURS workload was not done. Read without the lock-line lock: a hung thread may hold it. The ready count and
+ * contention are the HiPrio instance's bytes for jm_post's workload (cellSpurs.c SPURS_WKL_READY1 0x00 and
+ * SPURS_WKL_CURCONT 0x20, one byte per workload below 16). */
+static void jm_hang_note(char* buf, unsigned cap)
+{
+    const uint32_t hdr = s_jm_hdr, spurs = s_jm_spurs, wid = s_jm_wid;
+    if (!vm_base || !hdr) {
+        snprintf(buf, cap, "jm_post: %s", s_jm_workers ? "not found yet" : "left to the SPUs (KZ_JM_HLE=0)");
+        return;
+    }
+    kz_jm_state st;
+    kz_jm_state_read(vm_base, 0x10000u, 0xE0000000u, hdr, &st);
+    const int known = spurs && wid < 16 && guest_ok(spurs, 0x40);
+    int n = kz_jm_state_line(&st, known ? vm_base[spurs + wid] : -1, known ? vm_base[spurs + 0x20 + wid] : -1, buf, cap);
+    if (n > 0 && (unsigned)n < cap)
+        snprintf(buf + n, cap - (unsigned)n, "\njm_post: jobs %s, worker finished %lu",
+                 kz_jm_post_skipped() ? "not published (0.9.0 default)" : "published", s_hle_jobs);
+}
+
 __attribute__((constructor)) static void kz_jm_init(void)
 {
+    kz_hang_note_set(jm_hang_note);
     /* KZ_MLAA: where jm_post's post effects come from. gpu (default): the
      * renderer runs the MLAA (the only one in normal play) on the display
      * buffer where the game copies its frame to the SPUs (ps3recomp
