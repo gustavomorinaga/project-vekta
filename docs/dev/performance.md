@@ -317,4 +317,35 @@ Not measured here: the `prof1` spot with 13 bots and Level 7.
      `KZ_PROF_STACK=1`) on both sides of an A/B, not fps: 2026-12-17, about 0.002 ms a frame against 0.052 with
      `KZ_DEFPROG_CACHE=0` (Level 1 route, two pairs), and `KZ_NATIVE_VERIFY=1` found 0 mismatches in 123206
      calls. The expected 0.8 % is below the A/B's noise.
+   - 2026-12-18: culling and LOD (OT9). How the game picks what it draws (RE note 15): in the multiplayer maps
+     without zones a kd-tree walk against the frustum (`0x34188`, 0.09 ms a frame on the light map, 0.20 on Canyon
+     Crossing); in the campaign portals and occluders. Canyon Crossing's cost is its draws (about 4 times the light
+     map's, about 5 us each in PSGL), not the visibility. Two wastes were measured with the KZ_PROF profiles of
+     2026-12-11 (`1A/mp`, TDM Canyon Crossing with the menu's bots, 144 fps limit, 30 s, `prof_kb.py --under`):
+     - **The visible set is shrunk to 2 slots at every `WorldRenderer::Draw`** (`0x17FC14`) and grown back by
+       doubling: about 4.7 rehashes a frame in Level 1, 9 per view on Canyon Crossing. The rehash
+       (`func_004751FC`, with `func_00474FC0`) took 0.078 ms a frame with one view and 0.108 with two (0.015 on
+       the light map, `prof1`). Keeping the capacity instead was tried and dropped: the set is an ordered
+       linear-probe hash whose slot order follows its capacity, and that order is the order the objects go to the
+       render queue, so a set that ends smaller than the call before would be drawn in another order. The rehash
+       is native instead (`native_ppu/visible_set.cpp`, host test `test_visible_set`; `KZ_VISIBLE_SET_NATIVE=0`
+       runs the lifted body): the same steps in the same order, only growth (the one use). `KZ_NATIVE_VERIFY=1`
+       runs the native moves on a host copy and compares them with the lifted body's slots: 0 mismatches in 98581
+       calls in Level 1 (360 s of play) and in at least 65536 on Canyon Crossing (one view, 34 s of turning).
+       Profiles on Canyon Crossing (same build, `KZ_VISIBLE_SET_NATIVE=0` on the B side, 30 s from the start of
+       the turning): the rehash 0.021 and 0.017 ms a frame against 0.080 and 0.074 with one view (two pairs), 0.025
+       against 0.105 with two (one pair); the insert `func_00475470` with it 0.09 against 0.16, and 0.126 against
+       0.214. About 0.06 ms a frame saved with one view and 0.08 with two, below the A/B's fps noise. A first
+       version wrote through `vm_write32` only and gave 0.039 and 0.050 against 0.067 and 0.067; plain stores when
+       `vm_block_plain` allows them made the difference. fase1-082-60rb (3 pairs): fps B - A +0.03 (+0.04 %,
+       [-2.3, +2.3]), main thread CPU +0.007 ms a frame; five of the six passes replayed the registered outcome
+       `rng2@307=949ff527`, one A pass the other registered one, `rng@1193=5d03639b`, which this route also gives
+       on unchanged builds (2026-12-11). `tools/perf/ab.sh` warned that the passes did not all replay the same
+       frames (position differences 4183 and 4182 in pair 1, 4182 in pair 2, 4466 in pair 3;
+       `v090-evidence/2C/OT9/ab-fase1`), and pass 04-B ran with a browser at about 21 % CPU in the background;
+       this A/B cannot resolve the gain either way.
+     - **`GameSystem::CameraToView` (`0x21A058`) runs twice per player per frame** (pass 1 and pass 2 of the
+       frame function, the same camera and view): 0.016 ms a frame for both calls with one view, 0.028 with two,
+       0.018 on the light map. The second call would save half of that at most, and less, because it must still
+       set the distance scale: 0.008 to 0.014 ms, below the 0.02 ms bar. Not changed.
 5. **The RSX thread (54 to 62 %):** not the limit.
