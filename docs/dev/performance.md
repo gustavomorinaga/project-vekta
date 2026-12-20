@@ -335,6 +335,11 @@ every B run took the second random state's fork at route line 12431 and every A 
 route at frame 3557; the checking build's exact replay of the same route says it is timing, not a different
 behaviour. Tail calls on top gave nothing measurable ("What was tried and dropped").
 
+The full sweep with B (`tools/perf/sweep.py`, commit 88c4e21 clean, the same binary): 73 of 73 cells pass, 59.1 to
+60.1 fps (mean 59.97) and 59.1 to 60.1 ticks a second. Against the sweep of 2026-12-19 (v0.20.0, before this patch,
+59.8 to 60.1 fps) the only cells that moved by 0.5 fps or more are c3.3 and mp-DM-1 (60.0 to 59.1), inside the 59.0
+to 60.1 of the sweep of 2026-12-17; the logs have the same 36 `stat callback returned error` lines as both.
+
 ## What is left
 
 1. ~~Rewrite PSGL in C++, routine by routine.~~ Two steps measured (above): no gain within the A/B's resolution
