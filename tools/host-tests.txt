@@ -139,3 +139,4 @@ tools/tests/test_precheck.py
 tools/tests/test_install_record.py
 tools/tests/test_install_matrix.py
 tools/tests/test_stub_lift.py
+tools/tests/test_font_kerning.sh
