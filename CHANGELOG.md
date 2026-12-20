@@ -25,6 +25,13 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
 
 ### Changed
+- Fewer of the game's shader constant updates: about 83 % of the values the game sets before each draw are the
+  ones already there. A fragment constant equal to the last one sent is no longer written again, and the vertex
+  constant setters run natively. On a Level 1 route replay the frame rate rose by about 4 % (94 to 98 fps, five
+  pairs) and in Canyon Crossing with bots from 126 to 133 fps (one pair). On a Level 9 route replay the 32 frames
+  compared stayed within the visual check's bound (largest difference 5.7 of 255), and that route showed no
+  measurable gain. `KZ_CG_SKIP=0` restores the old behaviour
+  ([docs/dev/performance.md](docs/dev/performance.md)).
 - ps3recomp moved from v0.19.0 to v0.20.0 (master `e85647a3`, with the two upstream merges after the tag): its
   lwmutex, event queue, GCM, file system and controller fixes. A Nintendo-layout controller now has its buttons
   mapped by position (`SDL_GAMECONTROLLER_USE_BUTTON_LABELS=1` keeps the labels). The patch series was re-applied:
@@ -68,6 +75,11 @@ program and folder that build it. Until a release that calls itself playable
 ### Fixed
 - Linux (Wayland, KDE Plasma): holding A, S or D no longer opens a small box of accented letters in the window's
   corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
+- The game's own heap no longer grows by about 0.4 MiB each time a level is left for the menus. The game never
+  freed a font's kerning lists when it unloaded the font (the PS3 game has the same leak), and the menus' fonts are
+  loaded again after every level. Six Level 1 enter and quit cycles now end at the same heap size as the first
+  (37.0 MiB in the menu, against 37.5 to 39.6 MiB on an earlier build); nothing on screen changes. `KZ_FONT_LEAK_FIX=0` keeps the
+  old behaviour ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
 - Uneven frames at the 30 fps limit: the flips were shown on a
   59.94 Hz cadence against the game's own 30.000 Hz clock, so every ~17 s a run of frames came out 17 and 50 ms
   apart. The cadence at 30 is now twice the game clock, 60.000 Hz with no drift (Level 1: 99.6 % of frames even
