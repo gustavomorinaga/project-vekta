@@ -737,11 +737,36 @@ def objects_only(listing):
     return out
 
 
+def link_inputs(query):
+    """The objects and static libraries `ninja -t query PROGRAM` names as the program's inputs (explicit and
+    implicit): what its link reads (KZ_NO_LINK). Not every object in the build graph: ps3recomp is added with
+    EXCLUDE_FROM_ALL, and its own tests (v0.20.0 brought one that does not build against the port's patches) stay
+    out, as in a real build."""
+    out, inputs = [], False
+    for line in query.splitlines():
+        t = line.strip()
+        if t.startswith("input:"):
+            inputs = True
+            continue
+        if t.startswith("outputs:"):
+            inputs = False
+            continue
+        if inputs and not t.startswith("||"):
+            name = t[1:].strip() if t.startswith("|") else t
+            if name.endswith(OBJECT_EXT) and name not in out:
+                out.append(name)
+    return out
+
+
 def ninja(e, b):
     """Ninja in the build folder. KZ_NO_LINK=1 (default unset; CI's hostile-path job, which builds from a stand-in
     lift, tools/stub_lift.py): every object and static library, not the program itself."""
     if e.get("KZ_NO_LINK") == "1":
-        targets = objects_only(run(["ninja", "-C", b, "-t", "targets", "all"], e, "capture"))
+        listed = run(["ninja", "-C", b, "-t", "targets", "all"], e, "capture")
+        prog = next((n for n in ("KZ1HD.exe", "KZ1HD") if any(ln.startswith(n + ": ") for ln in listed.splitlines())),
+                    None)
+        targets = link_inputs(run(["ninja", "-C", b, "-t", "query", prog], e, "capture")) if prog else \
+            objects_only(listed)
         if not targets:
             raise Fail(f"KZ_NO_LINK: ninja lists no object in {b}")
         print(f"build: KZ_NO_LINK=1, {len(targets)} objects and libraries, no link", flush=True)

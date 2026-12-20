@@ -60,5 +60,18 @@ kz_version.h: CUSTOM_COMMAND
 """
 check(kzbuild.objects_only(listing) == ["CMakeFiles/KZ1HD.dir/main.cpp.o", "ps3recomp_sdk/libps3recomp_runtime.a",
                                         "CMakeFiles/KZ1HD.dir/app.rc.obj"], f"objects: {kzbuild.objects_only(listing)}")
+query = """KZ1HD:
+  input: CXX_EXECUTABLE_LINKER__KZ1HD_
+    CMakeFiles/KZ1HD.dir/main.cpp.o
+    CMakeFiles/KZ1HD.dir/app.rc.obj
+    | ps3recomp_sdk/libps3recomp_runtime.a
+    | ps3recomp_sdk/libps3recomp_runtime.a
+    || kz_version.h
+  outputs:
+    all
+"""
+check(kzbuild.link_inputs(query) == ["CMakeFiles/KZ1HD.dir/main.cpp.o", "CMakeFiles/KZ1HD.dir/app.rc.obj",
+                                     "ps3recomp_sdk/libps3recomp_runtime.a"],
+      f"KZ_NO_LINK builds the program's link inputs only, not ps3recomp's own tests: {kzbuild.link_inputs(query)}")
 print("test_stub_lift: " + ("ok" if not fails else f"{fails} failed"))
 sys.exit(1 if fails else 0)
