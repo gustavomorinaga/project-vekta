@@ -32,6 +32,11 @@ program and folder that build it. Until a release that calls itself playable
   compared stayed within the visual check's bound (largest difference 5.7 of 255), and that route showed no
   measurable gain. `KZ_CG_SKIP=0` restores the old behaviour
   ([docs/dev/performance.md](docs/dev/performance.md)).
+- ps3recomp moved from v0.19.0 to v0.20.0 (master `e85647a3`, with the two upstream merges after the tag): its
+  lwmutex, event queue, GCM, file system and controller fixes. A Nintendo-layout controller now has its buttons
+  mapped by position (`SDL_GAMECONTROLLER_USE_BUTTON_LABELS=1` keeps the labels). The patch series was re-applied:
+  3037 dropped (now upstream), 0009 new; the Vulkan backend stays the port's
+  ([docs/dev/ps3recomp-v020-migration.md](docs/dev/ps3recomp-v020-migration.md)).
 - A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch
   2118). In Battlefields with bots the first frame after a match restart now spends 3 to 10 ms on its new textures
   instead of 15 to 51 ms (two runs each way).
