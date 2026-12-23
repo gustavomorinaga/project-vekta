@@ -126,6 +126,8 @@ check("WizardStyle=modern dark" in text and "DisableWelcomePage=no" in text, "da
 r = subprocess.run([sys.executable, str(ROOT / "tools/release/installer_art.py"), "--check", "--fonts",
                     str(ROOT / "work" / "no-fonts")], capture_output=True, text=True)
 check(r.returncode == 0, f"the art is what installer_art.py made: {r.stdout}")
+check("\r\nRedirectionGuard=no\r\n" in text,
+      "the build the setup starts can open the game folder's links (Inno 6.7 hands its RedirectionGuard down)")
 check("PrivilegesRequired=lowest" in text and "{localappdata}\\Programs\\ProjectVekta" in text,
       "a per-user install, by default into a folder without spaces")
 # The pages check the files tools/check-game-files.py checks, with its sizes

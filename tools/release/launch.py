@@ -201,6 +201,17 @@ def started_by(root, environ):
     return "zip"
 
 
+def open_error(path):
+    """Why a path that exists is no file os.path.isfile accepts: it hides the system's error (WinError 448 is a link
+    that Windows' RedirectionGuard refuses to follow)."""
+    try:
+        os.stat(path)
+    except OSError as err:
+        code = getattr(err, "winerror", None)
+        return f"{err.strerror} ({f'WinError {code}' if code else f'errno {err.errno}'})"
+    return "it is not a file"
+
+
 def plan(root, environ=None, fullscreen=False, data_step=False):
     """(argv, cwd, env, log path); ValueError names the missing step. cwd is data_dir's folder. data_step: the call
     from kzbuild.py data, which starts the game while work/vfs has only the .edat."""
@@ -212,6 +223,8 @@ def plan(root, environ=None, fullscreen=False, data_step=False):
     first = "run.cmd" if kzbuild.WINDOWS else "tools/install.sh"
     eboot = os.path.join(e["KZ_VFS"], "PS3_GAME", "USRDIR", "EBOOT.elf")
     if not os.path.isfile(eboot):
+        if os.path.lexists(eboot):
+            raise ValueError(f"{eboot} is there but cannot be opened: {open_error(eboot)}")
         raise ValueError(f"no game folder at {e['KZ_VFS']} yet: run {first} first")
     if not os.path.isfile(exe):
         raise ValueError(f"no build at {exe} yet: run {first} first")

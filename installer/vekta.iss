@@ -86,6 +86,11 @@ DisableProgramGroupPage=yes
 ; (without "Build now" that page is skipped, and Inno names the button of the page before it Install)
 DisableReadyPage=yes
 PrivilegesRequired=lowest
+; Inno Setup 6.7 turns on Windows' RedirectionGuard for its own process, and with PrivilegesRequired=lowest the programs
+; it starts inherit it (Inno Setup's revision history, corrected only in a later version). The build runs from here:
+; under the guard it cannot open the game folder's links (work\vfs), nor a game folder the player moved with a junction.
+; The guard protects an installer with administrator rights from links made by other users; this one asks for none.
+RedirectionGuard=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0

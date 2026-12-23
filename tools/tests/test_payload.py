@@ -316,6 +316,15 @@ with tempfile.TemporaryDirectory() as tmp:
         check("run tools/install.sh first" in str(err), str(err))
     u = w / "vfs" / "PS3_GAME" / "USRDIR"
     u.mkdir(parents=True)
+    # A link that is there but does not open (WinError 448 under Windows' RedirectionGuard) is not "no game folder yet"
+    (u / "EBOOT.elf").symlink_to(tmp / "gone.elf")
+    try:
+        launch.plan(str(root), env)
+        check(False, "launch with an EBOOT.elf that does not open is refused")
+    except ValueError as err:
+        check("is there but cannot be opened: " in str(err) and "errno 2" in str(err) and "run tools" not in str(err),
+              str(err))
+    (u / "EBOOT.elf").unlink()
     (u / "EBOOT.elf").write_text("e")
     try:
         launch.plan(str(root), env)
