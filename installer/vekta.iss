@@ -331,6 +331,7 @@ begin
   P := Pos(' ' + Key + '=', ' ' + Line);
   if P = 0 then Exit;
   Result := Copy(Line, P + Length(Key) + 1, MaxInt);
+  if Key = 'file' then Exit;   { always the last field: the rest of the line, as names have spaces }
   P := Pos(' ', Result);
   if P > 0 then Result := Copy(Result, 1, P - 1);
 end;

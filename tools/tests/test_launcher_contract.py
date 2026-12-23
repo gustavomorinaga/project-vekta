@@ -3,7 +3,7 @@
 installer/linux/*.sh): the paths the launcher is given (--game, --eboot, --psarc, --rpcs3 [DIR]; KZ_GAME, KZ_EBOOT,
 KZ_PSARC) become firstrun.py's options, and with nothing given or saved the first start looks for RPCS3 in its usual
 places; the one exit-code table (port/kz1hd/kz_exit.h) is read whole, one code per cause with its text, and a failed
-first run's step and reasons map onto it; --prepare prints only 'progress <0..1> <text>' lines and one 'reason <text>'
+first run's step and reasons map onto it; --prepare prints only 'progress <0..1> <text>' lines and one 'Reason: <text>'
 line on a failure, returns 0 when built, and its --timeout stops the run through firstrun.py's stop file; the entry
 point uses no HOME, USER or XDG_RUNTIME_DIR, and the scripts in scripts/ find the folder above them. No game data."""
 import io
@@ -157,7 +157,7 @@ class FakeProc:
         return self.rc
 
 
-LINE = re.compile(r"^(progress (0|1)\.\d{3} \S.*|reason \S.*)$")
+LINE = re.compile(r"^(progress (0|1)\.\d{3} \S.*|Reason: \S.*)$")
 with tempfile.TemporaryDirectory() as tmp:
     seen = []
 
@@ -179,6 +179,9 @@ with tempfile.TemporaryDirectory() as tmp:
           lines[1] == "progress 0.025 " + next(st.label for st in firstrun.STEPS if st.name == "check")
           if len(lines) > 1 else False,
           f"each line has the step's label (and the file RPCS3 is on): {lines[:2]}")
+    check(launch.progress_fields("PROGRESS step=0/9 name=copy pct=0.0 file=the game from the disc\n") ==
+          {"step": "0/9", "name": "copy", "pct": "0.0", "file": "the game from the disc"} and
+          "file" not in launch.progress_fields("PROGRESS name=check pct=2.5"), "file= is the rest of the line")
     argv, kw = seen[0]
     check("--copy" in argv and "--stop-file" in argv and "--interactive" not in argv and "--bar" not in argv and
           kw.get("stdout") == subprocess.PIPE, "firstrun.py runs with the given copy, a stop file, no question or bar")
@@ -191,8 +194,8 @@ with tempfile.TemporaryDirectory() as tmp:
     rc = launch.prepare(tmp, A(), out=out, popen=popen_fail)
     lines = out.getvalue().splitlines()
     check(rc == launch.FILE_MISSING and all(LINE.match(ln) for ln in lines) and
-          [ln for ln in lines if ln.startswith("reason ")] == ["reason MISSING EBOOT.elf (required): nothing at /x"] and
-          lines[-1].startswith("reason "), f"a failed check: one reason line, at the end, and its code: {rc} {lines}")
+          [ln for ln in lines if ln.startswith("Reason: ")] == ["Reason: MISSING EBOOT.elf (required): nothing at /x"] and
+          lines[-1].startswith("Reason: "), f"a failed check: one reason line, at the end, and its code: {rc} {lines}")
 
     stop = os.path.join(tmp, "work", "logs", "prepare-stop")
 
@@ -205,7 +208,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rc = launch.prepare(tmp, a, out=out, popen=popen_slow)
     lines = out.getvalue().splitlines()
     check(rc == launch.STOPPED and os.path.exists(stop) and time.monotonic() - t0 < 5 and
-          lines[-1].startswith("reason stopped after 0.3 s (--timeout)"),
+          lines[-1].startswith("Reason: stopped after 0.3 s (--timeout)"),
           f"--timeout writes the stop file (the run resumes later) and gives STOPPED: {rc} {lines[-1:]}")
 
 # play without a build: NOT_PREPARED; no Vulkan loader: NO_VULKAN

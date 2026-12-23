@@ -249,7 +249,7 @@ their usual places. It needs no `HOME`, `USER` or `XDG_RUNTIME_DIR`.
   without a decrypted EBOOT (`--game` alone, as a launcher passes it) is taken as the folder RPCS3 installed: your
   RPCS3 makes the decrypted copy from its `EBOOT.BIN` (`--rpcs3` with that folder).
 - `--prepare` (also `scripts/prepare.cmd`, `scripts/prepare.sh`): checks the files and builds with no window and
-  no question. It prints `progress <0..1> <text>` lines and, on a failure, one `reason <text>` line at the end, and
+  no question. It prints `progress <0..1> <text>` lines and, on a failure, one `Reason: <text>` line at the end, and
   exits 0 when built. `--timeout SECS` stops it cleanly; the next run resumes.
 - Before the game starts it checks that a Vulkan loader can be opened (`KZ_VULKAN_CHECK=0` skips that; default on).
 - `--dlss accept` (or `decline`): the answer to NVIDIA's DLSS SDK licence, passed to `firstrun.py`.

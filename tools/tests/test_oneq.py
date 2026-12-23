@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ui, asked, said = console(["?", str(tmp / "holiday.jpg"), f'"{pkg}"', rap, "y"])
     ch = oneq.choose(ui, root, work)
     text = "\n".join(said)
-    check(oneq.help_text() in text and all(f"- {w}: {p}" in text for w, p in oneq.HELP_ROWS),
+    check(oneq.help_text() in text and all(f"- {w}: " in text for w, _ in oneq.HELP_ROWS),
           "? shows what to pick for each kind of copy")
     check("That is a picture, not a game. Pick the folder of your copy." in text and
           sum(q.startswith("Your game") for q in asked) == 3, "a copy that is no game says why, then asks again")
@@ -206,6 +206,19 @@ with tempfile.TemporaryDirectory() as tmp:
         yes = []
         q = launch.dlss_question(str(tmp / "dl-root"), type("U", (), {"yes_no": lambda self, t: yes.append(t)})())
         check(q() is None and not yes, "the window door: no NVIDIA driver, no DLSS question")
+        oneq.nvidia_present = lambda: True
+        import firstrun as fr
+        real_win, real_un = launch.kzbuild.WINDOWS, fr.dlss_unavailable
+        fr.dlss_unavailable = lambda: False
+        try:
+            for win, script in ((True, "scripts\\run.cmd --dlss"), (False, "scripts/run.sh --dlss")):
+                launch.kzbuild.WINDOWS = win
+                yes.clear()
+                launch.dlss_question(str(tmp / f"dl-{win}"), type("U", (), {
+                    "yes_no": lambda self, t: yes.append(t)})())()
+                check(len(yes) == 1 and script in yes[0], f"the DLSS question names this system's script: {yes}")
+        finally:
+            launch.kzbuild.WINDOWS, fr.dlss_unavailable = real_win, real_un
     finally:
         oneq.nvidia_present = real_np
 
@@ -377,6 +390,27 @@ with tempfile.TemporaryDirectory() as tmp:
     oneq.LinuxUi("zenity", run=r).info("a <b> & c", error=True)
     check(r.argvs[0][2] == "--error" and "--text=a &lt;b&gt; &amp; c" in r.argvs[0], "zenity: messages escaped")
 
+    check(all(f"- {w}: {p}" in oneq.help_text(True) for w, p in oneq.HELP_ROWS) and
+          "rpcs3.exe" not in oneq.help_text(False) and ".config/rpcs3" in oneq.help_text(False),
+          "the help names rpcs3.exe on Windows and RPCS3's settings folder on Linux")
+    check(oneq.zenity_text("C:\\run & <x>") == "C:\\\\run &amp; &lt;x&gt;", "zenity: a backslash is not an escape")
+    heights = []
+    for n in (4, 5, 40):
+        r = Run([(1, "")])
+        oneq.LinuxUi("zenity", run=r).choose("t", ["x"] * n)
+        heights += [int(a.split("=")[1]) for a in r.argvs[0] if a.startswith("--height=")]
+    check(heights[1] - heights[0] >= 42 and heights[0] >= 390 and heights[2] <= 760,
+          f"zenity: a list's window has room for every row and fits a 1280x800 screen: {heights}")
+    r = Run([(1, ""), (1, "")])
+    zui = oneq.LinuxUi("zenity", run=r)
+    zui.pick_folder("x")
+    zui.pick_file("x", ["iso"])
+    home = os.path.expanduser("~")
+    starts = [a.split("=", 1)[1] for v in r.argvs for a in v if a.startswith("--filename=")]
+    check(len(starts) == 2 and all(os.path.dirname(s) == home and os.path.basename(s) for s in starts) and
+          sum(a.startswith("--file-filter=") for a in r.argvs[1]) == 1,
+          f"zenity's pickers open in the home folder, with one filter: {r.argvs}")
+
     class Popen:
         made = []
 
@@ -401,8 +435,8 @@ with tempfile.TemporaryDirectory() as tmp:
     Popen.made.clear()
     show, close = oneq.LinuxUi("zenity", popen=Popen).progress()
     show(0, "Getting your game ready (Tom & Jerry <1>)")
-    check(Popen.made[0].stdin.getvalue() == "# Getting your game ready (Tom &amp; Jerry &lt;1&gt;)\n",
-          f"zenity: the label is escaped (an & emptied it): {Popen.made[0].stdin.getvalue()!r}")
+    check(Popen.made[0].stdin.getvalue() == "# Getting your game ready (Tom and Jerry (1))\n",
+          f"zenity: the label reads the same as markup (zenity 3) and as text (zenity 4): {Popen.made[0].stdin.getvalue()!r}")
     kui = oneq.LinuxUi("kdialog", run=Run([(0, "org.kde.kdialog-1 /ProgressDialog\n")]), which=lambda t: t == "qdbus6")
     prog = kui.progress()
     check(prog is not None, "kdialog: a progress window through qdbus")

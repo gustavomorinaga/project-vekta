@@ -79,8 +79,14 @@ WHERE = {"installed": "in a game folder", "disc-us": "in a copy of the disc", "d
 ESTIMATES = ((8, 4, 8), (4, 8, 20), (2, 15, 25), (1, 20, 30))
 
 
-def help_text():
-    return "\n".join([HELP + ":", ""] + [f"- {what}: {pick}" for what, pick in HELP_ROWS] + ["", HELP_FOOT])
+# rpcs3.exe is Windows' name; on Linux RPCS3 keeps its settings (games.yml, vfs.yml) in a folder of their own, hidden
+# in the file pickers
+RPCS3_WHERE = ("where rpcs3.exe is", "usually .config/rpcs3 in your home folder; Ctrl+H shows hidden folders")
+
+
+def help_text(windows=WINDOWS):
+    rows = [(what, pick if windows else pick.replace(*RPCS3_WHERE)) for what, pick in HELP_ROWS]
+    return "\n".join([HELP + ":", ""] + [f"- {what}: {pick}" for what, pick in rows] + ["", HELP_FOOT])
 
 
 # --------------------------------------------------------------------------------------- the other packages
@@ -336,7 +342,8 @@ def advanced(ui, found):
     decrypted files (returns a Choice). None: back to the question with nothing changed."""
     pick = ui.choose(ADVANCED, list(ADVANCED_ROWS))
     if pick == 0:
-        d = ui.pick_folder("Your RPCS3 folder (where rpcs3.exe is, or its config folder)")
+        d = ui.pick_folder("Your RPCS3 folder (where rpcs3.exe is, or its config folder)" if WINDOWS else
+                           f"Your RPCS3 folder ({RPCS3_WHERE[1]})")
         if not d:
             return None
         more = find_copies(d)
@@ -493,6 +500,22 @@ def dialog_env(environ=None):
     return env
 
 
+def zenity_text(text):
+    """text for zenity's --text: markup, in which zenity also reads backslash escapes (a \\r in a path was lost)."""
+    return html.escape(text).replace("\\", "\\\\")
+
+
+def zenity_label(text):
+    """One line for zenity's progress window: zenity 3 reads it as markup and zenity 4.0 as plain text, so the
+    characters that differ are left out instead of escaped."""
+    return " ".join(str(text).replace("&", "and").translate({ord("<"): "(", ord(">"): ")", ord("\\"): "/"}).split())
+
+
+def zenity_height(rows):
+    """A list window's height that shows every row (zenity 4.0.1: 42 pixels a row), at most a Steam Deck's screen."""
+    return f"--height={min(720, 220 + 44 * rows)}"
+
+
 class LinuxUi:
     """zenity or kdialog: a list for the question, the system's own file and folder pickers, message boxes, and a
     progress window fed by firstrun.py's PROGRESS lines (progress()). failed is True once the dialog program did not
@@ -525,8 +548,9 @@ class LinuxUi:
         for _ in range(5):
             if self.tool == "zenity":
                 # a radio list: one row is always chosen (the copy found, else the first), so Next always answers
-                argv = ["--list", "--radiolist", f"--text={html.escape(text)}", "--column=", "--column=",
-                        "--column=Your game", "--hide-column=2", "--print-column=2", "--width=640", "--height=360",
+                argv = ["--list", "--radiolist", f"--text={zenity_text(text)}", "--column=", "--column=",
+                        "--column=Your game", "--hide-column=2", "--print-column=2", "--width=640",
+                        zenity_height(len(rows)),
                         "--ok-label=Next", "--cancel-label=Quit"]
                 for i, (_, _, shown) in enumerate(rows):
                     argv += ["TRUE" if i == pick else "FALSE", str(i), shown]
@@ -554,13 +578,13 @@ class LinuxUi:
 
     def info(self, text, error=False):
         if self.tool == "zenity":
-            self._z("--error" if error else "--info", f"--text={html.escape(text)}", "--width=520")
+            self._z("--error" if error else "--info", f"--text={zenity_text(text)}", "--width=520")
         else:
             self._k("--error" if error else "--msgbox", text)
 
     def confirm(self, text):
         if self.tool == "zenity":
-            rc, _ = self._z("--question", f"--text={html.escape(text)}", "--ok-label=Install", "--cancel-label=Back",
+            rc, _ = self._z("--question", f"--text={zenity_text(text)}", "--ok-label=Install", "--cancel-label=Back",
                             "--width=560")
         else:
             rc, _ = self._k("--yes-label", "Install", "--no-label", "Back", "--yesno", text)
@@ -571,8 +595,8 @@ class LinuxUi:
 
     def choose(self, title, options):
         if self.tool == "zenity":
-            argv = ["--list", f"--text={html.escape(title)}", "--column=", "--column=" + title, "--hide-column=1",
-                    "--print-column=1", "--width=520", "--height=240", "--ok-label=Next", "--cancel-label=Back"]
+            argv = ["--list", f"--text={zenity_text(title)}", "--column=", "--column=" + title, "--hide-column=1",
+                    "--print-column=1", "--width=520", zenity_height(len(options)), "--ok-label=Next", "--cancel-label=Back"]
             for i, o in enumerate(options):
                 argv += [str(i), o]
             rc, out = self._z(*argv)
@@ -584,10 +608,16 @@ class LinuxUi:
         out = out.strip().split("|")[0]
         return int(out) if rc == 0 and out.isdigit() and int(out) < len(options) else None
 
+    @staticmethod
+    def _start(folder):
+        """zenity's picker opened in folder: a name in it that is not there (zenity 4 opens the folder above the one
+        it is given and marks it)."""
+        return "--filename=" + os.path.join(folder, "Killzone HD")
+
     def pick_folder(self, title):
         start = os.path.expanduser("~")
         if self.tool == "zenity":
-            rc, out = self._z("--file-selection", "--directory", f"--filename={start}/")
+            rc, out = self._z("--file-selection", "--directory", self._start(start))
         else:
             rc, out = self._k("--getexistingdirectory", start)
         out = out.strip()
@@ -597,8 +627,8 @@ class LinuxUi:
         start = os.path.expanduser("~")
         pats = " ".join(f"*.{e} *.{e.upper()}" for e in exts)
         if self.tool == "zenity":
-            rc, out = self._z("--file-selection", f"--filename={start}/", f"--file-filter={title} | {pats}",
-                              "--file-filter=All files | *")
+            # one filter: with two, zenity 4.0.1 chooses neither and shows "(None)"
+            rc, out = self._z("--file-selection", self._start(start), f"--file-filter={', '.join('.' + e for e in exts)} | {pats}")
         else:
             rc, out = self._k("--getopenfilename", start, f"{pats}|{title}")
         out = out.strip()
@@ -637,7 +667,7 @@ class LinuxUi:
         state = {"pulse": None, "bar": None}
 
         def show(pct, text):
-            label = "# " + " ".join(html.escape(str(text), quote=False).split()) + "\n"
+            label = f"# {zenity_label(text)}\n"
             if pct <= 0 and state["bar"] is None:
                 if state["pulse"] is None:
                     state["pulse"] = self._zenity_window(True)
@@ -1007,7 +1037,7 @@ def linux_ask(text, environ=None, which=shutil.which, run=subprocess.run):
 
 def tool_yes_no(tool, text, run=subprocess.run):
     if tool == "zenity":
-        rc, _ = run_quiet([tool, "--title=Project Vekta", "--question", f"--text={html.escape(text)}", "--width=520"],
+        rc, _ = run_quiet([tool, "--title=Project Vekta", "--question", f"--text={zenity_text(text)}", "--width=520"],
                           run, env=dialog_env())
     else:
         rc, _ = run_quiet([tool, "--title", "Project Vekta", "--yesno", text], run, env=dialog_env())

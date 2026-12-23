@@ -775,9 +775,16 @@ def classify(step, reasons, rc, timed_out=False):
     return BUILD_FAILED
 
 
+def progress_fields(line):
+    """A PROGRESS line's key=value fields; file=, always the last one, is the rest of the line (names have spaces)."""
+    head, _, name = line.partition(" file=")
+    f = dict(kv.split("=", 1) for kv in head.split()[1:] if "=" in kv)
+    return dict(f, file=name.strip()) if name.strip() else f
+
+
 def prepare(root, a, out=None, popen=subprocess.Popen, poll=1.0):
     """--prepare: firstrun.py without a window or a question. Prints 'progress <0..1> <text>' lines, and on a
-    failure one 'reason <text>' line at the end; returns 0 when built, else kz_exit.h's code. --timeout SECS stops
+    failure one 'Reason: <text>' line at the end (RecompLauncher shows it to the player as it is); returns 0 when built, else kz_exit.h's code. --timeout SECS stops
     the run cleanly (firstrun.py's stop file; the next run resumes) and returns STOPPED."""
     import firstrun
     import threading
@@ -805,7 +812,7 @@ def prepare(root, a, out=None, popen=subprocess.Popen, poll=1.0):
     for line in p.stdout:
         line = line.rstrip("\n")
         if line.startswith("PROGRESS "):
-            f = dict(kv.split("=", 1) for kv in line.split()[1:] if "=" in kv)
+            f = progress_fields(line)
             label = labels.get(f.get("name"), f.get("name", ""))
             if f.get("file"):
                 label += f" ({f['file']})"
@@ -822,13 +829,13 @@ def prepare(root, a, out=None, popen=subprocess.Popen, poll=1.0):
     code = classify(step, reasons, rc, timed.is_set())
     why = (f"stopped after {a.timeout} s (--timeout): " + EXIT_TEXT[code]) if timed.is_set() else \
         (reasons[0] if reasons else EXIT_TEXT[code])
-    print(f"reason {' '.join(why.split())}", file=out, flush=True)
+    print(f"Reason: {' '.join(why.split())}", file=out, flush=True)
     return code
 
 
 DLSS_GUI = ("NVIDIA DLSS (optional, for NVIDIA RTX graphics cards): download it from NVIDIA during the build?\n\n"
             "Yes means you accept NVIDIA's DLSS SDK licence: {url}\n\nNo: the game uses AMD FSR 3.1 instead. You can "
-            "change this later with scripts\\run.cmd --dlss accept.")
+            "change this later with {script} --dlss accept.")
 
 
 def dlss_question(root, ui):
@@ -843,7 +850,8 @@ def dlss_question(root, ui):
             return None   # no NVIDIA driver on this Windows PC: DLSS could not run, so it is not asked
         choice = firstrun.read_dlss(work)
         if not choice:
-            choice = "accept" if ui.yes_no(DLSS_GUI.format(url=firstrun.DLSS_LICENSE_URL)) else "decline"
+            choice = "accept" if ui.yes_no(DLSS_GUI.format(
+                url=firstrun.DLSS_LICENSE_URL, script="scripts\\run.cmd" if kzbuild.WINDOWS else "scripts/run.sh")) else "decline"
             firstrun.write_dlss(work, choice)
         return "NVIDIA DLSS: downloaded from NVIDIA during the build." if choice == "accept" else None
     return ask_once
@@ -871,7 +879,7 @@ def run_build(root, args, ui=None, popen=subprocess.Popen, run=subprocess.run):
                   encoding="utf-8", errors="replace")
         for line in p.stdout:
             if line.startswith("PROGRESS "):
-                f = dict(kv.split("=", 1) for kv in line.split()[1:] if "=" in kv)
+                f = progress_fields(line)
                 text = labels.get(f.get("name"), f.get("name", "")) + (f" ({f['file']})" if f.get("file") else "")
                 show(min(99.0, float(f.get("pct", 0))), text)
         rc = p.wait()
@@ -1023,7 +1031,7 @@ def parser():
                          "project-vekta pass it)")
     ap.add_argument("--prepare", action="store_true",
                     help="check the files and build without a window or a question: 'progress <0..1> <text>' lines, "
-                         "a 'reason <text>' line on a failure, exit 0 when built (else kz_exit.h's code)")
+                         "a 'Reason: <text>' line on a failure, exit 0 when built (else kz_exit.h's code)")
     ap.add_argument("--timeout", type=float, metavar="SECS", help="with --prepare: stop after SECS (it resumes)")
     ap.add_argument("--jobs", type=int, metavar="N",
                     help="parallel build jobs (default: KZ_JOBS, else from free memory); fewer for a PC that gets "
