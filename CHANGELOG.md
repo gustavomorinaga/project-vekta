@@ -130,6 +130,11 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- The sound comes back by itself when the sound device goes away: headphones unplugged, a device reset or disabled,
+  the system's sound service restarted (#270, patch 3052). The game opened the device once and stayed silent until it
+  was started again. It now goes on without sound at the right speed, and opens the default device as soon as there is
+  one. On Windows the sound also moves when another device becomes the default. `play.log` names each loss and each
+  recovery.
 - Windows setup: "Build now" no longer stops at "Preparing the game's data" with "no game folder at work\vfs yet" when
   the game folder is made of symbolic links. The setup passed Windows' RedirectionGuard on to the build, which then
   could not open them. A game file that is there but cannot be opened is now reported as that, with the system's error.

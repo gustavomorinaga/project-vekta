@@ -144,6 +144,9 @@ developers are linked.
 - **The sprint motion blur is stretched outside 16:9** (2026-11-12): the game draws it for a 16:9 screen (its taps
   across are 16/9 of those down, `mb_ref.c`) on the anamorphic frame, so on 21:9 it reaches further at the sides and
   on 4:3 less far; on 4:3 that is what the PS3 showed in its own 4:3 mode on a 4:3 TV. Off with `motion_blur = off`.
+- **A sound device that goes away (2026-12-23, #270).** The sound returns by itself since patch 3052. Checked without
+  the game: on made-up devices (Linux, and the Windows side under Wine), and on Linux with PulseAudio and PipeWire
+  restarted, a device removed and the default changed. Not yet run in the game or with real headphones.
 - **Surround sound** (5.1, 7.1) was checked channel by channel, not yet heard on a real surround system.
 - **KDE Plasma on Wayland: holding A, S or D opens the accent popup and the key stays held
   ([#240](https://github.com/gustavomorinaga/project-vekta/issues/240), reported 2026-12-17 on Fedora with Plasma
