@@ -56,7 +56,7 @@ You can stop it; the next start goes on from there.
 On a fresh Windows, RPCS3 itself needs Microsoft's Visual C++ 2015-2022 runtime (x64) and your graphics card's
 driver (for `vulkan-1.dll`); see [TROUBLESHOOTING.md](TROUBLESHOOTING.md). The Killzone Trilogy disc's data archive
 needs the key the game passes when it starts: the install makes it in its last step, starting the game once without
-a window ([GETTING-FILES.md](GETTING-FILES.md)). On Windows that is not yet tried with the real RPCS3: see
+a window ([GETTING-FILES.md](GETTING-FILES.md)). Which copies were tried with real files:
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md). An install up to 0.8.2 kept its decrypted archive in `work\edat-cache`; the
 first run checks it and moves it to `work\prep`.
 
