@@ -77,6 +77,7 @@ tools/tests/test_movie_uv.sh
 tools/tests/test_pad_inject.sh
 tools/tests/test_fov.sh
 tools/tests/test_hud_sites.sh
+tools/tests/test_full_screen.sh
 tools/tests/test_crosshair.sh
 tools/tests/test_menu_box.sh
 tools/tests/test_edition_map.py
