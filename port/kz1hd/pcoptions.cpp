@@ -70,6 +70,7 @@ extern uint8_t* vm_base;
 extern volatile int g_pad_mouse_direct;
 extern volatile int g_pad_mouse_ui;
 extern volatile int g_kz_tick_hz;           /* main.cpp: the game clock's rate */
+extern volatile int g_kz_tick_group;        /* main.cpp: its ticks per frame at the limit */
 extern volatile double g_kz_guest_vblank_hz;
 extern volatile double g_kz_flip_hz;
 void pad_mouse_take(int* dx, int* dy);
@@ -324,6 +325,14 @@ extern "C" void kz_pc_settings_line(char* out, unsigned long cap)
     for (auto& kv : s_ini) kz_sys_pair(out, cap, kv.first.c_str(), kv.second.c_str());
 }
 
+/* KZ_TICK_FINE=0: the game clock at the frame limit itself from 100 up, as before 2026-12-23, instead of a multiple of it
+ * (default 1; pc_clock_hz in pc_rates.h). */
+static int tick_fine(void)
+{
+    static const char* e = getenv("KZ_TICK_FINE");
+    return !e || atoi(e) != 0;
+}
+
 extern "C" void kz_pc_settings_env(void)
 {
     ini_read();
@@ -353,7 +362,9 @@ extern "C" void kz_pc_settings_env(void)
      * the PS3's 59.94 in every V-Sync mode (pc_rates.h, #121); at 30 main.cpp
      * runs it at 60.000 instead (KZ_FLIP_LOCK30, flip_lock30.h). */
     { char b[32];
-      snprintf(b, sizeof b, "%d", pc_tick_hz(fps)); setenv("KZ_TICK_HZ", b, 0);
+      snprintf(b, sizeof b, "%d", pc_clock_hz(fps, tick_fine())); setenv("KZ_TICK_HZ", b, 0);
+      /* a KZ_TICK_HZ from outside is a clock of its own, one tick a frame */
+      g_kz_tick_group = atoi(getenv("KZ_TICK_HZ")) == pc_clock_hz(fps, tick_fine()) ? pc_clock_group(fps, tick_fine()) : 1;
       snprintf(b, sizeof b, "%g", pc_guest_vblank_hz(fps)); setenv("KZ_GUEST_VBLANK_HZ", b, 0);
       snprintf(b, sizeof b, "%g", pc_flip_hz(fps)); setenv("KZ_VBLANK_HZ", b, 0); }
     setenv("PAD_MERGE", s_ini["controllers"] == "separate" ? "0" : "1", 0);
@@ -574,7 +585,8 @@ static void apply_display(void)
 }
 static void apply_fps(int fps)
 {
-    g_kz_tick_hz = pc_tick_hz(fps);
+    g_kz_tick_group = pc_clock_group(fps, tick_fine());
+    g_kz_tick_hz = pc_clock_hz(fps, tick_fine());
     g_kz_guest_vblank_hz = pc_guest_vblank_hz(fps);
     g_kz_flip_hz = pc_flip_hz(fps);   /* menu_mouse raises it in play from 120 up */
 }

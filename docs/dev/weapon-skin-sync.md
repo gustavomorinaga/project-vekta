@@ -230,3 +230,37 @@ Not found: what the maintainer saw. The replay does not reproduce a shake in thi
 palette the PPU built, not at the vertices the skinning jobs wrote or at the frames on the screen. Next steps: the same
 log on the reporters' machines (#121, reports 11 and 15: fast processors at 144 and high FOV), and a frame-level
 check (the weapon's place in dumped frames, `SHOTS=`) in the yard at 144.
+
+## The micro-stutter below the limit, and the finer clock (2026-12-23)
+
+Machine VADER, Windows, the build of `KZ_FPW_LOG` above on release/v0.9.0 (9f03dc1), played by hand in the yard of
+"Hidden Pasts", turning with the mouse. The maintainer saw no shake there, but a micro-stutter of the weapon in the
+first condition only:
+
+| limit | fps | jerk / step | seen |
+|---|---|---|---|
+| 144 | about 100 | 0.64 | micro-stutter |
+| 144 (render scale 50) | about 142 | 0.033 | smooth |
+| 60 | 60 | 0.22 | smooth |
+
+The field of view (87 against 110) made no difference. The game clock ran at the limit, one tick a frame there, and
+`func_0021C0F8` gives a frame the whole ticks that passed: at about 100 fps a 10 ms frame got 1 tick or 2, 6.9 or
+13.9 ms of game time. The weapon moves by game time and the mouse turns the view by its counts, so the distance
+between the two swung. That the shaking players report in #121 has the same origin is a hypothesis.
+
+The fix (`pc_clock_hz`, `port/kz1hd/pc_rates.h`): from the 120 limit up the clock runs at the largest multiple of the
+limit within 1000 Hz (144: 864, six ticks a frame) and the wait before `func_0021C0F8` (`native_ppu/clock.cpp`) holds
+a frame until the next whole group, which starts at the same millisecond as the limit's own tick. The lifted function,
+the tick constants (`tick_rate.h`) and the tick cap are used as they were for the Unlimited limit, a 1000 Hz clock
+since 0.8.0; the game's logic already ran with steps of 5 to 15 of those ticks there.
+
+- Limit held: the same frames, the same time steps (`tools/tests/test_tick_fine.c`, simulated, all four limits).
+- 144 limit at about 100 fps, simulated: the time step is 0.53 ms off the real frame on average and 0.94 at most;
+  with one tick a frame 3.42 and 4.09.
+- 30, 60 and Unlimited: not changed. Below 100 a flip is shown on the 60 Hz cadence, a whole number of ticks apart.
+- `KZ_TICK_FINE=0`: one tick a frame, as before. A `KZ_TICK_HZ` other than the limit's clock also counts one a frame.
+- A route recorded at one of these limits now says `H tick_hz 864` (or 960, 990); the 144 Hz routes still replay with
+  `KZ_TICK_HZ=144`, which the route tools set from the file.
+
+Not done: a run in the game. To check there: the three conditions above with `KZ_TICK_FINE=0` and with the default,
+`KZ_FPW_LOG` on, and the frame rate at a held 144.

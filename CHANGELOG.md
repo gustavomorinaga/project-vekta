@@ -130,6 +130,10 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- From the 120 limit up, a PC that does not reach the frame-rate limit no longer gives the game uneven time steps (one
+  or two 1/144 s ticks a frame at about 100 fps), which made the first-person weapon stutter against the view when
+  turning with the mouse. The game clock counts finer ticks there; 30, 60, Unlimited and a limit the PC holds are as
+  before. Checked with host tests, not yet in the game; `KZ_TICK_FINE=0` goes back.
 - Windows setup: "Build now" no longer stops at "Preparing the game's data" with "no game folder at work\vfs yet" when
   the game folder is made of symbolic links. The setup passed Windows' RedirectionGuard on to the build, which then
   could not open them. A game file that is there but cannot be opened is now reported as that, with the system's error.

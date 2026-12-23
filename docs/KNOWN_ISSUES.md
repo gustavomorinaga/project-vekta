@@ -49,6 +49,13 @@ developers are linked.
   steps above), and neither the weapon lag and sway nor the view's shake nor stale skinning showed up. The shake was
   not reproduced in the replay; logs from players who see it are wanted
   ([dev/weapon-skin-sync.md](dev/weapon-skin-sync.md), `KZ_FPW_LOG`).
+- **First-person weapon stuttering against the view when the PC does not reach the frame-rate limit (2026-12-23).**
+  Seen by the maintainer on Windows in the same yard while turning with the mouse, at the 144 limit and about 100 fps:
+  a frame advanced the game by one or two 1/144 s ticks while the view turned evenly. Smooth where the PC held 144,
+  and at 60. From the 120 limit up the game clock now counts finer ticks, so a frame advances the time it took;
+  checked with host tests only, not yet in the game (`KZ_TICK_FINE=0` goes back). Workaround before the fix: a limit
+  the PC holds. Details: [dev/weapon-skin-sync.md](dev/weapon-skin-sync.md). At the 60 limit nothing changes, also for
+  a PC that does not hold 60.
 - **First-person weapon shaking at 60 fps on a slower PC (reported 2026-12-03).** A player with a Xeon E5-2690 v3
   and a GTX 1660 SUPER on Windows sees the first-person weapon shake and jump while walking at the 30 and 60 fps
   limits; turning in place is smooth ([#121](https://github.com/gustavomorinaga/project-vekta/issues/121), Report 9).
