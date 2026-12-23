@@ -190,6 +190,9 @@ flat = re.sub(r"' \+\r\n\s*'", "", text)
 check(all(f"'- {what}: {pick}".replace("'s ", "''s ") in flat for what, pick in oneq.HELP_ROWS)
       and oneq.HELP_FOOT in flat and "'I don''t know what to pick'" in text,
       "I don't know what to pick: oneq.py's list, word for word")
+check("MB_OKCANCEL, ['Open the full guide in your browser', 'Close'], 0) = IDOK then" in text
+      and "ShellExec('open', '{#InstallDoc}'" in text and text.count("{#InstallDoc}") == 1,
+      "the guide opens from a button; its address is in no message box (it was cut off there)")
 check(all(r in text for r in oneq.ADVANCED_ROWS) and "TaskDialogMsgBox('Advanced'" in text and "FindCopies(D);" in text,
       "Advanced: RPCS3 in another place (the search runs there) or the decrypted files")
 check("Result := ' --copy ' + Quote(RemoveBackslashUnlessRoot(Answer));" in text

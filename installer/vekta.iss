@@ -779,10 +779,13 @@ begin
 end;
 
 { "I don't know what to pick": what to pick for each kind of copy (oneq.py HELP_ROWS; tools/tests/test_setup.py checks
-  they agree) }
+  they agree). The guide is a button: a message box cuts a long address off and it cannot be clicked there. }
 procedure HelpClick(Sender: TObject);
+var
+  T: String;
+  RC: Integer;
 begin
-  MsgBox('What to pick, for each kind of copy:' + #13#10#13#10 +
+  T :=
     '- Killzone HD installed in RPCS3: It is found by itself. If it was not, pick your RPCS3 folder (where ' +
     'rpcs3.exe is).' + #13#10 +
     '- The Killzone Trilogy disc, copied to this PC: The disc''s folder (it has PS3_EXTRA in it), or the file ' +
@@ -792,8 +795,9 @@ begin
     '- A PlayStation Store download: The .pkg file. If its .rap licence file is not in the same folder, you are ' +
     'asked for it.' + #13#10 +
     '- A game folder copied from a PS3: That folder (it has PARAM.SFO and USRDIR in it).' + #13#10#13#10 +
-    'Not sure? Pick the top folder of your copy. You see what was found before anything happens.' + #13#10#13#10 +
-    'Every step: {#InstallDoc}', mbInformation, MB_OK);
+    'Not sure? Pick the top folder of your copy. You see what was found before anything happens.';
+  if TaskDialogMsgBox('What to pick, for each kind of copy', T, mbInformation, MB_OKCANCEL, ['Open the full guide in your browser', 'Close'], 0) = IDOK then
+    ShellExec('open', '{#InstallDoc}', '', '', SW_SHOWNORMAL, ewNoWait, RC);
 end;
 
 { "Advanced": an RPCS3 in another place (the search runs there), or the decrypted files (three picks) }
