@@ -79,6 +79,8 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Linux release folder: the build no longer stops at its last step ("unable to find dynamic system library
+  'spirv-cross-c-shared'") on a PC that has the SPIRV-Cross development package installed.
 - The shader and pipeline caches now make their folder with every missing folder above it (patch 2122). A
   `PS3RECOMP_VK_CACHE` naming a nested folder that did not exist yet was never made, so nothing was saved and every
   run started with cold caches (seen on Windows: `pipeline list: could not rewrite ...`). A folder that cannot be made
