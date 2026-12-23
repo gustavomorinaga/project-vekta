@@ -96,8 +96,9 @@ administrator rights.
    - "Build now, in this wizard": on by default. Untick it to build on the first start instead: the setup then
      does not ask where your game is, the first start does.
    - "Portable": off by default. Ticked, saves and settings stay in the install folder; left off, they go to
-     `%APPDATA%\Project Vekta`. To change it later, run `scripts\play.cmd --move-data portable` (or `--move-data appdata`)
-     in the install folder: it moves the saves and settings and remembers the choice, and moves nothing when the
+     `%APPDATA%\Project Vekta`, which every install on this PC that is not portable shares: tick it to try a second
+     install without touching the saves of the first. To change it later, run
+     `scripts\play.cmd --move-data portable` (or `--move-data appdata`) in the install folder: it moves the saves and settings and remembers the choice, and moves nothing when the
      other folder already has some.
 3. **NVIDIA DLSS (optional).** This page shows only when an NVIDIA graphics driver is installed. The box is unticked
    by default. Ticking it accepts NVIDIA's DLSS SDK licence, and the build then downloads DLSS from NVIDIA's

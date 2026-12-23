@@ -126,6 +126,9 @@ check("WizardStyle=modern dark" in text and "DisableWelcomePage=no" in text, "da
 r = subprocess.run([sys.executable, str(ROOT / "tools/release/installer_art.py"), "--check", "--fonts",
                     str(ROOT / "work" / "no-fonts")], capture_output=True, text=True)
 check(r.returncode == 0, f"the art is what installer_art.py made: {r.stdout}")
+check("(else every install on this PC shares them)" in text
+      and "'Every Project Vekta install on this PC that is not portable uses them.') then" in text,
+      "the Portable task and the uninstaller say that the installs share their saves")
 check("\r\nRedirectionGuard=no\r\n" in text,
       "the build the setup starts can open the game folder's links (Inno 6.7 hands its RedirectionGuard down)")
 check("PrivilegesRequired=lowest" in text and "{localappdata}\\Programs\\ProjectVekta" in text,

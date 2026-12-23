@@ -124,7 +124,7 @@ ExtraDiskSpaceRequired=5800000000
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"
 Name: "buildnow"; Description: "&Build now, in this wizard (5 to 30 minutes; else the first start builds)"
-Name: "portable"; Description: "&Portable: saves and settings in the install folder (else in %APPDATA%)"; Flags: unchecked
+Name: "portable"; Description: "&Portable: this install keeps its own saves and settings (else every install on this PC shares them)"; Flags: unchecked
 
 [INI]
 ; launch.py reads it (install_settings): where the game runs from, so where its saves and settings go.
@@ -1413,7 +1413,8 @@ var
 begin
   if (CurUninstallStep <> usPostUninstall) or UninstallSilent then Exit;
   Data := ExpandConstant('{userappdata}\Project Vekta');
-  if DirExists(Data) and AskDelete(Data) then DelTree(Data, True, True, True);
+  if DirExists(Data) and AskDelete(Data + #13#10 +
+    'Every Project Vekta install on this PC that is not portable uses them.') then DelTree(Data, True, True, True);
   Vfs := ExpandConstant('{app}\work\vfs');
   if (DirExists(Vfs + '\gamedata') or FileExists(Vfs + '\kz1hd_pc.ini') or FileExists(Vfs + '\kz1hd_keys.ini')) and
      AskDelete(Vfs) then begin
