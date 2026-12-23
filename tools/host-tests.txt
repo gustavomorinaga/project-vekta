@@ -84,6 +84,7 @@ tools/tests/test_script_rate.sh
 tools/tests/test_tick_rate.sh
 tools/tests/test_win_dpi.sh
 tools/tests/test_perf_threads.sh
+tools/tests/test_perf_unlocked.sh
 tools/tests/test_fit_scale.sh
 tools/tests/test_text_input_off.sh
 tools/tests/test_hud_layout.sh
@@ -136,3 +137,5 @@ tools/tests/test_cg_skip.sh
 tools/tests/test_guest_heap.sh
 tools/tests/test_frametimes_heap.py
 tools/tests/test_font_kerning.sh
+tools/tests/test_usleep_nap_default.sh
+tools/tests/test_frame_clock_wait.sh
