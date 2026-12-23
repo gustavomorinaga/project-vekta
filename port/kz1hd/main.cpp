@@ -52,6 +52,7 @@
 #include "flip_phase.h"    /* at the 60 limit: the flip cadence's phase follows the flips */
 #include "flip_late.h"     /* at the 60 limit: a flip that missed its tick is shown at once */
 #include "flip_lock30.h"   /* at the 30 limit: the flip cadence is twice the game clock */
+#include "frame_clock_wait.h" /* KZ_FRAME_CLOCK_WAIT's default: on on Windows */
 #include "kz_version.h"  /* KZ_VERSION_LINE, written into the build folder by version.cmake */
 #include "eboot_check.h" /* the EBOOT.elf against the one this build was lifted from */
 #include "kz_exit.h"
@@ -480,12 +481,17 @@ static DWORD WINAPI frame_clock(LPVOID)
      * PPU spins on -- costs up to one period. The real RSX writes them in microseconds. */
     const char* poll_env = getenv("KZ_RSX_POLL_US");
     const unsigned poll_us = poll_env ? (unsigned)atoi(poll_env) : 100u;
-    /* KZ_FRAME_CLOCK_WAIT=1 (experimental, default 0 = off): while the next tick is over 2.5 ms away the pause waits up to
-     * 1 ms on the FIFO walker's kick event (cellGcm_fifo_kick_wait: set by a dry fence poll, an SPU put, a new
-     * segment, and a PPU put store under PS3RECOMP_GCM_PPU_PUT_KICK=1) instead of the poll above. On Windows that
-     * poll is Sleep(0), which keeps the thread on a core (OT4, 2026-12-22: about 99 %). */
-    static const int clock_wait = getenv("KZ_FRAME_CLOCK_WAIT") ? atoi(getenv("KZ_FRAME_CLOCK_WAIT")) : 0;
-    if (clock_wait) fprintf(stderr, "[kz] frame clock waits on the FIFO kick event between ticks (KZ_FRAME_CLOCK_WAIT=1)\n");
+    /* KZ_FRAME_CLOCK_WAIT (default 1 on Windows, 0 on Linux; 0 or 1 overrides): while the next tick is over 2.5 ms away
+     * the pause waits up to 1 ms on the FIFO walker's kick event (cellGcm_fifo_kick_wait: set by a dry fence poll, an
+     * SPU put, a new segment, and a PPU put store under upstream's PS3RECOMP_GCM_PPU_PUT_KICK=1) instead of the poll
+     * above. On Windows that poll is Sleep(0), which kept the thread at about 99 % of a core (OT4, 2026-12-22); with
+     * the wait, 36 % at 60 fps with the same fps and p99 (2026-12-23). frame_clock_wait.h holds the default. */
+#ifdef _WIN32
+    static const int clock_wait = kz_frame_clock_wait_on(getenv("KZ_FRAME_CLOCK_WAIT"), 1);
+#else
+    static const int clock_wait = kz_frame_clock_wait_on(getenv("KZ_FRAME_CLOCK_WAIT"), 0);
+#endif
+    if (clock_wait) fprintf(stderr, "[kz] frame clock waits on the FIFO kick event between ticks (KZ_FRAME_CLOCK_WAIT=0 polls)\n");
     for (;;) {
         if (clock_wait && (long long)(next_tick - now_us()) > 2500) cellGcm_fifo_kick_wait(1);
         else {
