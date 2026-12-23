@@ -1145,8 +1145,8 @@ def _installed_game(cfg, title):
 def install_store(exe, stage, prep, title, log=None, timeout=STORE_INSTALL_TIMEOUT, grace=rd.GRACE, poll=0.25):
     """rpcs3 --headless --installpkg STAGE (the staging folder with the package and its .rap) with RPCS3's settings in
     prep/store-rpcs3; then the game folder moved to prep/store/<title> and RPCS3's settings and logs removed.
-    UNVERIFIED (2026-12-17): never run with a real Store package and the real RPCS3. The plan read in RPCS3's
-    sources that --installpkg given a folder installs its packages and takes the .rap files beside them; when that
+    Run on Windows (2026-12-23) with the real European package and its .rap, not yet on Linux. RPCS3's
+    sources say that --installpkg given a folder installs its packages and takes the .rap files beside them; when that
     installs nothing, the package file itself is tried once. The install is judged by the files (PARAM.SFO naming the
     title, USRDIR/EBOOT.BIN and the .edat), and the decrypted copies by SHA-256 afterwards, not by RPCS3's exit code.
     -> (game folder or None, problems)."""
