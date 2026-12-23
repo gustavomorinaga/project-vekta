@@ -138,6 +138,10 @@ program and folder that build it. Until a release that calls itself playable
   more than 20 ms it leaves the frame to the game's own thread, which does the same work itself. The same collision may explain freezes after such a break (#199)
   (`port/kz1hd/native_ppu/psgl_label_wait.cpp`; `KZ_USER_HANDLER_WAIT=0` goes back to the old behaviour;
   `KZ_STATS=1` counts the waits on its line).
+- Windows: the borderless display mode and the window no longer let the graphics driver turn them into exclusive
+  fullscreen on its own (patch 2123). A player with an RTX 5090 saw Discord streams stop at the first frame in
+  borderless (reported in #246). The fullscreen mode is unchanged. `PS3RECOMP_VK_FSE=driver` brings back the old
+  behaviour.
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 
