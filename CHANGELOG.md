@@ -79,6 +79,10 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Preparing again after the decrypted data archive was moved or deleted no longer waits five minutes and stops
+  with "the game did not pass the key of its data archive" (exit 79). The game folder the port runs from still
+  named the old archive, so the game never asked for the key; the data step now places the encrypted
+  `data_ps3.psarc.edat` there again first.
 - The game's own heap no longer grows by about 0.4 MiB each time a level is left for the menus. The game never
   freed a font's kerning lists when it unloaded the font (the PS3 game has the same leak), and the menus' fonts are
   loaded again after every level. Six Level 1 enter and quit cycles now end at the same heap size as the first
