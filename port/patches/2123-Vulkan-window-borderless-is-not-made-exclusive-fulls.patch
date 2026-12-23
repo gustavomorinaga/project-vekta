@@ -1,0 +1,202 @@
+From 74a44eb506b929638cd450c433dce2e5be176a29 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Wed, 23 Dec 2026 14:44:23 +0000
+Subject: [PATCH] Vulkan window: borderless is not made exclusive fullscreen
+
+Symptom: on Windows 11 with an RTX 5090 (#246, a comment of 2026-12-23) the
+borderless mode ran as "Hardware: Legacy Flip", which is exclusive
+fullscreen, and a Discord stream of the game stopped at its first frame. The
+reporter sees the same in RPCS3 unless its "Prefer borderless fullscreen" is
+chosen.
+
+Cause: borderless is a window that covers the display, and the swapchain said
+nothing about exclusive fullscreen. With nothing said
+(VK_FULL_SCREEN_EXCLUSIVE_DEFAULT_EXT) the driver chooses, and may take the
+display for itself. RPCS3's option passes the DISALLOWED value.
+
+Fix (rsx_vk_fse.h, plain C for the host test): on Windows the instance asks
+for VK_KHR_get_surface_capabilities2 and the device for
+VK_EXT_full_screen_exclusive when they are there, and every swapchain made for
+a window or for borderless passes VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT. The
+fullscreen mode still leaves the choice to the driver. One log line per
+swapchain says which. PS3RECOMP_VK_FSE=driver brings back the old behaviour,
+for A/B runs. Linux has no such extension and is unchanged.
+---
+ libs/video/rsx_vk_fse.h         | 30 ++++++++++++++++
+ libs/video/rsx_vulkan_backend.c | 64 ++++++++++++++++++++++++++++++---
+ 2 files changed, 89 insertions(+), 5 deletions(-)
+ create mode 100644 libs/video/rsx_vk_fse.h
+
+diff --git a/libs/video/rsx_vk_fse.h b/libs/video/rsx_vk_fse.h
+new file mode 100644
+index 0000000..3830a8f
+--- /dev/null
++++ b/libs/video/rsx_vk_fse.h
+@@ -0,0 +1,30 @@
++/*
++ * ps3recomp - whether the driver may take the display for itself (Windows)
++ *
++ * A borderless window covers the whole display, and a Vulkan driver on Windows
++ * may turn such a window into exclusive fullscreen on its own: a swapchain
++ * that says nothing (VK_FULL_SCREEN_EXCLUSIVE_DEFAULT_EXT) leaves the choice
++ * to it. Window captures (Discord's, for one) then stop at one frame.
++ * VK_EXT_full_screen_exclusive lets the swapchain say no. Plain C for the
++ * host test.
++ */
++#ifndef PS3RECOMP_RSX_VK_FSE_H
++#define PS3RECOMP_RSX_VK_FSE_H
++
++#include <string.h>
++
++/* $PS3RECOMP_VK_FSE: "driver" leaves the choice to the driver, as before
++ * 2123. Unset or anything else: the port says no where rsx_vk_fse_refuse
++ * does. */
++static inline int rsx_vk_fse_asked(const char* env) { return !(env && !strcmp(env, "driver")); }
++
++/* Nonzero when the swapchain must refuse exclusive fullscreen: in a window and
++ * in borderless, never in the fullscreen mode, which is the player's own choice
++ * of it. `full` and `desktop` are SDL_WINDOW_FULLSCREEN and
++ * SDL_WINDOW_FULLSCREEN_DESKTOP; the second contains the first's bit. */
++static inline int rsx_vk_fse_refuse(unsigned window_flags, unsigned full, unsigned desktop)
++{
++    return (window_flags & desktop) != full;
++}
++
++#endif
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index 48b9328..f607bfe 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -78,6 +78,7 @@ static float vk_forced_aspect(void);   /* PS3RECOMP_VK_ASPECT, at vk_fit_scale *
+ #include "rsx_vk_device_pick.h"   /* which device: the rank, and Dozen over Qualcomm's driver (2114, #233) */
+ #include "rsx_vk_breadcrumbs.h"   /* the last things given to the GPU (2084) */
+ #include "rsx_vk_gpu_wait.h"   /* fence waits in steps that say when they take long (2085) */
++#include "rsx_vk_fse.h"   /* who may ask for exclusive fullscreen (2123) */
+ #include "rsx_vk_disk_cache.h"   /* the caches' folder, file replace, pipelines.bin header (2099) */
+ /* FSR 1's constants, computed on the CPU (vulkan/ffx, MIT). */
+ #include <math.h>
+@@ -103,6 +104,7 @@ static float vk_forced_aspect(void);   /* PS3RECOMP_VK_ASPECT, at vk_fit_scale *
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
+ #include <direct.h>
++#include <vulkan/vulkan_win32.h>   /* VkSurfaceFullScreenExclusiveInfoEXT (2123) */
+ #define RTLD_NOW 0
+ #define RTLD_LOCAL 0
+ static void* dlopen(const char* name, int flags) { (void)flags; return (void*)LoadLibraryA(name); }
+@@ -2779,6 +2781,35 @@ static void vk_apply_display(void)
+     VK_LOG("display: %s %dx%d\n", m, s_disp_req.w, s_disp_req.h);
+ }
+ 
++/* (2123) VK_EXT_full_screen_exclusive, Windows only: inst = the instance has what it needs, on = the device has it
++ * enabled and the swapchains use it. */
++#ifdef _WIN32
++static struct { int inst, on; } s_fse;
++
++/* Before vkCreateInstance: VK_KHR_get_surface_capabilities2, which the device extension requires. Vulkan 1.1 has the
++ * other one it requires. */
++static void vk_fse_prepare(const char** ext, u32* n_ext)
++{
++    s_fse.inst = s_fse.on = 0;
++    if (!rsx_vk_fse_asked(getenv("PS3RECOMP_VK_FSE"))) {
++        VK_LOG("window: exclusive fullscreen is left to the driver (PS3RECOMP_VK_FSE=driver)\n");
++        return;
++    }
++    PFN_vkEnumerateInstanceVersion eiv = (PFN_vkEnumerateInstanceVersion)
++        pvkGetInstanceProcAddr(NULL, "vkEnumerateInstanceVersion");
++    PFN_vkEnumerateInstanceExtensionProperties ep = (PFN_vkEnumerateInstanceExtensionProperties)
++        pvkGetInstanceProcAddr(NULL, "vkEnumerateInstanceExtensionProperties");
++    u32 v = VK_API_VERSION_1_0, n = 0;
++    if (!eiv || eiv(&v) != VK_SUCCESS || v < VK_API_VERSION_1_1 || !ep || ep(NULL, &n, NULL) != VK_SUCCESS || !n) return;
++    VkExtensionProperties* e = (VkExtensionProperties*)calloc(n, sizeof *e);
++    if (e && ep(NULL, &n, e) >= 0)
++        for (u32 i = 0; i < n; i++)
++            if (!strcmp(e[i].extensionName, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME)) s_fse.inst = 1;
++    free(e);
++    if (s_fse.inst) ext[(*n_ext)++] = VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME;
++}
++#endif
++
+ static int vk_get_surface_formats(void* ctx, uint32_t* n, void* out)
+ {
+     (void)ctx;
+@@ -2892,6 +2923,16 @@ static int vk_create_swapchain(void)
+     VkSwapchainLatencyCreateInfoNV lci = { .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_LATENCY_CREATE_INFO_NV,
+                                            .latencyModeEnable = VK_TRUE };
+     if (s_reflex.ok) sci.pNext = &lci;
++#ifdef _WIN32
++    /* (2123) borderless stays borderless: the driver does not make it exclusive fullscreen */
++    VkSurfaceFullScreenExclusiveInfoEXT fse = { .sType = VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT,
++                                                .pNext = (void*)sci.pNext,
++                                                .fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT };
++    const int refuse = s_fse.on && rsx_vk_fse_refuse(SDL_GetWindowFlags(s_vk.window), SDL_WINDOW_FULLSCREEN,
++                                                     SDL_WINDOW_FULLSCREEN_DESKTOP);
++    if (refuse) sci.pNext = &fse;
++    VK_LOG("window: exclusive fullscreen %s\n", refuse ? "refused" : "left to the driver");
++#endif
+     VkSwapchainKHR sc = VK_NULL_HANDLE;
+     vk_reflex_lock();   /* the game's thread sleeps on the swapchain (rsx_vulkan_latency_sleep) */
+     VkResult r = pvkCreateSwapchainKHR(s_vk.device, &sci, NULL, &sc);
+@@ -8293,6 +8334,9 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+     const char* iext[32];
+     u32 ni = 0;
+     if (s_vk.windowed) for (u32 i = 0; i < s_vk.inst_ext_count && ni < 30; i++) iext[ni++] = s_vk.inst_exts[i];
++#ifdef _WIN32
++    if (s_vk.windowed) vk_fse_prepare(iext, &ni);   /* one of the window's: kept by the retries below */
++#endif
+     const u32 ni_surface = ni;
+     const u32 n_layers = vk_val_prepare(iext, &ni);   /* PS3RECOMP_VK_VALIDATION: debug utils after the surface's */
+     u32 ni_window = ni;
+@@ -8385,7 +8429,13 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+     VkDeviceQueueCreateInfo qci = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+                                     .queueFamilyIndex = s_vk.queue_family,
+                                     .queueCount = 1, .pQueuePriorities = &prio };
+-    static const char* dev_exts[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
++    const char* dev_exts[2] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
++    u32 n_dev_exts = 1;   /* the window's: the swapchain, and on Windows a say in exclusive fullscreen (2123) */
++#ifdef _WIN32
++    s_fse.on = s_vk.windowed && s_fse.inst && vk_has_device_extension(s_vk.phys, VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
++    if (s_fse.on) dev_exts[n_dev_exts++] = VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME;
++    else if (s_vk.windowed && s_fse.inst) VK_LOG("window: no VK_EXT_full_screen_exclusive, exclusive fullscreen is left to the driver\n");
++#endif
+     /* DXT (BC1-3) is how PS3 titles ship most textures; Vulkan gates it
+      * behind a feature, enabled only when the device reports it. */
+     VkPhysicalDeviceFeatures have, want;
+@@ -8433,19 +8483,23 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+       s_vk.aniso_max = dp.limits.maxSamplerAnisotropy >= 16.0f ? 16u : (u32)dp.limits.maxSamplerAnisotropy; }
+     VkDeviceCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+                                .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci,
+-                               .enabledExtensionCount = s_vk.windowed ? 1u : 0u,
++                               .enabledExtensionCount = s_vk.windowed ? n_dev_exts : 0u,
+                                .ppEnabledExtensionNames = s_vk.windowed ? dev_exts : NULL,
+                                .pEnabledFeatures = &want };
+     /* Reflex: VK_NV_low_latency2 (and VK_KHR_present_id, which ties the
+      * latency markers to the presents) when the device has them */
+-    const char* rx_exts[3] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_NV_LOW_LATENCY_2_EXTENSION_NAME, VK_KHR_PRESENT_ID_EXTENSION_NAME };
++    const char* rx_exts[4];
++    u32 n_rx = 0;
++    for (u32 i = 0; i < n_dev_exts; i++) rx_exts[n_rx++] = dev_exts[i];
+     VkPhysicalDevicePresentIdFeaturesKHR pid_feat = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR,
+                                                       .presentId = VK_TRUE };
+     VkPhysicalDeviceVulkan12Features v12 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+                                              .timelineSemaphore = VK_TRUE };
+     if (s_reflex.want && s_vk.windowed && vk_has_device_extension(s_vk.phys, VK_NV_LOW_LATENCY_2_EXTENSION_NAME)) {
+         const int pid = vk_has_device_extension(s_vk.phys, VK_KHR_PRESENT_ID_EXTENSION_NAME);
+-        dci.enabledExtensionCount = pid ? 3u : 2u;
++        rx_exts[n_rx++] = VK_NV_LOW_LATENCY_2_EXTENSION_NAME;
++        if (pid) rx_exts[n_rx++] = VK_KHR_PRESENT_ID_EXTENSION_NAME;
++        dci.enabledExtensionCount = n_rx;
+         dci.ppEnabledExtensionNames = rx_exts;
+         if (pid) v12.pNext = &pid_feat;
+         dci.pNext = &v12;
+@@ -8496,7 +8550,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+     if (devr != VK_SUCCESS && s_reflex.ext) {   /* without Reflex, then */
+         VK_LOG("Reflex: vkCreateDevice with VK_NV_low_latency2 failed (VkResult %d), off\n", (int)devr);
+         s_reflex.ext = s_reflex.present_id = 0;
+-        dci.pNext = NULL; dci.enabledExtensionCount = s_vk.windowed ? 1u : 0u; dci.ppEnabledExtensionNames = s_vk.windowed ? dev_exts : NULL;
++        dci.pNext = NULL; dci.enabledExtensionCount = s_vk.windowed ? n_dev_exts : 0u; dci.ppEnabledExtensionNames = s_vk.windowed ? dev_exts : NULL;
+         devr = pvkCreateDevice(s_vk.phys, &dci, NULL, &s_vk.device);
+     }
+     VK_CHECK(devr, "vkCreateDevice");
+-- 
+2.43.0
+

@@ -79,6 +79,10 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Windows: the borderless display mode asks the graphics driver not to turn it into exclusive fullscreen (patch 2123).
+  The port left that choice to the driver, and a player with an RTX 5090 saw Discord streams stop at the first frame
+  in borderless (reported in #246). The fullscreen mode is unchanged. `PS3RECOMP_VK_FSE=driver` brings back the old
+  behaviour.
 - The shader and pipeline caches now make their folder with every missing folder above it (patch 2122). A
   `PS3RECOMP_VK_CACHE` naming a nested folder that did not exist yet was never made, so nothing was saved and every
   run started with cold caches (seen on Windows: `pipeline list: could not rewrite ...`). A folder that cannot be made
