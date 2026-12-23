@@ -160,6 +160,7 @@ int      cellGcm_take_flip_pending(void);
 void     cellGcm_rsx_process_fifo(void);      /* drain get -> put */
 unsigned cellGcm_flip_request_count(void);
 unsigned cellGcm_flip_written_count(void);
+void     cellGcm_fifo_kick_wait(unsigned ms); /* waits up to ms on the FIFO walker's kick event */
 }
 
 /* ---------------------------------------------------------------------------
@@ -479,12 +480,21 @@ static DWORD WINAPI frame_clock(LPVOID)
      * PPU spins on -- costs up to one period. The real RSX writes them in microseconds. */
     const char* poll_env = getenv("KZ_RSX_POLL_US");
     const unsigned poll_us = poll_env ? (unsigned)atoi(poll_env) : 100u;
+    /* KZ_FRAME_CLOCK_WAIT=1 (experimental, default 0 = off): while the next tick is over 2.5 ms away the pause waits up to
+     * 1 ms on the FIFO walker's kick event (cellGcm_fifo_kick_wait: set by a dry fence poll, an SPU put, a new
+     * segment, and a PPU put store under PS3RECOMP_GCM_PPU_PUT_KICK=1) instead of the poll above. On Windows that
+     * poll is Sleep(0), which keeps the thread on a core (OT4, 2026-12-22: about 99 %). */
+    static const int clock_wait = getenv("KZ_FRAME_CLOCK_WAIT") ? atoi(getenv("KZ_FRAME_CLOCK_WAIT")) : 0;
+    if (clock_wait) fprintf(stderr, "[kz] frame clock waits on the FIFO kick event between ticks (KZ_FRAME_CLOCK_WAIT=1)\n");
     for (;;) {
+        if (clock_wait && (long long)(next_tick - now_us()) > 2500) cellGcm_fifo_kick_wait(1);
+        else {
 #ifdef _WIN32
         Sleep(poll_us / 1000u);
 #else
         usleep(poll_us);
 #endif
+        }
         uint64_t now_t = now_us();
         ULONGLONG now = now_t / 1000;   /* ms, for the stats line */
         kz_tick_rate();
