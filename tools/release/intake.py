@@ -50,7 +50,7 @@ What is recognised (docs/GETTING-FILES.md, "Which copy to point at"):
   - a decrypted disc image (.iso, US Trilogy or European disc): read here as ISO 9660, in pure Python, without
     mounting it or any other program; the files the route needs are extracted into work/prep/iso, then the disc
     route goes on from there. An image whose PARAM.SFO does not start with \\0PSF or whose EBOOT.BIN does not start
-    with SCE\\0 is taken for an encrypted image and refused (ASSUMPTION: a design, not measured on a real image);
+    with SCE\\0 is taken for an encrypted image and refused (tried on a rebuilt encrypted image, see _identify_iso);
   - a disc listed in RPCS3's games.yml (a folder or an .iso): taken as that disc;
   - decrypted files (EBOOT.elf and data_ps3.psarc): used as they are ("Advanced"); the check step judges them by
     SHA-256 (tools/check-game-files.py);
@@ -579,8 +579,9 @@ def _identify_iso(p, work):
                             "game disc. " + WHAT_TO_POINT + ".")
         sfo = iso.head(sfo_e, 1 << 16)
         eboot = iso.head(eboot_e, 4) if eboot_e else b""
-        # ASSUMPTION (not measured on a real image, 2026-12-17): an image whose files are still encrypted as on the
-        # disc has neither file's signature; a decrypted image has both.
+        # An image whose files are still encrypted as on the disc has neither file's signature; a decrypted image has
+        # both. Tried on Windows (2026-12-23) with the US disc's decrypted image encrypted again as on the disc; not
+        # with an original image.
         if sfo[:4] != SFO_MAGIC or (eboot_e and eboot != SCE_MAGIC):
             return _problem("iso-encrypted", p, "iso_encrypted", "That disc image is still encrypted as it is on the "
                             "disc, and this port cannot read that kind of image. Use a decrypted image, or a "
