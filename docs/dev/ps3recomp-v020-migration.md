@@ -34,8 +34,9 @@ exactly. The earlier move is in [ps3recomp-v019-migration.md](ps3recomp-v019-mig
   flip time in microseconds), 2062, 3029 (the contention span around the FIFO hand-off lwmutex), 3033, 3034, 4023,
   0004, 0005; 3018 for the put word above. 40 patch files were written again (some only for moved context);
   158 apply unchanged.
-- Every new upstream option stays at its default (off). Patch 3041 is not in this series; upstream's
-  `PS3_USLEEP_WAIT_US` (#628) is off by default.
+- Every new upstream option stays at its default (off). Upstream's `PS3_USLEEP_WAIT_US` (#628) is off by default;
+  patch 3050 (2026-12-23, plan item OT4) brings back the experiment patch 3041's `PS3_USLEEP_NAP`, also off, beside
+  it, with a once-a-minute count of late sleeps for each, so one Windows build measures both. Only one is to stay.
 - The lifters changed: a new lift is needed.
 
 ## Behaviour that differs from the v0.19.0 base
