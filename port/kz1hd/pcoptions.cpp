@@ -55,6 +55,7 @@
 #include "debug_give.h"  /* KZ_DEBUG_GIVE */
 #include "edition.h"     /* KZ_GA: guest addresses in this build's edition */
 #include "menu_box.h"    /* the list box the mouse drives */
+#include "menu_front.h"  /* a dialog over the menu: the mouse drives only what is in front */
 #include "menu_hover.h"  /* when the pointer picks a row */
 #include "route.h"
 #include "pc_deps.h"     /* which rows are in use */
@@ -1509,13 +1510,18 @@ static int box_row_at(uint32_t box, float vy, bool hover = false)
     return r >= 0 && r < n ? r : -1;
 }
 
-/* gMenu:DialogBox (native func_00272670) runs its own loop until a button is
- * pressed, so menu_mouse runs on a thread of its own. The dialog is at menu
- * +0x19C: its button labels at +0x128 (count +0x12C, 0x64 each: +0x08 width,
- * +0x58 x, +0x60 the code a click gives: 200, 201...), and +0x58 the answer
- * the loop waits for (-2 until there is one). The row of buttons is at
- * y 300..355. */
-static volatile uint32_t s_dialog_menu;
+/* The menu object's natives that block the script behind a dialog or a wait
+ * (menu_front.h lists them) run a loop of their own, so menu_mouse runs on a
+ * thread of its own, and counts them here: while one runs, the menu behind is
+ * not the mouse's. Calls between them (DialogBox closes itself through
+ * func_002722F0) are direct and inside the count. */
+static std::atomic<int> s_blocking{0};
+template <void (*F)(ppu_context*)> static void blocking(ppu_context* ctx)
+{
+    s_blocking++;
+    F(ctx);
+    s_blocking--;
+}
 
 /* Option rows: gMenu:AddAttributeEdit(HD) (a value that cycles) and
  * AddAttributeSlider(HD), natives func_002750D8 / func_00275200 and
@@ -1537,23 +1543,19 @@ static const OptRow* option_at(float vx, float vy)
     return nullptr;
 }
 
-static void dialog_box(ppu_context* ctx)
+/* A click on a dialog's button (menu +0x19C): its labels are at +0x128 (count
+ * +0x12C, 0x64 each: +0x08 width, +0x58 x, +0x60 the code a click gives: 200,
+ * 201...), in a row at y 300..355, and the answer the loop waits for at +0x58. */
+static bool dialog_click(uint32_t menu, float vx, float vy)
 {
-    s_dialog_menu = (uint32_t)ctx->gpr[3];
-    func_00272670(ctx);
-    s_dialog_menu = 0;
-}
-
-static bool dialog_click(float vx, float vy)
-{
-    const uint32_t menu = s_dialog_menu, dlg = menu ? rd32(menu + 0x19C) : 0;
+    const uint32_t dlg = menu ? rd32(menu + MENU_DIALOG) : 0;
     if (!dlg || vy < 295 || vy > 355) return false;
     const uint32_t labels = rd32(dlg + 0x128);
     const int n = (int)rd32(dlg + 0x12C);
     for (int i = 0; i < n && i < 8; i++) {
         const uint32_t l = labels + 0x64u * i;
         const float x = rdf(l + 0x58), w = rdf(l + 0x08);
-        if (vx >= x - 4 && vx < x + w + 28) { wr32(dlg + 0x58, rd32(l + 0x60)); return true; }
+        if (vx >= x - 4 && vx < x + w + 28) { wr32(dlg + DIALOG_ANSWER, rd32(l + 0x60)); return true; }
     }
     return false;
 }
@@ -1587,6 +1589,27 @@ static void menu_mouse(void)
     else if (w * 9 > h * 16) { fw = h * 16.0f / 9.0f; fx0 = ((float)w - fw) * 0.5f; }
     else { fh = w * 9.0f / 16.0f; fy0 = ((float)h - fh) * 0.5f; }
     const float vx = (x - fx0) * 512.0f / fw, vy = (y - fy0) * 450.0f / fh;
+    static const bool fake_pos = kz_switch_on(getenv("PAD_MOUSE_POS"));   /* tests: hover every tick */
+    /* Moved by hand: not the window changing under a pointer standing still
+     * (menu_hover.h). Asked in every poll, also under a dialog: a move made
+     * there must not pick a row once it closes. */
+    const bool moved = menu_hover_moved(&hover, x, y, w, h, t, s_display_changed_ms.load(std::memory_order_relaxed)) != 0;
+    /* Only what is in front takes the mouse (menu_front.h): under a dialog the
+     * menu stays shown, and hover, the wheel and dragging had moved it. */
+    const uint32_t menu_obj = rd32(MENU_CURRENT);
+    const enum menu_front front = menu_front_now(vm_base, menu_obj, s_blocking.load());
+    if (front != MENU_FRONT_MENU) {
+        s_goal = {}; drag_on = false;
+        if (front == MENU_FRONT_DIALOG) {
+            if (pressed & 1) dialog_click(menu_obj, vx, vy);   /* a button, or nothing */
+            else if (pressed & 4) pad_inject(0x2000, 2);   /* O */
+        } else if (front == MENU_FRONT_WIDGET) {   /* the presses go to it */
+            if (pressed & 1) pad_inject(0x4000, 2);
+            else if (pressed & 4) pad_inject(0x2000, 2);
+            else if (wheel) pad_inject(wheel > 0 ? 0x0010 : 0x0040, 2);
+        }
+        return;
+    }
     /* The box shown most recently made is the one in front, if the game
      * drives it (active: menu_box.h); an inactive one (VICTORY's statistics)
      * leaves the pointer to the selections. */
@@ -1595,9 +1618,6 @@ static void menu_mouse(void)
         const uint32_t lb = s_boxes[(s_nboxes - 1 - i) % 64];
         if (lb && menu_box_drivable(rd32(lb), rdf(lb + 0x38), vm_base[lb + 0x41])) { box = lb; break; }
     }
-    static const bool fake_pos = kz_switch_on(getenv("PAD_MOUSE_POS"));   /* tests: hover every tick */
-    /* Moved by hand: not the window changing under a pointer standing still (menu_hover.h). */
-    const bool moved = menu_hover_moved(&hover, x, y, w, h, t, s_display_changed_ms.load(std::memory_order_relaxed)) != 0;
     if (moved || fake_pos) {
         Goal g = {};
         if (box) {
@@ -1621,8 +1641,7 @@ hovered:
      * button after such a click stepped the selected row once more (seen
      * 2026-11-13: a click on the greyed Aspect Ratio row turned Widescreen). */
     if (pressed & 1) { drag_x = x; drag_on = false; }
-    if ((pressed & 1) && s_dialog_menu) { dialog_click(vx, vy); s_goal = {}; }  /* a dialog's button, or nothing */
-    else if ((pressed & 1) && (opt = option_at(vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
+    if ((pressed & 1) && (opt = option_at(vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
     else if ((pressed & 1) && box && box_row_at(box, vy) >= 0 && !menu_box_row_enabled(vm_base, box, box_row_at(box, vy))) s_goal = {};   /* a greyed list row: nothing */
     else if ((pressed & 1) && opt && !opt->slider) {
         /* the row first, at once: the press goes to the selected row */
@@ -1799,7 +1818,11 @@ void kz_pc_options_register(void)
     g_pad_mouse_direct = 1;
     ppu_register_function(KZ_GA(0x00291FA8), player_look);
     ppu_register_function(KZ_GA(0x00185100), lua_binding);
-    ppu_register_function(KZ_GA(0x00272670), dialog_box);
+    ppu_register_function(KZ_GA(0x00272670), blocking<func_00272670>);   /* DialogBox */
+    ppu_register_function(KZ_GA(0x00273114), blocking<func_00273114>);   /* DialogBoxOnTimer */
+    ppu_register_function(KZ_GA(0x00273140), blocking<func_00273140>);   /* DialogBoxOnHold */
+    ppu_register_function(KZ_GA(0x00273588), blocking<func_00273588>);   /* InvisibleDialogBoxOnHold */
+    ppu_register_function(KZ_GA(0x002722F0), blocking<func_002722F0>);   /* EndDialogBoxScope */
     ppu_register_function(KZ_GA(0x002750D8), add_option<func_002750D8, false>);
     ppu_register_function(KZ_GA(0x00275200), add_option<func_00275200, false>);
     ppu_register_function(KZ_GA(0x00275330), add_option<func_00275330, true>);

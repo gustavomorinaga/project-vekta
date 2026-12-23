@@ -130,6 +130,10 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Menus with the mouse: with a confirmation or a notice open ("Quit this game?", restart, the save, load and delete
+  messages), the mouse only works on that window. Moving it, the wheel and dragging also moved the selection of the
+  menu behind. The same goes for typing a profile name and for the button remap. Keyboard and controller are
+  unchanged.
 - Windows setup: "Build now" no longer stops at "Preparing the game's data" with "no game folder at work\vfs yet" when
   the game folder is made of symbolic links. The setup passed Windows' RedirectionGuard on to the build, which then
   could not open them. A game file that is there but cannot be opened is now reported as that, with the system's error.
