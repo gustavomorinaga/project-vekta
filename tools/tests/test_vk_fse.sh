@@ -12,8 +12,7 @@ out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 timeout 60 "$out/t"
 awk '
   /^static int vk_create_swapchain\(void\)/ { in_f = 1 }
-  in_f && /VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT/ { said = 1 }
-  in_f && said && /if \(refuse\) sci\.pNext = &fse;/ { chained = 1 }
+  in_f && /sci\.pNext = &s_fd\.info;/ { chained = 1 }   # 2124, this diagnostic branch only
   in_f && /pvkCreateSwapchainKHR\(/ { made = 1; ok = chained }
   in_f && /^}/ { in_f = 0 }
   /enabledExtensionCount = s_vk\.windowed \? 1u/ { bare = 1 }

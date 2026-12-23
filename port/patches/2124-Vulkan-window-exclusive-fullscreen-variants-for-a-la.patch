@@ -1,0 +1,187 @@
+From e5ad2a59defddf614a1ac35767a6045deb179e7f Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Wed, 23 Dec 2026 16:10:45 +0000
+Subject: [PATCH] Vulkan window: exclusive fullscreen variants for a latency
+ test (diagnostic only)
+
+Never for a release: it is on the branch diag/borderless-latency-246 only.
+Patch 2123's refusal showed the picture about 5.5 ms later on an RTX 3070 Ti
+(2026-12-23), all of it between the present and the end of the GPU's work.
+PS3RECOMP_VK_FSE picks one variant per run: driver, default, refuse, app, or
+unset for 2123 as it is. All but driver and unset ask the surface about its
+limits, formats and present modes with the same hint, which 2123 does not.
+"fse diag:" log lines name the variant and give both answers.
+---
+ libs/video/rsx_vulkan_backend.c | 118 +++++++++++++++++++++++++++++---
+ 1 file changed, 110 insertions(+), 8 deletions(-)
+
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index f607bfe..3c0a926 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -100,6 +100,7 @@ static float vk_forced_aspect(void);   /* PS3RECOMP_VK_ASPECT, at vk_fit_scale *
+ #include <SDL2/SDL_vulkan.h>
+ 
+ #ifdef _WIN32
++#include <SDL2/SDL_syswm.h>   /* the window's HWND (2124) */
+ /* the loader as dlopen/dlsym would give it (vulkan-1.dll ships with the driver) */
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
+@@ -2786,6 +2787,86 @@ static void vk_apply_display(void)
+ #ifdef _WIN32
+ static struct { int inst, on; } s_fse;
+ 
++/* (2124, diagnostic only) $PS3RECOMP_VK_FSE picks what the swapchain says in a window and in borderless, and whether
++ * the surface is asked about with the same hint, as the extension's text wants:
++ *   driver    nothing, no extension (0.8.2)      default   DEFAULT, asked with it
++ *   (unset)   DISALLOWED, asked without it (2123)  refuse   DISALLOWED, asked with it
++ *   app       APPLICATION_CONTROLLED, never acquired, asked with it */
++static struct {
++    VkSurfaceFullScreenExclusiveInfoEXT info;
++    VkSurfaceFullScreenExclusiveWin32InfoEXT win;
++    VkPhysicalDeviceSurfaceInfo2KHR ask;
++    int say, hinted;
++} s_fd;
++
++static void vk_fse_choose(void)
++{
++    const char* e = getenv("PS3RECOMP_VK_FSE");
++    const int def = e && !strcmp(e, "default"), app = e && !strcmp(e, "app"), ref = e && !strcmp(e, "refuse");
++    s_fd.win = (VkSurfaceFullScreenExclusiveWin32InfoEXT){ .sType = VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_WIN32_INFO_EXT };
++    s_fd.info = (VkSurfaceFullScreenExclusiveInfoEXT){ .sType = VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT,
++        .fullScreenExclusive = def ? VK_FULL_SCREEN_EXCLUSIVE_DEFAULT_EXT : app ? VK_FULL_SCREEN_EXCLUSIVE_APPLICATION_CONTROLLED_EXT
++                                                                               : VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT };
++    s_fd.say = s_fse.on && rsx_vk_fse_refuse(SDL_GetWindowFlags(s_vk.window), SDL_WINDOW_FULLSCREEN, SDL_WINDOW_FULLSCREEN_DESKTOP);
++    s_fd.hinted = s_fd.say && (def || app || ref);
++    if (s_fd.say && app) {   /* this value needs the monitor */
++        SDL_SysWMinfo wm;
++        SDL_VERSION(&wm.version);
++        if (SDL_GetWindowWMInfo(s_vk.window, &wm)) s_fd.win.hmonitor = MonitorFromWindow(wm.info.win.window, MONITOR_DEFAULTTONEAREST);
++        if (s_fd.win.hmonitor) s_fd.info.pNext = &s_fd.win;
++        else { VK_LOG("fse diag: no monitor for the window, INVALID RUN: nothing is said\n"); s_fd.say = s_fd.hinted = 0; }
++    }
++    s_fd.ask = (VkPhysicalDeviceSurfaceInfo2KHR){ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR,
++                                                  .pNext = &s_fd.info, .surface = s_vk.surface };
++}
++
++static const char* vk_fse_variant(void)
++{
++    if (!s_fd.say) return "nothing said";
++    switch (s_fd.info.fullScreenExclusive) {
++    case VK_FULL_SCREEN_EXCLUSIVE_DEFAULT_EXT: return "DEFAULT";
++    case VK_FULL_SCREEN_EXCLUSIVE_APPLICATION_CONTROLLED_EXT: return "APPLICATION_CONTROLLED";
++    default: return "DISALLOWED";
++    }
++}
++
++/* The surface's limits, with the hint when this variant asks with it; both answers are logged. */
++static VkResult vk_fse_caps(VkSurfaceCapabilitiesKHR* c)
++{
++    VkResult r = pvkGetPhysicalDeviceSurfaceCapabilitiesKHR(s_vk.phys, s_vk.surface, c);
++    VK_LOG("fse diag: caps asked plainly: VkResult %d, images %u to %u, usage 0x%x\n", (int)r, c->minImageCount, c->maxImageCount,
++           (unsigned)c->supportedUsageFlags);
++    if (r != VK_SUCCESS || !s_fd.hinted) return r;
++    PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR q = (PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR)
++        pvkGetInstanceProcAddr(s_vk.instance, "vkGetPhysicalDeviceSurfaceCapabilities2KHR");
++    VkSurfaceCapabilities2KHR c2 = { .sType = VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_2_KHR };
++    r = q ? q(s_vk.phys, &s_fd.ask, &c2) : VK_ERROR_EXTENSION_NOT_PRESENT;
++    VK_LOG("fse diag: caps asked with the hint: VkResult %d, images %u to %u, usage 0x%x\n", (int)r,
++           c2.surfaceCapabilities.minImageCount, c2.surfaceCapabilities.maxImageCount,
++           (unsigned)c2.surfaceCapabilities.supportedUsageFlags);
++    if (r == VK_SUCCESS) *c = c2.surfaceCapabilities;
++    else { VK_LOG("fse diag: INVALID RUN, the plain answer is used\n"); r = VK_SUCCESS; }
++    return r;
++}
++
++/* The same for the present modes: into modes[*n], as vkGetPhysicalDeviceSurfacePresentModesKHR does. */
++static VkResult vk_fse_modes(u32* n, VkPresentModeKHR* modes)
++{
++    VkResult r;
++    if (s_fd.hinted) {
++        PFN_vkGetPhysicalDeviceSurfacePresentModes2EXT q = (PFN_vkGetPhysicalDeviceSurfacePresentModes2EXT)
++            pvkGetInstanceProcAddr(s_vk.instance, "vkGetPhysicalDeviceSurfacePresentModes2EXT");
++        r = q ? q(s_vk.phys, &s_fd.ask, n, modes) : VK_ERROR_EXTENSION_NOT_PRESENT;
++        if (r < 0) VK_LOG("fse diag: INVALID RUN, present modes with the hint failed (VkResult %d)\n", (int)r);
++    } else r = pvkGetPhysicalDeviceSurfacePresentModesKHR(s_vk.phys, s_vk.surface, n, modes);
++    if (r >= 0) {
++        char l[128]; int k = 0; l[0] = 0;
++        for (u32 i = 0; i < *n && k < 110; i++) k += snprintf(l + k, sizeof l - (size_t)k, " %d", (int)modes[i]);
++        VK_LOG("fse diag: present modes%s:%s\n", s_fd.hinted ? " with the hint" : "", l);
++    }
++    return r;
++}
++
+ /* Before vkCreateInstance: VK_KHR_get_surface_capabilities2, which the device extension requires. Vulkan 1.1 has the
+  * other one it requires. */
+ static void vk_fse_prepare(const char** ext, u32* n_ext)
+@@ -2813,14 +2894,33 @@ static void vk_fse_prepare(const char** ext, u32* n_ext)
+ static int vk_get_surface_formats(void* ctx, uint32_t* n, void* out)
+ {
+     (void)ctx;
++#ifdef _WIN32
++    if (s_fd.hinted) {   /* (2124) */
++        PFN_vkGetPhysicalDeviceSurfaceFormats2KHR q = (PFN_vkGetPhysicalDeviceSurfaceFormats2KHR)
++            pvkGetInstanceProcAddr(s_vk.instance, "vkGetPhysicalDeviceSurfaceFormats2KHR");
++        if (!q || !out) return q ? (int)q(s_vk.phys, &s_fd.ask, n, NULL) : (int)VK_ERROR_EXTENSION_NOT_PRESENT;
++        VkSurfaceFormat2KHR* f = (VkSurfaceFormat2KHR*)calloc(*n ? *n : 1, sizeof *f);
++        if (!f) return (int)VK_ERROR_OUT_OF_HOST_MEMORY;
++        for (u32 i = 0; i < *n; i++) f[i].sType = VK_STRUCTURE_TYPE_SURFACE_FORMAT_2_KHR;
++        const VkResult r = q(s_vk.phys, &s_fd.ask, n, f);
++        if (r >= 0) for (u32 i = 0; i < *n; i++) ((VkSurfaceFormatKHR*)out)[i] = f[i].surfaceFormat;
++        free(f);
++        return (int)r;
++    }
++#endif
+     return (int)pvkGetPhysicalDeviceSurfaceFormatsKHR(s_vk.phys, s_vk.surface, n, (VkSurfaceFormatKHR*)out);
+ }
+ 
+ static int vk_create_swapchain(void)
+ {
+     VkSurfaceCapabilitiesKHR caps;
++#ifdef _WIN32
++    vk_fse_choose();
++    VK_CHECK(vk_fse_caps(&caps), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
++#else
+     VK_CHECK(pvkGetPhysicalDeviceSurfaceCapabilitiesKHR(s_vk.phys, s_vk.surface, &caps),
+              "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
++#endif
+     if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+         VK_LOG("swapchain images cannot be blit destinations\n"); return -1;
+     }
+@@ -2899,8 +2999,12 @@ static int vk_create_swapchain(void)
+                               : !strcmp(e, "relaxed") ? VK_PRESENT_MODE_FIFO_RELAXED_KHR
+                               : VK_PRESENT_MODE_FIFO_KHR;
+         VkPresentModeKHR modes[16]; u32 n = 16;
++#ifdef _WIN32
++        if (want != VK_PRESENT_MODE_FIFO_KHR && vk_fse_modes(&n, modes) >= 0)
++#else
+         if (want != VK_PRESENT_MODE_FIFO_KHR &&
+             pvkGetPhysicalDeviceSurfacePresentModesKHR(s_vk.phys, s_vk.surface, &n, modes) >= 0)
++#endif
+             for (u32 k = 0; k < n; k++) if (modes[k] == want) mode = want;
+     }
+     VK_LOG("window present mode %d (0 immediate, 1 mailbox, 2 fifo)\n", (int)mode);
+@@ -2924,14 +3028,12 @@ static int vk_create_swapchain(void)
+                                            .latencyModeEnable = VK_TRUE };
+     if (s_reflex.ok) sci.pNext = &lci;
+ #ifdef _WIN32
+-    /* (2123) borderless stays borderless: the driver does not make it exclusive fullscreen */
+-    VkSurfaceFullScreenExclusiveInfoEXT fse = { .sType = VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT,
+-                                                .pNext = (void*)sci.pNext,
+-                                                .fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT };
+-    const int refuse = s_fse.on && rsx_vk_fse_refuse(SDL_GetWindowFlags(s_vk.window), SDL_WINDOW_FULLSCREEN,
+-                                                     SDL_WINDOW_FULLSCREEN_DESKTOP);
+-    if (refuse) sci.pNext = &fse;
+-    VK_LOG("window: exclusive fullscreen %s\n", refuse ? "refused" : "left to the driver");
++    /* (2124) one struct holds the monitor's too, so Reflex's goes at the end of the chain */
++    if (s_fd.say) {
++        if (s_fd.info.pNext) s_fd.win.pNext = (void*)sci.pNext; else s_fd.info.pNext = (void*)sci.pNext;
++        sci.pNext = &s_fd.info;
++    }
++    VK_LOG("fse diag: swapchain made with %s, surface asked %s\n", vk_fse_variant(), s_fd.hinted ? "with the hint" : "plainly");
+ #endif
+     VkSwapchainKHR sc = VK_NULL_HANDLE;
+     vk_reflex_lock();   /* the game's thread sleeps on the swapchain (rsx_vulkan_latency_sleep) */
+-- 
+2.43.0
+

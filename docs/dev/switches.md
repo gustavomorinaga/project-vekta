@@ -189,7 +189,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_DUMP_RECT` | patch 2028 |  |
 | `PS3RECOMP_VK_DUMP_TRIGGER` | patch 2028 | [perf-bench.md](perf-bench.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md) |
 | `PS3RECOMP_VK_FAKE_DEVICE_LOST` | patch 2085 | [testing.md](testing.md) |
-| `PS3RECOMP_VK_FSE` | patch 2123 |  |
+| `PS3RECOMP_VK_FSE` | patch 2123, 2124 |  |
 | `PS3RECOMP_VK_FSR_SHARPNESS` | patch 2033 |  |
 | `PS3RECOMP_VK_LABELS` | patch 2065, 2066 | [testing.md](testing.md) |
 | `PS3RECOMP_VK_PRESENT` | patch 0001, 4004 |  |
