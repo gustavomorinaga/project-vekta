@@ -662,8 +662,9 @@ def _in_rpcs3(game):
     return r
 
 
-def _identify_installed(game, rap, work, title):
-    """An installed game folder (PARAM.SFO and USRDIR) of NPUA80856 or NPEA00418."""
+def _identify_installed(game, rap, work, title, r=None):
+    """An installed game folder (PARAM.SFO and USRDIR) of NPUA80856 or NPEA00418. r: resolve() of the RPCS3 that has
+    it, when the player gave that RPCS3 (its vfs.yml may keep the game where the game's folder does not tell)."""
     edition = EDITION[title]
     fields = edition_map.sfo_fields(os.path.join(game, "PARAM.SFO"))
     bad = _other_version(fields, title)
@@ -676,7 +677,7 @@ def _identify_installed(game, rap, work, title):
                         f"USRDIR/{' and USRDIR/'.join(missing)}: install or copy the game again.", title=title,
                         edition=edition)
     need = _decrypted_bytes(edition)
-    r = _in_rpcs3(game)
+    r = r or _in_rpcs3(game)
     if r and r["status"] == "ok":
         return _ok("installed", game, edition, f"Killzone HD ({NAMES[edition]}, {title}) installed in your RPCS3: "
                    "your RPCS3 makes the decrypted copies in the port's work folder.", ["--rpcs3", game], "rpcs3", 0,
@@ -784,13 +785,17 @@ def _identify_rpcs3(p, rap, work, depth):
     """An RPCS3 folder: the game installed in it, else a Killzone HD disc its games.yml lists."""
     r = imp.resolve(p)
     if r.get("game") and r["status"] == "ok":
-        a = _identify_installed(r["game"], rap, work, r.get("title") or imp.TITLE) if r.get("title") != \
+        a = _identify_installed(r["game"], rap, work, r.get("title") or imp.TITLE, r) if r.get("title") != \
             rd.EU_DISC_TITLE else _identify_folder(r["game"], rap, work, depth + 1)
         if a["result"] == "ok" and a["route"] == "rpcs3":
             a["firstrun"], a["args"], a["path"] = quote_args(["--rpcs3", p]), ["--rpcs3", p], p
         return a
     if r.get("game"):
-        return _identify_installed(r["game"], rap, work, r.get("title") or imp.TITLE)
+        a = _identify_installed(r["game"], rap, work, r.get("title") or imp.TITLE, r)
+        if a["result"] == "ok" and a["route"] == "official":   # p, not the game: the build looks it up again from there
+            a["args"][1] = a["path"] = p
+            a["firstrun"] = quote_args(a["args"])
+        return a
     for serial in (rd.EU_DISC_TITLE, TRILOGY_DISC):
         g = loc.game_path(p, serial)
         if g.get("ok") and depth < 2:

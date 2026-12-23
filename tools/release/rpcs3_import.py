@@ -599,7 +599,7 @@ def _decrypt(exe, sources, prep, watchdog, log, hdd0, step, title, key):
     os.makedirs(inp)
     os.makedirs(cfg)
     if not hdd0:
-        log("rpcs3: RPCS3's dev_hdd0 is not known: no licence for a PSN copy")
+        log("rpcs3: no licence folder for this copy (only a PlayStation Store copy needs one)")
     else:
         try:
             raps = _exdata_copies(cfg, hdd0)

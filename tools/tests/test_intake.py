@@ -272,6 +272,30 @@ with tempfile.TemporaryDirectory() as tmp:
     check(a["args"] == ["--rpcs3", str(rp)] and a["need_bytes"] == intake._decrypted_bytes("us"),
           f"RPCS3's folder maps to --rpcs3 with it: {a}")
 
+    # ---- the same, with dev_hdd0 moved out of RPCS3's folder by vfs.yml: a Store copy's licence is in that dev_hdd0
+    far, rp2 = tmp / "far" / "hdd0", tmp / "RPCS3-far"
+    write(rp2 / "config" / "vfs.yml", f"/dev_hdd0/: {far}/\n".encode())
+    write(rp2 / "config" / "games.yml", b"")
+    fgame = far / "game" / "NPEA00418"
+    write(fgame / "PARAM.SFO", sfo("NPEA00418"))
+    write(fgame / "USRDIR" / "EBOOT.BIN", b"SCE\0 encrypted")
+    write(fgame / "USRDIR" / "data_ps3.psarc.edat", edat(2, "EP9000-NPEA00418_00-GKILLZONE1000001"))
+    write(far / "home" / "00000001" / "exdata" / "EP9000-NPEA00418_00-GKILLZONE1000001.rap", b"L" * 16)
+    program = write(rp2 / "rpcs3", FAKE.encode())
+    program.chmod(0o755)
+    a = intake.identify(str(rp2))
+    ok(a, "installed", "a Store copy in a moved dev_hdd0")
+    check(a.get("route") == "rpcs3" and a.get("args") == ["--rpcs3", str(rp2)], f"the player's RPCS3 route: {a}")
+    program.unlink()   # its program is gone: the official RPCS3, still with the licence of that dev_hdd0
+    a = intake.identify(str(rp2))
+    ok(a, "installed", "the same without RPCS3's program")
+    check(a.get("route") == "official" and a.get("args") == ["--copy", str(rp2)] and a.get("path") == str(rp2),
+          f"the build is given RPCS3's folder, which leads to the licence: {a}")
+    n = nruns()
+    intake.prepare(str(tmp / "w-far"), a, exe=EXE)
+    check(runs(n) and all(x["exdata"] == ["EP9000-NPEA00418_00-GKILLZONE1000001.rap"] for x in runs(n)),
+          f"RPCS3 decrypts with the licence there: {runs(n)}")
+
     # ---- an installed folder no RPCS3 has (copied from a PS3): the official RPCS3
     ps3 = tmp / "from-ps3" / "NPUA80856"
     write(ps3 / "PARAM.SFO", sfo("NPUA80856"))
