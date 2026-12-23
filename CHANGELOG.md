@@ -81,6 +81,10 @@ program and folder that build it. Until a release that calls itself playable
 ### Fixed
 - Linux (Wayland, KDE Plasma): holding A, S or D no longer opens a small box of accented letters in the window's
   corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
+- Preparing again after the decrypted data archive was moved or deleted no longer waits five minutes and stops
+  with "the game did not pass the key of its data archive" (exit 79). The game folder the port runs from still
+  named the old archive, so the game never asked for the key; the data step now places the encrypted
+  `data_ps3.psarc.edat` there again first.
 - The shader and pipeline caches now make their folder with every missing folder above it (patch 2122). A
   `PS3RECOMP_VK_CACHE` naming a nested folder that did not exist yet was never made, so nothing was saved and every
   run started with cold caches (seen on Windows: `pipeline list: could not rewrite ...`). A folder that cannot be made
