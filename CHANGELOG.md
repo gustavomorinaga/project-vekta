@@ -90,8 +90,8 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
-- Linux (Wayland, KDE Plasma): holding A, S or D no longer opens a small box of accented letters in the window's
-  corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
+- Linux release folder: the build no longer stops at its last step ("unable to find dynamic system library
+  'spirv-cross-c-shared'") on a PC that has the SPIRV-Cross development package installed.
 - Preparing again after the decrypted data archive was moved or deleted no longer waits five minutes and stops
   with "the game did not pass the key of its data archive" (exit 79). The game folder the port runs from still
   named the old archive, so the game never asked for the key; the data step now places the encrypted
@@ -155,6 +155,8 @@ program and folder that build it. Until a release that calls itself playable
   more than 20 ms it leaves the frame to the game's own thread, which does the same work itself. The same collision may explain freezes after such a break (#199)
   (`port/kz1hd/native_ppu/psgl_label_wait.cpp`; `KZ_USER_HANDLER_WAIT=0` goes back to the old behaviour;
   `KZ_STATS=1` counts the waits on its line).
+- Linux (Wayland, KDE Plasma): holding A, S or D no longer opens a small box of accented letters in the window's
+  corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 
