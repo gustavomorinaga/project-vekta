@@ -9,7 +9,7 @@ program and folder that build it. Until a release that calls itself playable
 
 ### Added
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
-  line, as on Linux (docs/dev/measuring.md).
+  line, as on Linux. Making the report no longer holds up the frame being drawn (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded
   from its own page, not shipped with the port), read by `tools/perf/frametimes.py` (docs/dev/measuring.md).
 - `play.log` now has a `[kz-stall]` line for every frame of 50 ms or more, saying what the game was doing meanwhile:
@@ -25,6 +25,17 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
 
 ### Changed
+- Windows: the game's sound streaming thread no longer holds a processor core waiting out its short sleeps. A sleep
+  under 1 ms now rests on a high-resolution timer for most of its length and waits out only the rest, so it still
+  ends on time (patch 3051). On a Windows 11 PC at 144 fps that thread went from about 90 to 45 % of a core, the
+  frame rate stayed the same and the slowest frames got a little faster; 0.4 % of those sleeps ended late, by about
+  50 microseconds each. `PS3_USLEEP_NAP=0` restores the old wait. ps3recomp's own `PS3_USLEEP_WAIT_US` is removed:
+  it made 98 % of those sleeps end about 0.2 ms late.
+- Windows: the game's frame clock no longer holds a processor core between its ticks. While the next tick is more
+  than 2.5 ms away it now waits for the graphics queue to have work, up to 1 ms at a time, instead of checking it
+  without pause. On a Windows 11 PC at 60 fps that thread went from about 99 to 36 % of a core with the same frame
+  rate and slowest frames; with the sleep change above, all of the game's threads together went from about 326 to
+  218-234 % of a core. `KZ_FRAME_CLOCK_WAIT=0` restores the old check. Linux is unchanged.
 - The translated game code checks for a pending jump into another piece of code only after the calls that can
   leave one (patch 3049): 66,667 of its 80,476 checks are gone and the program is 2.6 MB smaller. On the Level 1
   route replays the frame rate rose by 2.2 % (144 Hz) and 1.1 % (60 Hz), and the main thread uses about 2 % less
@@ -81,6 +92,10 @@ program and folder that build it. Until a release that calls itself playable
 ### Fixed
 - Linux release folder: the build no longer stops at its last step ("unable to find dynamic system library
   'spirv-cross-c-shared'") on a PC that has the SPIRV-Cross development package installed.
+- Preparing again after the decrypted data archive was moved or deleted no longer waits five minutes and stops
+  with "the game did not pass the key of its data archive" (exit 79). The game folder the port runs from still
+  named the old archive, so the game never asked for the key; the data step now places the encrypted
+  `data_ps3.psarc.edat` there again first.
 - The shader and pipeline caches now make their folder with every missing folder above it (patch 2122). A
   `PS3RECOMP_VK_CACHE` naming a nested folder that did not exist yet was never made, so nothing was saved and every
   run started with cold caches (seen on Windows: `pipeline list: could not rewrite ...`). A folder that cannot be made
