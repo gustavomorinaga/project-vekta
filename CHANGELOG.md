@@ -120,6 +120,8 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- An install that goes on after its game folder (`work/vfs`) lost its `EBOOT.elf` makes the folder again. The step was
+  skipped as done, and the install stopped at "Preparing the game's data" with "no game folder at work/vfs yet".
 - Linux and the Steam Deck: started without a terminal, the first run's messages and questions now show in a window
   (`zenity` or `kdialog`), or as a desktop notification, instead of only on the error output nobody sees.
 - Updating a build that had no game folder yet no longer stops with a Python error in the launcher.

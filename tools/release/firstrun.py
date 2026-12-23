@@ -320,6 +320,12 @@ def patch_outputs(c):
     return [c.w("ps3recomp-patched", ".patchset"), c.w("ps3recomp-patched", "libs")]
 
 
+def vfs_outputs(c):
+    """The EBOOT.elf the game is started with (a link to a file that is gone counts as missing). Without it the data
+    step has nothing to start and ended with "no game folder at work/vfs yet"."""
+    return [c.w("vfs", "PS3_GAME", "USRDIR", "EBOOT.elf")]
+
+
 def prepatched(c):
     """A release folder: no ps3recomp submodule, the patched tree shipped (tools/release/assemble_payload.py)."""
     return not os.path.isfile(os.path.join(c.root, "third_party", "ps3recomp", "CMakeLists.txt")) and \
@@ -615,7 +621,8 @@ STEPS = [
     Step("patch", "Patching ps3recomp", 5, cmd_patch, keys=("patch",), outputs=patch_outputs),
     Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("game", "patch", "lift"),
          outputs=lift_outputs),
-    Step("vfs", "Preparing the game folder", 15, kzbuild("vfs"), keys=("files", "vfs")),
+    Step("vfs", "Preparing the game folder", 15, kzbuild("vfs"), keys=("files", "vfs"),
+         outputs=vfs_outputs),
     Step("dlss", "Downloading NVIDIA DLSS", 3, cmd_dlss, keys=("dlss",), always=True),
     Step("compile", "Compiling", 51, kzbuild("build"), always=True, ninja=True, before=before_compile),
     # Nothing when the archive came decrypted; for the disc package's, the game's key and RPCS3 (kzbuild.py data). The

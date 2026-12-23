@@ -67,6 +67,9 @@ def fake_tree(tmp):
         "    os.makedirs(os.path.join(w, 'ps3recomp-patched', 'libs'), exist_ok=True)\n"
         "    open(os.path.join(w, 'ps3recomp-patched', '.patchset'), 'w').write('set\\n')\n"
         "    open(os.path.join(w, 'ps3recomp-patched', 'libs', 'a.c'), 'w').write('patched\\n')\n"
+        "if cmd == 'vfs':\n"
+        "    os.makedirs(os.path.join(w, 'vfs', 'PS3_GAME', 'USRDIR'), exist_ok=True)\n"
+        "    open(os.path.join(w, 'vfs', 'PS3_GAME', 'USRDIR', 'EBOOT.elf'), 'w').write('elf')\n"
         "if cmd == 'build':\n"
         "    print('[1/2] cc a')\n"
         "    print('[2/2] link KZ1HD')\n")
@@ -176,6 +179,10 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.rmtree(root / "work/lift/spu")
     rc, out, calls, _, _ = run(root, game)
     check(calls == ["check", "lift", "build", "data"], f"... and not done once one is gone: {calls}")
+
+    (root / "work/vfs/PS3_GAME/USRDIR/EBOOT.elf").unlink()
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "vfs", "build", "data"], f"a game folder without its EBOOT.elf is made again: {calls}")
 
     (root / "re/function_seeds.txt").write_text("changed\n")
     rc, out, calls, _, _ = run(root, game)
