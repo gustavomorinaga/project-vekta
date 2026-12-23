@@ -434,6 +434,9 @@ with tempfile.TemporaryDirectory() as tmp:
     real_notify, real_first = launch.notify, launch.first_run
     launch.notify = lambda text, error=True: said.append(text)
     launch.first_run = lambda r: ran.append("run.cmd") or 0
+    # no window on the screen this test may be started from; the build in a window is tried below with a stand-in
+    real_ui, real_build = launch.window_ui, launch.run_build
+    launch.window_ui = lambda r: None
 
     def fake_firstrun(argv, **kw):
         ran.append(argv[1:])
@@ -447,6 +450,32 @@ with tempfile.TemporaryDirectory() as tmp:
         ran.clear()
         check(not launch.update_build(str(root), run=fake_firstrun) and "--bar" in ran[0] and
               "the compile broke" in said[-1], f"a failed rebuild says why and starts no game: {ran} {said}")
+
+        class Bar:   # a screen and no terminal (the Steam Deck): the rebuild shows in the dialog tool's window
+            def progress(self):
+                return lambda pct, text: shown.append(text), lambda: shown.append("closed")
+
+        class Build:
+            stdout = ["PROGRESS pct=60 name=compile done=1 total=2\n"]
+
+            def __init__(self, argv, **kw):
+                ran.append(argv[1:])
+                self.rc = fake_rc
+                pathlib.Path(argv[argv.index("--status-file") + 1]).write_text(
+                    "RESULT ok=1 step=-\n" if fake_rc == 0 else "RESULT ok=0 step=compile\nREASON no disk space\n")
+
+            def wait(self):
+                return self.rc
+        launch.window_ui = lambda r: Bar()
+        launch.run_build = lambda r, args, ui: real_build(r, args, ui, popen=Build)
+        for fake_rc in (1, 0):
+            ran.clear()
+            said.clear()
+            shown = []
+            done = launch.update_build(str(root), run=fake_firstrun)
+            check(done == (fake_rc == 0) and len(ran) == 1 and "--status-file" in ran[0] and
+                  shown == ["Compiling", "closed"] and [("no disk space" in x) for x in said] == [True] * fake_rc,
+                  f"with a window: the stale build is rebuilt in it, exit {fake_rc}: {done} {ran} {shown} {said}")
         exe.write_text('#!/bin/sh\necho "[kz] quitting (Quit Game)"\nexit 0\n')
         argv, cwd, e, log = launch.plan(str(root), env)
         rc = launch.run(argv, cwd, e, log, poll=0.05)
@@ -523,6 +552,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 setattr(launch, k, v)
     finally:
         launch.notify, launch.first_run = real_notify, real_first
+        launch.window_ui, launch.run_build = real_ui, real_build
 
 # Every file or folder above port/kz1hd the player's build reads ("../../<path>" in CMakeLists.txt, app.rc and the
 # CMake scripts beside them) is shipped in both folders: the build runs from the payload, not from a Git clone. A

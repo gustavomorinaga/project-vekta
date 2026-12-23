@@ -322,6 +322,8 @@ def ask(text):
     kdialog (neither there: no)."""
     if not kzbuild.WINDOWS and sys.stdin is not None and not in_terminal():
         import oneq
+        if sys.stderr is not None:   # as notify: Steam's or the session's log keeps what the window said
+            print(f"launch: {text}", file=sys.stderr)
         return bool(oneq.linux_ask(text))
     if sys.stdin is None or sys.stdout is None:
         if not kzbuild.WINDOWS:

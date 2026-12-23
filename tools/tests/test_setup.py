@@ -278,22 +278,45 @@ inno = [t for t in m.get("build_tools", []) if t["name"] == "innosetup"]
 check(len(inno) == 1 and re.fullmatch(r"[0-9a-f]{64}", inno[0]["sha256"]) and inno[0]["url"].startswith("https://"),
       "Inno Setup is pinned by SHA-256")
 
+# Without a screen (CI), and with one: a stand-in zenity answers No and notes its command. The screen this test may be
+# started from is never used: a real dialog waited 70 minutes for a click there (2026-12-23).
+def on_screen(folder, display):
+    """The environment of a PC with a screen and the stand-in zenity (display), or with no screen."""
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP")}
+    if display:
+        zen = pathlib.Path(folder, "zenity")
+        zen.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{folder}/asked"\nexit 1\n')
+        zen.chmod(0o755)
+        env.update(DISPLAY=":77", PATH=str(folder) + os.pathsep + env.get("PATH", ""))
+    return env
+
+
+for display in (False, True) if os.name != "nt" else (False,):
+    with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as screen:
+        err = io.StringIO()
+        se = sys.stderr
+        old_env = dict(os.environ)
+        os.environ.clear()
+        os.environ.update(on_screen(screen, display))
+        # a game folder named (KZ_GAME) but not there: the check fails the same way on every machine, and no RPCS3 of
+        # this machine is looked for (with nothing given, the first start would search RPCS3's usual places)
+        os.environ["KZ_GAME"] = os.path.join(tmp, "no game here")
+        sys.stderr = err
+        try:
+            r = launch.main(["--root", tmp, "--build-if-needed"])
+        finally:
+            sys.stderr = se
+            os.environ.clear()
+            os.environ.update(old_env)
+        check(r == launch.FILE_MISSING and launch.EXIT_TEXT[launch.FILE_MISSING] in err.getvalue(),
+              f"an empty folder, its game folder missing: the first run's check fails, and launch says so: {r} "
+              f"{err.getvalue()}")
+        if display:
+            asked = pathlib.Path(screen, "asked").read_text()
+            check("--progress" in asked and "--question" in asked and "support package" in asked,
+                  f"with a screen and no terminal: a progress window, then the support package's question: {asked}")
+
 with tempfile.TemporaryDirectory() as tmp:
-    err = io.StringIO()
-    se = sys.stderr
-    sys.stderr = err
-    # a game folder named (KZ_GAME) but not there: the check fails the same way on every machine, and no RPCS3 of
-    # this machine is looked for (with nothing given, the first start would search RPCS3's usual places)
-    old_game = os.environ.get("KZ_GAME")
-    os.environ["KZ_GAME"] = os.path.join(tmp, "no game here")
-    try:
-        r = launch.main(["--root", tmp, "--build-if-needed"])
-    finally:
-        sys.stderr = se
-        os.environ.pop("KZ_GAME") if old_game is None else os.environ.__setitem__("KZ_GAME", old_game)
-    check(r == launch.FILE_MISSING and launch.EXIT_TEXT[launch.FILE_MISSING] in err.getvalue(),
-          f"an empty folder, its game folder missing: the first run's check fails, and launch says so: {r} "
-          f"{err.getvalue()}")
     try:
         ap.plan(str(ROOT), tmp, str(pathlib.Path(tmp) / "missing.exe"))
         check(False, "a missing launcher refuses the payload")
