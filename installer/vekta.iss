@@ -559,7 +559,7 @@ begin
   Updating := False;
 end;
 
-{ tools/release/oneq.py (the one question's helper) with the bundled Python, from {tmp}\rp, before anything is
+{ tools/release/oneq.py (the one question's helper) with the bundled Python, from the tmp folder (rp), before anything is
   installed: its key=value lines (oneq.py writes --out in one rename, UTF-8 with a BOM, first line oneq=1). A
   progress page while it is unpacked and runs (a second or two; a disc image or a package is read a little): the
   wizard keeps answering. False when it did not answer in 60 s. }
@@ -802,8 +802,7 @@ var
   R: Integer;
   D, G, E, A, P: String;
 begin
-  R := TaskDialogMsgBox('Advanced', 'Most players never need this.', mbConfirmation, MB_YESNOCANCEL,
-    ['My RPCS3 is in another place', 'I have decrypted files (EBOOT.elf and data_ps3.psarc)'], 0);
+  R := TaskDialogMsgBox('Advanced', 'Most players never need this.', mbConfirmation, MB_YESNOCANCEL, ['My RPCS3 is in another place', 'I have decrypted files (EBOOT.elf and data_ps3.psarc)'], 0);
   if R = IDYES then begin
     D := '';
     if BrowseForFolder('Your RPCS3 folder (where rpcs3.exe is):', D, False) then begin

@@ -65,6 +65,26 @@ check('#define LauncherExe "Project Vekta.exe"' in text, "vekta.iss starts the l
 # Pascal #13#10 must not start a line
 check(not [ln for ln in text.splitlines() if re.match(r"\s*#\d", ln)],
       "no line of vekta.iss starts with a #13#10 character literal (ISPP takes it for a directive)")
+
+
+def code_problems(iss):
+    """What ISCC refuses in [Code] though it reads well (6.7.3, PR 247's first compile on Windows): a line that starts
+    with "[" after its indent (taken for a section tag), and a "{" inside a { comment } ("{tmp}" there ends the
+    comment at its own "}"). {#Name} is the preprocessor's: replaced before the compiler reads the comment."""
+    head, code = iss.replace("\r\n", "\n").split("\n[Code]\n", 1)
+    first = head.count("\n") + 3
+    out = [f"line {n}: starts with [" for n, ln in enumerate(code.split("\n"), first) if ln.lstrip().startswith("[")]
+    code = re.sub(r"\{#[^}\n]*\}", lambda m: "#" * len(m.group()), code)
+    for m in re.finditer(r"'[^'\n]*'|//[^\n]*|\(\*.*?\*\)|\{[^}]*\}", code, re.S):
+        if m.group().startswith("{") and "{" in m.group()[1:]:
+            out.append(f"line {first + code.count(chr(10), 0, m.start())}: {{ inside a comment")
+    return out
+
+
+check(not code_problems(text), f"vekta.iss's [Code] has nothing ISCC refuses: {code_problems(text)}")
+sample = "[Files]\n[Code]\n{ from {tmp}\\rp }\nx := F('{app}', // {a}\n  ['b']);\n{ {#Doc} is fine }\n"
+check(code_problems(sample) == ["line 5: starts with [", "line 3: { inside a comment"],
+      f"and that check sees both mistakes: {code_problems(sample)}")
 # The "Your game" page runs oneq.py from {tmp}\rp, in the payload's layout (tools\, tools\release\): every project
 # module oneq.py and precheck.py reach (imported at the top or inside a function, or loaded by path as precheck.py
 # loads check-game-files.py) is unpacked there at its own place, with port\kz1hd\kz_exit.h, which launch.py reads
