@@ -598,7 +598,9 @@ def _decrypt(exe, sources, prep, watchdog, log, hdd0, step, title, key):
     shutil.rmtree(cfg, ignore_errors=True)
     os.makedirs(inp)
     os.makedirs(cfg)
-    if not hdd0:
+    if key:
+        log("rpcs3: the game's own key opens this file: no licence is needed")
+    elif not hdd0:
         log("rpcs3: no licence folder for this copy (only a PlayStation Store copy needs one)")
     else:
         try:

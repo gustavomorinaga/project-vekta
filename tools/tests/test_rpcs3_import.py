@@ -212,7 +212,10 @@ with tempfile.TemporaryDirectory() as tmp:
     kwork = tmp / "work-key"
     src = tmp / "key-src.edat"
     src.write_bytes(b"NPD\0 key test")
-    d = ri.decrypt([str(exe)], [(str(src), ri.PSARC)], str(kwork / "prep"), key=key)
+    said = []
+    d = ri.decrypt([str(exe)], [(str(src), ri.PSARC)], str(kwork / "prep"), log=said.append, key=key)
+    check("rpcs3: the game's own key opens this file: no licence is needed" in said
+          and not any("licence folder" in x or key in x.upper() for x in said), f"decrypt(key=): the log: {said}")
     check(d["ok"] and (kwork / "prep" / ri.PSARC[1]).is_file(), f"decrypt(key=): RPCS3 read the key and made the file: {d}")
     logtext = (kwork / "prep" / "rpcs3-decrypt.log").read_text()
     check("read <key> and <key>" in logtext, f"RPCS3's output is kept with the key taken out: {logtext!r}")
