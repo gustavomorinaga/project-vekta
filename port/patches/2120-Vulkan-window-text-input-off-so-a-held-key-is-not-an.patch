@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Thu, 17 Dec 2026 17:53:44 +0000
+Subject: [PATCH] Vulkan window: text input off, so a held key is not an input
+ method's
+
+Symptom (#240): on Fedora 45 under KDE Plasma (Wayland), holding A, S or D
+showed a small dark box in the window's top left corner with accented
+characters (a acute, section sign, eth) over the numbers 1 to 9, and the
+player stopped moving for about a second until it closed. W and the mouse
+were fine; SDL_VIDEODRIVER=x11 made it go away.
+
+Cause: SDL2 starts text input when its video starts, and sdl2-compat (the
+SDL2 of current Fedora and Arch) starts it on every window it creates. The
+window then holds a Wayland text-input field, and Plasma's press-and-hold
+input method answers a held letter key with its accented-character popup,
+keeping the key while it is open. Under XWayland no input method is there.
+Nothing in the port reads SDL_TEXTINPUT or SDL_TEXTEDITING.
+
+Fix: vk_window_create calls SDL_StopTextInput() once the window exists.
+Keys still come as SDL_KEYDOWN and SDL_KEYUP; only typed text and IME
+composition stop, on every platform.
+---
+ libs/video/rsx_vulkan_backend.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index cabe61f..063e0b7 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -2555,6 +2555,10 @@ static void vk_window_create(const char* title)
+         vk_window_drop(why);
+         return;
+     }
++    /* SDL2 turns text input on when its video starts (sdl2-compat does the same for each new window). The game reads
++     * keys, never typed text, and on Wayland an active text field lets the compositor's input method act on held keys:
++     * KDE Plasma's press-and-hold shows its accented-character popup over the window and holds the key back (#240). */
++    SDL_StopTextInput();
+     unsigned n = 0;
+     if (!SDL_Vulkan_GetInstanceExtensions(s_vk.window, &n, NULL) || n == 0 || n > 16 ||
+         !SDL_Vulkan_GetInstanceExtensions(s_vk.window, &n, s_vk.inst_exts)) {
+-- 
+2.43.0
+

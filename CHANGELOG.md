@@ -199,6 +199,8 @@ program and folder that build it. Until a release that calls itself playable
   more than 20 ms it leaves the frame to the game's own thread, which does the same work itself. The same collision may explain freezes after such a break (#199)
   (`port/kz1hd/native_ppu/psgl_label_wait.cpp`; `KZ_USER_HANDLER_WAIT=0` goes back to the old behaviour;
   `KZ_STATS=1` counts the waits on its line).
+- Linux (Wayland, KDE Plasma): holding A, S or D no longer opens a small box of accented letters in the window's
+  corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 
