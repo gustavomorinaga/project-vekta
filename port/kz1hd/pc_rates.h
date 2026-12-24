@@ -58,6 +58,16 @@ static inline double pc_guest_vblank_hz(int fps_limit) { return pc_tick_hz(fps_l
 /* the flip cadence (KZ_VBLANK_HZ), whatever the V-Sync mode: 144 in menus from 100 up (raised in play) */
 static inline double pc_flip_hz(int fps_limit) { return pc_tick_hz(fps_limit) >= 100 ? 144.0 : 59.94; }
 
+/* The picture of a PS2 Style muzzle flash to draw next (pcoptions.cpp, flash_update). The game draws a flash's
+ * pictures one a frame, made for 30 Hz; here each one stays 1/30 s of game time, at any frame rate. shown: the last
+ * one drawn; age: the game time since the first was drawn, dt: the last frame's, both in seconds. Half a frame ahead,
+ * so a picture ends at the frame nearest to its time. Below 30 fps none is skipped, as in the game. */
+static inline unsigned pc_flash_picture(unsigned shown, double age, double dt)
+{
+    const double due = (age + dt / 2.0) * 30.0 + 1e-3;
+    return due >= shown + 1.0 ? shown + 1 : shown;
+}
+
 /* The look constant in rate units per count per second (times the tick rate
  * per tick, times the slider's multiplier). The number is 0.7.0's, written as
  * 0.022 deg/count at an assumed 2.27 rad/s per unit; the game turns yaw at

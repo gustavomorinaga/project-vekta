@@ -47,12 +47,15 @@
 #include "view.h"
 #include "fov.h"
 #include "pc_rates.h"   /* the game clock and flip cadence, the look scale */
+#include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
 #include "view_flat.h"   /* when the picture goes 16:9 */
 #include "view_aspect.h" /* the aspect setting */
 #include "lua_states.h"  /* the Lua states given the PC script */
 #include "debug_give.h"  /* KZ_DEBUG_GIVE */
+#include "flash_view.h"  /* PS2 Style muzzle flashes and glows */
+#include "shine.h"       /* PS2 Style reflections */
 #include "edition.h"     /* KZ_GA: guest addresses in this build's edition */
 #include "menu_box.h"    /* the list box the mouse drives */
 #include "menu_hover.h"  /* when the pointer picks a row */
@@ -94,6 +97,8 @@ static int   s_invert;
 
 /* kz1hd_pc.ini holds key=value lines; every key is kept, whoever owns it. */
 static std::map<std::string, std::string> s_ini;
+static std::atomic<bool> s_ps2_flash{false};   /* the style this session started with; PS3 Style when the flashes failed */
+static std::atomic<bool> s_ps2_glow{false};    /* the same for the glow of eyes and lamps */
 static void ini_read(void)
 {
     s_ini.clear();
@@ -172,6 +177,12 @@ static void ini_save(void)
  *                    HUD Size leaves the crosshair alone)
  *   overlay    = off | mangohud   (MangoHUD's statistics over the game; at the next
  *                                  start: the layer loads with the Vulkan instance)
+ *   foliage    = ps3 | ps2   (ps2: distant leaves keep their full texture; at once)
+ *   muzzle_flash = ps3 | ps2   (at the next start: the game loads its flashes once;
+ *                              flash_view.h)
+ *   eye_lamp_glow = ps3 | ps2  (the glow of the Helghast's eyes, lamps and signs; at the
+ *                              next start: glow_patches.h)
+ *   reflections = ps3 | ps2   (where the shine of metal, plastic and glass is; at once: shine.h)
  *   intro      = on | off   (the opening movie at start-up; off: skipped, KZ_SKIP_INTRO)
  *   anisotropic = game | off | 2 | 4 | 8 | 16   (game: what each texture asks for, as on
  *                                             the PS3; a number raises mipmapped textures
@@ -214,6 +225,10 @@ static const char* present_mode(const std::string& v);   /* below, with the PC s
 static const struct { const char* key; const char* def; } kVideo[] = {
     { "display", "window" }, { "resolution", "1280x720" }, { "refresh", "0" },
     { "vsync", "on" }, { "fps_limit", "60" }, { "controllers", "merged" }, { "scale", "100" },
+    { "foliage", "ps3" },
+    { "muzzle_flash", "ps3" },
+    { "eye_lamp_glow", "ps3" },
+    { "reflections", "ps3" },
     { "overlay", "off" }, { "widescreen", "on" }, { "aspect", "auto" }, { "field_of_view", "87" }, { "weapon_fov", "87" },
     { "hud_size", "1" }, { "hud_position", "1" }, { "crosshair_size", "1" }, { "intro", "on" }, { "anisotropic", "game" },
     { "upscaler", "linear" }, { "sharpness", "0.2" }, { "temporal", "off" }, { "speakers", "2" }, { "language", "system" },
@@ -251,6 +266,9 @@ int  rsx_vulkan_reflex_available(void);
 int  rsx_vulkan_temporal_built(void);
 int  rsx_vulkan_temporal_active(void);   /* ps3recomp patch 2079 */
 int  rsx_vulkan_mlaa_available(void);    /* ps3recomp patch 2086 */
+void rsx_draw_engine_set_cutout_mip0(int on);   /* ps3recomp patch 2121 */
+struct rsx_dsp_vp_hooks { int (*upload)(uint32_t*); uint32_t (*draw)(const uint32_t*, uint32_t, uint32_t*, uint32_t); };
+void rsx_dispatch_set_vp_hooks(const struct rsx_dsp_vp_hooks* hooks);   /* patch 2123 */
 void rsx_vulkan_set_motion_blur(int on);
 void rsx_vulkan_set_mlaa(int on);
 void rsx_vulkan_set_glow_strength(int strength256);
@@ -316,12 +334,28 @@ extern "C" void kz_view_update(void)
     }
 }
 
+/* ENHANCEMENT: Effects Style sets the PS3 or PS2 Style rows together. Its value is theirs, so it has no key of its own:
+ * 1 all PS3 Style, 2 all PS2 Style, 0 Custom: they differ. */
+static const char* const kStyleKeys[] = { "foliage", "muzzle_flash", "eye_lamp_glow", "reflections" };
+static int effects_style(void)
+{
+    size_t ps2 = 0;
+    for (const char* k : kStyleKeys) ps2 += s_ini[k] == "ps2";
+    return ps2 == 0 ? 1 : ps2 == std::size(kStyleKeys) ? 2 : 0;
+}
+
 /* The session header's settings line (main.cpp, "[kz-sys] settings: ..."): kz1hd_pc.ini as read at start, with the
  * defaults kz_pc_settings_env filled in, as space-separated name=value pairs. */
 extern "C" void kz_pc_settings_line(char* out, unsigned long cap)
 {
     if (cap) out[0] = 0;
     for (auto& kv : s_ini) kz_sys_pair(out, cap, kv.first.c_str(), kv.second.c_str());
+}
+
+static void shine_apply(void)   /* PS2 Style reflections: at once */
+{
+    static const rsx_dsp_vp_hooks hooks = { kz_shine_upload, kz_shine_draw };
+    rsx_dispatch_set_vp_hooks(s_ini["reflections"] == "ps2" ? &hooks : nullptr);
 }
 
 extern "C" void kz_pc_settings_env(void)
@@ -365,6 +399,11 @@ extern "C" void kz_pc_settings_env(void)
         setenv("PS3RECOMP_VK_ASPECT", s_ini["aspect"].c_str(), 0);   /* patch 2068: the frame in that box */
     { const char* fa = getenv("PS3RECOMP_VK_ASPECT");   /* the one the runtime reads, set here or before */
       s_aspect_forced = s_ini["widescreen"] != "off" && fa ? view_aspect_value(fa) : 0.0f; }
+    rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2");
+    shine_apply();
+    s_ps2_flash = s_ini["muzzle_flash"] == "ps2";
+    s_ps2_glow = s_ini["eye_lamp_glow"] == "ps2";
+    kz_flash_view_install(s_ps2_flash ? &s_ps2_flash : nullptr, s_ps2_glow ? &s_ps2_glow : nullptr);
     if (s_ini["intro"] == "off") setenv("KZ_SKIP_INTRO", "1", 0);   /* sail.cpp */
     notice_apply();
     { const std::string& a = s_ini["anisotropic"];
@@ -712,14 +751,17 @@ static void set_reflex(ppu_context* c) { attr_log("set_reflex", c); if ((int32_t
  * upscaler at the next start, the rest at once;
  * the screen's rows follow at once). Custom: whatever does not match one.
  * Original is the PS3's: 30 fps, 16:9 with bars, its FOV and weapon FOV, HUD
- * and crosshair, its post-processing, no upscaler; the others keep the
- * picture widescreen. */
+ * and crosshair, its post-processing, foliage, muzzle flashes and glows (the last
+ * two at the next start), no upscaler; the others keep the picture widescreen. */
 static void post_apply(void);   /* below, with the post rows */
-static const int kPresetKeys = 15;
+static void foliage_apply(void) { rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2"); }
+static const int kPresetKeys = 19;
 static const struct { const char* name; const char* kv[kPresetKeys][2]; } kPresets[] = {
     { "original",    { { "fps_limit", "30" }, { "widescreen", "off" }, { "field_of_view", "87" }, { "weapon_fov", "87" }, { "hud_size", "1" },
                        { "crosshair_size", "1" }, { "scale", "100" }, { "anisotropic", "game" }, { "upscaler", "linear" }, { "temporal", "off" },
-                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { nullptr, nullptr } } },
+                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { "foliage", "ps3" },
+                       { "muzzle_flash", "ps3" }, { "eye_lamp_glow", "ps3" }, { "reflections", "ps3" },
+                       { nullptr, nullptr } } },
     { "performance", { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "75" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
                        { "anisotropic", "game" }, { nullptr, nullptr } } },
     { "balanced",    { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "100" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
@@ -747,6 +789,8 @@ static void set_preset(ppu_context* c) { attr_log("set_preset", c); if ((int32_t
     aspect_apply();
     aniso_apply();
     temporal_apply();
+    foliage_apply();
+    shine_apply();
     s_deps_dirty = true; }
 /* The trophy notice's rows (trophy_notice.cpp): the card, and its sound while the card is on. */
 static void get_tnotice(ppu_context* c) { attr_log("get_tnotice", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_notices"] != "off"; }
@@ -755,6 +799,93 @@ static void set_tnotice(ppu_context* c) { attr_log("set_tnotice", c); if ((int32
 static void get_tsound(ppu_context* c) { attr_log("get_tsound", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_sound"] != "off"; }
 static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_TROPHY_SOUND)) return;
     s_ini["trophy_sound"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); }
+/* ENHANCEMENT: PS2 Style keeps the bushes full. Their alpha test is strict
+ * (0xCC) and the smaller mips lose most leaves to it (patch 2121). */
+static void get_foliage(ppu_context* c) { attr_log("get_foliage", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["foliage"] == "ps2"; }
+static void set_foliage(ppu_context* c) { attr_log("set_foliage", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["foliage"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); foliage_apply(); }
+
+/* ENHANCEMENT: PS2 Style shows each picture of a muzzle flash for its 30 Hz
+ * time at any frame rate (pc_flash_picture). The game steps to the next one
+ * each time it draws the flash; this sets the one due after the flash's own
+ * update, func_0027E078, which gets the frame's time at +0x1C of its argument.
+ * The game calls that twice a frame, so the clock object's ticks tell a new
+ * frame. A MuzzleFlash: +0xA8 the picture, +0xAC on, +0xB4 its light's phase
+ * (0 rising, 1 falling, 2 off), +0x108 the pictures (+0x24 their count),
+ * +0x10C the phase's time, which a shot sets to 0. */
+struct flash_clock { double age; unsigned shown, tick; bool drawn, turned, done; };
+static void flash_update(ppu_context* c)
+{
+    static std::map<uint32_t, flash_clock> clocks;
+    const uint32_t flash = (uint32_t)c->gpr[3], phase = rd32(flash + 0xb4);
+    const double dt = rdf((uint32_t)c->gpr[4] + 0x1c);
+    const uint32_t clk = rd32(0x828734), tick = clk && clk < 0xF0000000u ? rd32(clk + 0x6c) : 0;
+    auto it = clocks.find(flash);
+    if (s_ps2_flash) {
+        const bool on = vm_base[flash + 0xac], first = rd32(flash + 0xa8) == 0;
+        const bool timer = rd32(flash + 0x10c) == 0 && phase != 2 && !(it != clocks.end() && it->second.turned);
+        if (timer || (it != clocks.end() && it->second.shown && on && first))
+            it = clocks.insert_or_assign(flash, flash_clock{ 0.0, 0, tick - 1, false, false, false }).first;
+    }
+    func_0027E078(c);
+    if (it == clocks.end()) return;
+    flash_clock& f = it->second;
+    f.turned = phase == 0 && rd32(flash + 0xb4) == 1;   /* the light's fall sets the time to 0 too */
+    if (f.done) return;
+    if (!f.drawn) f.drawn = !vm_base[flash + 0xac] || rd32(flash + 0xa8);   /* the time starts at the first picture */
+    if (!f.drawn) return;
+    if (tick != f.tick || !tick) {
+        f.tick = tick;
+        f.age += dt;
+        f.shown = pc_flash_picture(f.shown, f.age, dt);
+    }
+    const uint32_t pictures = rd32(flash + 0x108);
+    const bool on = pictures && f.shown < rd32(pictures + 0x24);
+    wr32(flash + 0xa8, on ? f.shown : 0);
+    vm_base[flash + 0xac] = on;
+    f.done = !on;
+}
+
+/* ENHANCEMENT: PS2 Style gives the tracers their 30 Hz length at higher
+ * rates (tracer_tail.h); width, colour, speed and frequency stay the game's.
+ * A bullet is 0xD8 bytes: +0x2C age and +0x30 life in seconds, +0x38 drawn,
+ * +0x40 the tail. func_001D44F0 is the entry taking the object at +0x10. */
+template<void (*draw)(ppu_context*), uint32_t offset>
+static void draw_tracers(ppu_context* c)
+{
+    const uint32_t owner = (uint32_t)c->gpr[3] - offset;
+    if (s_ps2_flash && g_kz_tick_hz > 30 && vm_base[owner + 0x40]) {
+        const uint32_t list = rd32(owner + 0x84);
+        const uint32_t count = list ? rd32(list) : 0;
+        const uint32_t base = count ? rd32(list + 8) : 0;
+        for (uint32_t i = 0; base && i < count; ++i) {
+            const uint32_t bullet = base + i * 0xd8;
+            if (vm_base[bullet + 0x38])
+                wrf(bullet + 0x40, kz_tracer_tail(rdf(bullet + 0x2c), rdf(bullet + 0x30), rdf(bullet + 0x40)));
+        }
+    }
+    draw(c);
+}
+
+static void get_flash(ppu_context* c) { attr_log("get_flash", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["muzzle_flash"] == "ps2"; }
+static void set_flash(ppu_context* c) { attr_log("set_flash", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["muzzle_flash"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); }
+static void get_eyes(ppu_context* c) { attr_log("get_eyes", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["eye_lamp_glow"] == "ps2"; }
+static void set_eyes(ppu_context* c) { attr_log("set_eyes", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["eye_lamp_glow"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); }
+
+/* ENHANCEMENT: PS2 Style reflections are where the PS2 game has them (shine.h). */
+static void get_shine(ppu_context* c) { attr_log("get_shine", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["reflections"] == "ps2"; }
+static void set_shine(ppu_context* c) { attr_log("set_shine", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["reflections"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); shine_apply(); }
+
+static void get_style(ppu_context* c) { attr_log("get_style", c); wrf((uint32_t)c->gpr[4], (float)effects_style()); }
+static void set_style(ppu_context* c) { attr_log("set_style", c); if ((int32_t)c->gpr[5] != 2) return;
+    const int k = std::clamp((int)lroundf(in_f(c)), 0, 2);
+    if (k == 0) return;
+    for (const char* key : kStyleKeys) s_ini[key] = k == 2 ? "ps2" : "ps3";
+    ini_write(); foliage_apply(); shine_apply(); }
+
 static void get_intro(ppu_context* c) { attr_log("get_intro", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["intro"] != "off"; }
 static void set_intro(ppu_context* c) { attr_log("set_intro", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["intro"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); }
@@ -899,6 +1030,11 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "HUDSize",               kFloatVtbl, get_hud_size, set_hud_size },
         { kSysClass, "HUDPosition",           kFloatVtbl, get_hud_pos, set_hud_pos },
         { kSysClass, "CrosshairSize",         kFloatVtbl, get_xhair,   set_xhair },
+        { kSysClass, "EffectsStyle",          kFloatVtbl, get_style,   set_style },
+        { kSysClass, "Foliage",               kBoolVtbl,  get_foliage, set_foliage },
+        { kSysClass, "MuzzleFlash",           kBoolVtbl,  get_flash,   set_flash },
+        { kSysClass, "EyeLampGlow",           kBoolVtbl,  get_eyes,    set_eyes },
+        { kSysClass, "Reflections",           kBoolVtbl,  get_shine,   set_shine },
         { kSysClass, "IntroMovie",            kBoolVtbl,  get_intro,   set_intro },
         { kSysClass, "TrophyNotices",         kBoolVtbl,  get_tnotice, set_tnotice },
         { kSysClass, "TrophySound",           kBoolVtbl,  get_tsound,  set_tsound },
@@ -1032,8 +1168,13 @@ static std::string kz_lua(void)
     "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', 'Opening Movie (on restart)'))\n"
     "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Notices'))\n"
     "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Sound'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|Custom;PS3 Style;PS2 Style', 'Effects Style (on restart)'))\n"
+    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|PS3 Style;PS2 Style', 'Foliage'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|PS3 Style;PS2 Style', 'Muzzle Flash (on restart)'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|PS3 Style;PS2 Style', 'Eye and Lamp Glow (on restart)'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|PS3 Style;PS2 Style', 'Reflections'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|Off;MangoHUD', 'Performance Overlay (on restart)'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|Off;MangoHUD', 'Performance Overlay (on restart)'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"
@@ -1797,6 +1938,9 @@ void kz_pc_options_register(void)
     g_look_k   = (e ? (float)atof(e) : 1.0f) * KZ_LOOK_K;
     g_look_log = getenv("KZ_LOOKLOG") != nullptr;
     g_pad_mouse_direct = 1;
+    ppu_register_function(KZ_GA(0x001D39C0), draw_tracers<func_001D39C0, 0>);
+    ppu_register_function(KZ_GA(0x001D44F0), draw_tracers<func_001D44F0, 0x10>);
+    ppu_register_function(KZ_GA(0x0027E078), flash_update);
     ppu_register_function(KZ_GA(0x00291FA8), player_look);
     ppu_register_function(KZ_GA(0x00185100), lua_binding);
     ppu_register_function(KZ_GA(0x00272670), dialog_box);

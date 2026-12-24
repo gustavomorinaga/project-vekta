@@ -47,6 +47,22 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)). `tools/perf/frametimes.py heap` makes a table of them per level, and
   `tools/perf/soak.sh` samples them, with the CPU temperature and an optional thermal stop (`SOAK_TMAX`)
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
+- Options > PC > Effects Style sets Foliage, Muzzle Flash, Eye and Lamp Glow and Reflections to PS3 Style or PS2 Style
+  together, and shows Custom when they differ.
+- Options > PC > Foliage: PS2 Style keeps distant bushes as full as the PS2 game's. PS3 Style (default) is the PS3
+  game's own look, where most of their leaves disappear at a distance. It applies at once.
+- Options > PC > Muzzle Flash offers PS3 Style (default) and PS2 Style, from the next start. The latter gives the
+  weapons of the player, the other characters and the vehicles the PS2 game's flashes, made in memory from the player's
+  own HD data (#93).
+- Options > PC > Eye and Lamp Glow offers PS3 Style (default) and PS2 Style, from the next start. In PS2 Style the glow
+  of the Helghast's eyes, of lamps and signs and the mall's light beams fade as they turn away from the camera, as in
+  the PS2 game; in PS3 Style half of the glow stays.
+- PS2 Style also draws tracers at their 30 Hz length at any frame rate; at 60 fps the game draws them half as
+  long (#93).
+- Options > PC > Reflections: PS2 Style puts the shine of metal, plastic and glass where the PS2 game has it, on weapons,
+  people, vehicles and in the levels. The HD game has one kind upside down and mirrored, and the other kind the same all
+  over a surface. PS3 Style is the default. It applies at once.
+- Muzzle Flash in PS2 Style also brings back the sparks of bullets on barbed wire, which the HD game lost.
 
 ### Changed
 - Installing asks one question: "Where is your game?" (its folder, its `.pkg` or its `.iso`). It replaces the setup's

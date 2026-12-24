@@ -205,3 +205,6 @@
 2122-Vulkan-the-disk-caches-folder-is-made-with-every-mis.patch
 3050-lv2-PS3_USLEEP_NAP-1-again-beside-PS3_USLEEP_WAIT_US.patch
 3051-lv2-PS3_USLEEP_NAP-on-by-default-on-Windows-PS3_USLE.patch
+2121-draw-engine-strict-cut-outs-may-sample-their-largest.patch
+4025-cellFs-a-host-hook-can-give-the-guest-a-changed-view.patch
+2123-draw-engine-host-hooks-for-vertex-programs.patch
