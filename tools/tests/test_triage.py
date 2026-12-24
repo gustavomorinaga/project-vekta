@@ -96,6 +96,25 @@ check("ended: hang report (no signature)" in lines, "#199 ending")
 check(ids({"play.log": HEADER + "[cellGcmSys] FIFO resync (park) 0x1 -> put 0x2\n"}) == ["fifo-resync"],
       "#199 a resync the game survived")
 
+# #246, #266, #272: the main thread in CopyFrame's wait for the post-process queue, the vblank handler on its lock; the
+# names are in the support package's symbolized copy only. The wait alone (jm_gfx's, in another caller) is not it.
+hang246 = """begin
+no new frame for 5 s
+thread: 1 main
+#7 KZ1HD.exe+0x4801fe  func_000679F8+0x59e
+#8 KZ1HD.exe+0x48082e  func_00067ADC+0x10e
+#9 KZ1HD.exe+0xc9e7b1  func_001109E8+0x591
+thread: 2 unnamed
+#2 KZ1HD.exe+0x6fe3c  _ZL16sys_lwmutex_lockP11ppu_context+0x4fc
+#4 KZ1HD.exe+0xca1d9d  func_00110E74+0x2bd
+end
+"""
+hang_name = "crash/hang-20260101-000000.symbolized.txt"
+got = ids({"play.log": HEADER, hang_name: hang246})
+check(got == ["post-queue-hang"], f"#246 hang: {got}")
+other = hang246.replace("func_001109E8", "func_0021E28C")
+check(not ids({"play.log": HEADER, hang_name: other}), "another wait on a job queue is not #246")
+
 # #195: the Linux folder's first run in a path with a space
 fr195 = ('CMake Error: file INSTALL cannot find\n  "~/Game Library/project-vekta/work/linux-deps-build/sdl2/libSDL2.so": '
          "No such file or directory.\n")
@@ -150,7 +169,7 @@ check(not found and "ended: no crash or hang report" in lines and not any(x.star
 rows = triage.load_table()
 check(len({r[0] for r in rows}) == len(rows), "unique ids")
 covered = {"mlaa-amd-compile", "mlaa-left-out", "amd-driver-crash", "fifo-freeze", "fifo-resync", "sdl2-path-space",
-           "moved-folder", "moved-folder-healed", "no-param-sfo"}
+           "moved-folder", "moved-folder-healed", "no-param-sfo", "post-queue-hang"}
 check(ids({"play.log": HEADER + "[RSX vulkan] device lost in vkQueueSubmit\n"}) == ["device-lost"], "device lost")
 covered.add("device-lost")
 check({r[0] for r in rows} == covered, f"rows without a case: {sorted({r[0] for r in rows} - covered)}")
