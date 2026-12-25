@@ -51,6 +51,7 @@ tools/tests/test_wine_test.sh
 tools/tests/test_zig_wrappers.sh
 tools/tests/test_nv0039_route.sh
 tools/tests/test_audio_notify.sh
+tools/tests/test_audio_device.sh
 tools/tests/test_trophy_notify.sh
 tools/tests/test_trophy_notice.sh
 tools/tests/test_trophy_list.sh
