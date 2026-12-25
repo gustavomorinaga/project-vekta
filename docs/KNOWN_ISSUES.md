@@ -196,14 +196,16 @@ developers are linked.
 - **The post-process freeze of 0.8.2
   ([#246](https://github.com/gustavomorinaga/project-vekta/issues/246),
   [#266](https://github.com/gustavomorinaga/project-vekta/issues/266),
-  [#272](https://github.com/gustavomorinaga/project-vekta/issues/272)) is not proven fixed.** The picture stops for
-  good while the main thread waits for the post-process job queue. It was reported on four Windows 11 PCs (NVIDIA and
+  [#272](https://github.com/gustavomorinaga/project-vekta/issues/272)) has not come back in tests of 0.9.0's code; its
+  cause is not known.** The picture stops for good while the main thread waits for the post-process job queue. It was reported on four Windows 11 PCs (NVIDIA and
   AMD): in "Vekta Evacuates" with the limit at Unlimited (#246, #266), and at the first ladder of Chapter 4-1 at 60
   (#272, 2026-12-24), so a lower limit does not rule it out. One player froze there in six starts in a row and got past
   in a 1920x1080 window at 30 fps; another got past on the next try. The maintainer never reproduced it (Linux, three
-  15-minute runs at Unlimited in "Vekta Evacuates", 2026-12-19), so the cause is inferred: 0.9.0 no longer hands the
-  post-process jobs to the queue that was stuck (`KZ_POST_QUEUE=1` hands them over as before). #246's reporter then
-  played the whole game on a test build of 0.9.0's code with no freeze; the ladder has not been tried on it.
+  15-minute runs at Unlimited in "Vekta Evacuates", 2026-12-19). 0.9.0 no longer hands the post-process jobs to the
+  queue that was stuck (`KZ_POST_QUEUE=1` hands them over as before). A reporter of each issue then played a test
+  build of 0.9.0's code where 0.8.2 had frozen, with no freeze: #246 the whole game, #266 "Vekta Evacuates" again at
+  Unlimited, #272 Chapter 4-1 with two characters (2026-12-25; 0.8.2 still froze there that day with a new graphics
+  driver).
 - **Slower under Wine and Proton:** about 100 fps in Level 7 against about 134 for the Linux build (144 Hz mode,
   2026-10-28). On a real Windows, a 7-minute session held 140 to 144 fps most of the time with drops to 100 to 120.
 - **No MangoHUD row** on the PC page of the Windows exe (MangoHUD is a Linux Vulkan layer; under Proton use it from
