@@ -704,8 +704,10 @@ Starting point: about 35.4 fps.
 - More with the mouse: the `DialogBox` (`func_00272670`) is modal, so the menu logic runs on its own thread every 8 ms.
   The dialog is at menu `+0x19C`; the button labels at `+0x128` (count `+0x12C`, 0x64 each: `+0x08` width, `+0x58` x,
   `+0x60` the code a click gives, 200, 201...) and the answer the loop waits for at `+0x58` (-2 until there is one).
-  Clicking a button writes its code there. Option rows (`AddAttributeEdit(HD)` = `func_002750D8`/`func_00275200`,
-  `AddAttributeSlider(HD)` = `func_00275330`/`func_00275460`) take the list row in their own rectangle: clicking a value
+  Clicking a button writes its code there. While a dialog or a wait runs (five natives of the menu object, listed in
+  `port/kz1hd/menu_front.h`) or a widget holds the pad (menu `+0xAC`), the mouse leaves the lists behind alone
+  (2026-12-23: hover moved the pause menu under "Quit this game?"). Option rows (`AddAttributeEdit(HD)` =
+  `func_002750D8`/`func_00275200`, `AddAttributeSlider(HD)` = `func_00275330`/`func_00275460`) take the list row in their own rectangle: clicking a value
   that toggles = right; the wheel over any option = left/right. `PAD_MOUSE_POS_FILE` (with `PAD_MOUSE_POS`) gives
   position and buttons in tests.
 - Silent after the opening: MultiStream (SPU image 3, `spu_0001_at_0056FC80`) plays the music with the firmware's MP3
