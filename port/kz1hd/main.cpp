@@ -47,11 +47,12 @@
 #include "view.h"        /* KZ_POKE xhair, hudsize */
 #include "win_dpi.h"     /* Windows display scaling */
 #include "pgo_write.h"   /* KZ_PGO_GEN builds: the profile at quit and on the KZ_PGO_DUMP timer */
-#include "../libs/filesystem/edat.h"   /* via the include directory: the EDAT cache folder (patch 4014) */
 #include "window_icon.h" /* the window's icon, from installer/art/vekta.ico (tools/icon_header.py) */
 #include "tick_rate.h"     /* the game clock's ticks per ms for KZ_TICK_HZ */
 #include "flip_phase.h"    /* at the 60 limit: the flip cadence's phase follows the flips */
 #include "flip_late.h"     /* at the 60 limit: a flip that missed its tick is shown at once */
+#include "flip_lock30.h"   /* at the 30 limit: the flip cadence is twice the game clock */
+#include "frame_clock_wait.h" /* KZ_FRAME_CLOCK_WAIT's default: on on Windows */
 #include "kz_version.h"  /* KZ_VERSION_LINE, written into the build folder by version.cmake */
 #include "eboot_check.h" /* the EBOOT.elf against the one this build was lifted from */
 #include "kz_exit.h"
@@ -60,6 +61,9 @@
 #include "fios_cache.h"   /* a cut-short FIOS cache.dat is removed before the game reads it */
 #include "sys_info.h"     /* [kz-sys], the session header */
 #include "trophies.h"     /* kz_trophies_pump */
+#include "klic_pipe.h"    /* KZ_KLIC_PIPE: the install's prepare mode */
+#include "../libs/network/sceNp.h"   /* via the include directory: sceNp_set_drm_hook (patch 4024) */
+#include "native/skin_sync.h" /* kz_skin_stats: the [kz-stats] line's skin counts */
 #if __has_include("eboot_id.h")
 #include "eboot_id.h"    /* KZ_EBOOT_SHA256, KZ_EBOOT_SIZE: written into the lift's gen/ by tools/kzbuild.py */
 #if defined(KZ_EBOOT_EDITION_EU) != KZ_EDITION_EU
@@ -94,6 +98,7 @@ extern "C" int vm_inline_ok;
 #endif
 
 #include "heap_bytes.h"   /* kz_heap_bytes: mallinfo2 from glibc 2.33, mallinfo before (the Linux folder) */
+#include "guest_heap.h"   /* kz_guest_stats_read: the game's heap, rumble slots and level for [kz-stats] */
 
 #ifdef _WIN32
 /* timeBeginPeriod: <windows.h> arrives with WIN32_LEAN_AND_MEAN set, which
@@ -110,6 +115,7 @@ extern "C" int vm_inline_ok;
 extern "C" void cellGame_init_from_paramsfo(const char* sfo_path);   /* cellGame.c */
 extern "C" void kz_pc_settings_env(void);   /* pcoptions.cpp */
 extern "C" void kz_players_sync(void);      /* pcoptions.cpp: 1 or 2 local players to cellPad */
+extern "C" const kz_skin_stats* kz_skin_stats_get(void) __attribute__((weak));   /* native/jm.c, built with the SPU lift */
 extern "C" void kz_pc_settings_line(char* out, unsigned long cap);   /* pcoptions.cpp: [kz-sys] settings */
 extern "C" void kz_view_update(void);       /* pcoptions.cpp */
 extern "C" {
@@ -155,6 +161,7 @@ int      cellGcm_take_flip_pending(void);
 void     cellGcm_rsx_process_fifo(void);      /* drain get -> put */
 unsigned cellGcm_flip_request_count(void);
 unsigned cellGcm_flip_written_count(void);
+void     cellGcm_fifo_kick_wait(unsigned ms); /* waits up to ms on the FIFO walker's kick event */
 }
 
 /* ---------------------------------------------------------------------------
@@ -320,6 +327,7 @@ static void kz_tick_rate(void)
  * may refuse), the logs are flushed, and nothing else is torn down. */
 extern "C" int cellSaveData_quiesce(unsigned max_ms);
 void kz_native_report_all(void);   /* native_ppu/native_ppu.cpp */
+void kz_user_handler_stats(unsigned* calls, unsigned* waits, unsigned* deferred, unsigned* late, unsigned* max_us);   /* native_ppu/psgl_label_wait.cpp */
 /* PS3RECOMP_VK_VALIDATION's counts per message ID (patch 2064), before an _exit. */
 extern "C" void kz_validation_summary(void)
 {
@@ -442,7 +450,8 @@ static DWORD WINAPI frame_clock(LPVOID)
      * vblanks are then one tick of the game's 30 Hz clock, so a frame that fits
      * is shown every 33.4 ms exactly).
      * The guest flips on a vblank, so its frame rate is this divided by a
-     * whole number of ticks per frame. */
+     * whole number of ticks per frame. At the 30 limit KZ_FLIP_LOCK30 replaces
+     * it with 60.000 Hz, two ticks per game frame exactly (flip_lock30.h). */
     if (g_kz_flip_hz < 0) { const char* hz_env = getenv("KZ_VBLANK_HZ");
                             g_kz_flip_hz = hz_env && atof(hz_env) > 0 ? atof(hz_env) : 59.94; }
     uint64_t tick_us = (uint64_t)(1e6 / g_kz_flip_hz);
@@ -461,18 +470,37 @@ static DWORD WINAPI frame_clock(LPVOID)
      * shown at once and the ticks go on from there (flip_late.h). */
     static const int late_mode = getenv("KZ_FLIP_LATE") ? atoi(getenv("KZ_FLIP_LATE")) : 1;
     static kz_flip_late late;
+    /* KZ_FLIP_LOCK30 (default 1, 0 = the KZ_VBLANK_HZ cadence as before): at the 30 limit the cadence is twice the
+     * game clock, 60.000 Hz with no drift, its phase set off the flips' edges (flip_lock30.h). */
+    static const int lock30_mode = getenv("KZ_FLIP_LOCK30") ? atoi(getenv("KZ_FLIP_LOCK30")) : 1;
+    static kz_flip_lock30 lock30;
+    int lock30_on = 0;
 
     /* KZ_RSX_POLL_US: how often the FIFO drains between vblank ticks
      * (default 100). Every fence the game waits on -- a label a job or the
      * PPU spins on -- costs up to one period. The real RSX writes them in microseconds. */
     const char* poll_env = getenv("KZ_RSX_POLL_US");
     const unsigned poll_us = poll_env ? (unsigned)atoi(poll_env) : 100u;
+    /* KZ_FRAME_CLOCK_WAIT (default 1 on Windows, 0 on Linux; 0 or 1 overrides): while the next tick is over 2.5 ms away
+     * the pause waits up to 1 ms on the FIFO walker's kick event (cellGcm_fifo_kick_wait: set by a dry fence poll, an
+     * SPU put, a new segment, and a PPU put store under upstream's PS3RECOMP_GCM_PPU_PUT_KICK=1) instead of the poll
+     * above. On Windows that poll is Sleep(0), which kept the thread at about 99 % of a core (OT4, 2026-12-22); with
+     * the wait, 36 % at 60 fps with the same fps and p99 (2026-12-23). frame_clock_wait.h holds the default. */
+#ifdef _WIN32
+    static const int clock_wait = kz_frame_clock_wait_on(getenv("KZ_FRAME_CLOCK_WAIT"), 1);
+#else
+    static const int clock_wait = kz_frame_clock_wait_on(getenv("KZ_FRAME_CLOCK_WAIT"), 0);
+#endif
+    if (clock_wait) fprintf(stderr, "[kz] frame clock waits on the FIFO kick event between ticks (KZ_FRAME_CLOCK_WAIT=0 polls)\n");
     for (;;) {
+        if (clock_wait && (long long)(next_tick - now_us()) > 2500) cellGcm_fifo_kick_wait(1);
+        else {
 #ifdef _WIN32
         Sleep(poll_us / 1000u);
 #else
         usleep(poll_us);
 #endif
+        }
         uint64_t now_t = now_us();
         ULONGLONG now = now_t / 1000;   /* ms, for the stats line */
         kz_tick_rate();
@@ -480,7 +508,15 @@ static DWORD WINAPI frame_clock(LPVOID)
         { static ULONGLONG next_tick_note;
           if (now >= next_tick_note) { next_tick_note = now + 100; kz_hang_tick(kz_window_minimized()); kz_players_sync(); } }
         kz_crash_test_hang_point();   /* KZ_CRASH_TEST=hang: this loop stops here for good */
-        if (g_kz_flip_hz != flip_seen && g_kz_flip_hz > 0) { flip_seen = tick_hz = g_kz_flip_hz; tick_us = (uint64_t)(1e6 / tick_hz); next_tick = now_t; phase_on = 0; }
+        if (g_kz_flip_hz != flip_seen && g_kz_flip_hz > 0) { flip_seen = tick_hz = g_kz_flip_hz; tick_us = (uint64_t)(1e6 / tick_hz); next_tick = now_t; phase_on = 0; lock30_on = 0; }
+        { const int armed = kz_flip_lock30_armed(lock30_mode, g_kz_tick_hz, flip_seen);
+          if (lock30_on && !armed) { tick_hz = flip_seen; tick_us = (uint64_t)(1e6 / tick_hz); next_tick = now_t; lock30_on = 0; }
+          if (!lock30_on && armed) {
+              kz_flip_lock30_start(&lock30, g_kz_tick_hz, now_t);
+              tick_hz = 2.0 * g_kz_tick_hz; next_tick = now_t; lock30_on = 1;
+              static int said;
+              if (!said++) fprintf(stderr, "[kz] flips at 30 fps follow the game clock, 60.000 Hz (KZ_FLIP_LOCK30=0: %g Hz)\n", flip_seen);
+          } }
         /* the phase lock: the game clock between 30 and 100 Hz (the 60 limit) */
         const int lock_hz = phase_margin > 0 && g_kz_tick_hz > 30 && g_kz_tick_hz < 100 ? g_kz_tick_hz : 0;
         if (phase_on && (double)lock_hz != tick_hz) { tick_hz = flip_seen; tick_us = (uint64_t)(1e6 / tick_hz); next_tick = now_t; phase_on = 0; }
@@ -501,9 +537,9 @@ static DWORD WINAPI frame_clock(LPVOID)
         static int flipped_this_tick = 0;
         if ((long long)(now_t - next_tick) >= 0) flipped_this_tick = 0;
         /* KZ_GUEST_VBLANK_HZ: the vblank interrupts the game itself sees, apart
-         * from the rate flips are shown at (KZ_VBLANK_HZ). Part of the game
-         * logic counts vblanks, so a 144 Hz display must not hand it 144 a
-         * second; default: the same as KZ_VBLANK_HZ. */
+         * from the rate flips are shown at (KZ_VBLANK_HZ). PSGL's flip wait
+         * counts them; no game logic does (pc_rates.h). Default: the same as
+         * KZ_VBLANK_HZ. */
         { static uint64_t gv_us = 1, next_gv; static double gv_hz = -2;
           if (g_kz_guest_vblank_hz < 0) { const char* e = getenv("KZ_GUEST_VBLANK_HZ"); g_kz_guest_vblank_hz = e && atof(e) > 0 ? atof(e) : 0; }
           if (gv_hz != g_kz_guest_vblank_hz) { gv_hz = g_kz_guest_vblank_hz;
@@ -535,10 +571,11 @@ static DWORD WINAPI frame_clock(LPVOID)
                 flipped_this_tick = cellGcm_flip_request_count() != before;
             }
             if (phase_on) { kz_flip_phase_tick(&phase, presented); next_tick = (uint64_t)phase.next; }
+            else if (lock30_on) { kz_flip_lock30_tick(&lock30, presented); next_tick = kz_flip_lock30_next(&lock30); }
             else next_tick += tick_us;
             fired++;
         }
-        if (fired >= 240) { next_tick = now_t; phase_on = 0; }   /* fell too far behind -- resync */
+        if (fired >= 240) { next_tick = now_t; phase_on = 0; lock30_on = 0; }   /* fell too far behind -- resync */
 
         /* KZ_STATS=1: one line every 2 s with the flips the guest asked for. */
         static int stats = -1;
@@ -622,10 +659,27 @@ static DWORD WINAPI frame_clock(LPVOID)
             uint32_t ticks = 0;
             { uint32_t p; memcpy(&p, vm_base + 0x828734u, 4); p = __builtin_bswap32(p);
               if (p && p < 0xF0000000u) { memcpy(&ticks, vm_base + p + 0x6C, 4); ticks = __builtin_bswap32(ticks); } }
-            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u\n", (unsigned long long)(now / 1000),
+            /* skin, since the start (native/skin_sync.h): frames that started with last frame's jm_gfx jobs left
+             * (busy), with skinning jobs among them (late), and simulated before those finished (stale); the time
+             * waited and the longest wait */
+            static const kz_skin_stats none{};
+            const kz_skin_stats* sk = kz_skin_stats_get ? kz_skin_stats_get() : &none;
+            /* uh: the GCM user handler's calls, fence waits, frames it left to the render thread, PSGL waits that wrote after
+             * 20 ms (psgl_label_wait.cpp); uhmax: its longest wait in these 2 s */
+            unsigned uh_c, uh_w, uh_d, uh_l, uh_max;
+            kz_user_handler_stats(&uh_c, &uh_w, &uh_d, &uh_l, &uh_max);
+            /* heap= is the host's allocator (heap_bytes.h); the game's own heap, rumble slots and level name
+             * (guest_heap.h) go at the end, level= last, so the parsers of the fields before keep working */
+            kz_guest_stats gst;
+            kz_guest_stats_read([](void*, uint32_t a) { uint32_t v; memcpy(&v, vm_base + a, 4); return __builtin_bswap32(v); },
+                                nullptr, &gst);
+            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u uh=%u/%u/%u/%u uhmax=%.1fms skin busy=%lu late=%lu stale=%lu wait=%llums maxwait=%uus gheap=%.1fMiB gtop=%.1fMiB rumble=%u/%u level=%s\n",
+                    (unsigned long long)(now / 1000),
                     cellGcm_flip_request_count(),
                     (int)(cellGcm_flip_written_count() - cellGcm_flip_request_count()),
-                    s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks);
+                    s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks, uh_c, uh_w, uh_d, uh_l, uh_max / 1e3,
+                    sk->busy, sk->late, sk->stale, (unsigned long long)(sk->wait_us_total / 1000), sk->wait_us_max,
+                    gst.in_use / 1048576.0, gst.top / 1048576.0, gst.rumble_count, gst.rumble_cap, gst.level);
             s_present_gap_max_us = 0; s_present_n = 0;
             next_stats = now + 2000;
         }
@@ -644,6 +698,16 @@ static DWORD WINAPI frame_clock(LPVOID)
                 flipped_this_tick = cellGcm_flip_request_count() != before;
                 if (flipped_this_tick && phase_on) { kz_flip_phase_reach(&phase, (double)now_us(), 0);
                                                      next_tick = (uint64_t)phase.next; }
+                if (flipped_this_tick && lock30_on) {
+                    kz_flip_lock30_reach(&lock30, now_us());
+                    next_tick = kz_flip_lock30_next(&lock30);
+                    /* the moves since the cadence started at 30 (flip_lock30.h): one, then none while the game holds 30 */
+                    static ULONGLONG next_say; static unsigned long long said_n;
+                    if (now >= next_say && lock30.anchors && lock30.anchors != said_n) {
+                        fprintf(stderr, "[kz] flip cadence moves at 30 fps: %llu\n", lock30.anchors);
+                        said_n = lock30.anchors; next_say = now + 10000;
+                    }
+                }
             }
             /* A flip reached after a tick that showed nothing (here or in that tick's own drain) missed its tick: at
              * the 60 limit it is shown by a tick fired on the next pass, not a whole tick later (flip_late.h). */
@@ -691,36 +755,37 @@ static void derive_vfs_root(const char* eboot)
     ppu_vfs_root = s_vfs_root;
 }
 
-/* The game reads data_ps3.psarc.edat as the player's RPCS3 installed it; the runtime decrypts it once with the
- * klicensee the game passes to sceNpDrmIsAvailable2 (about 36 s on an NVMe drive) and keeps the 3 GB plaintext in a
- * port folder, never beside the player's game files: $PS3_EDAT_CACHE, default <VFS root>/../edat-cache (work/edat-cache).
- * KZ_PREPARE_DATA=1 (default off): the install's "prepare the data" step; exit once the archive's plaintext is ready
- * and print "[kz] data ready: <path>" for tools/kzbuild.py. */
-static std::string s_edat_cache;
-
-static void edat_ready(const char* src, const char* dec)
-{
-    const char* base = src;
-    for (const char* q = src; *q; q++) if (*q == '/' || *q == '\\') base = q + 1;
-    if (strcmp(base, "data_ps3.psarc.edat") != 0) return;
-    printf("[kz] data ready: %s\n", dec);
-    fflush(stdout); fflush(stderr);
-    _exit(0);   /* the game's threads are mid-boot: no destructors, no saves */
-}
-
+/* Since 0.9.0 the runtime opens no encrypted file (patch 4023): the game reads the data_ps3.psarc the player's RPCS3
+ * made. The EDAT cache folder, its $PS3_EDAT_CACHE and the KZ_PREPARE_DATA step went with the decryption; the name is
+ * kept for the Windows cache folder below (tools/tests/test_vk_disk_cache.sh). */
 static void set_edat_cache()
 {
-    const char* e = getenv("PS3_EDAT_CACHE");
-    s_edat_cache = (e && *e) ? e : std::string(ppu_vfs_root) + "/../edat-cache";
-    edat_set_cache_dir(s_edat_cache.c_str());
-    const char* p = getenv("KZ_PREPARE_DATA");
-    if (p && p[0] == '1') edat_set_ready_hook(edat_ready);
 #ifdef _WIN32
     /* Windows sets no HOME: the Vulkan shader and pipeline caches (patches 2010, 2099) go beside edat-cache, in the
      * port's folder (work/vk-cache), which the uninstaller removes. $PS3RECOMP_VK_CACHE wins; Linux keeps
      * ~/.cache/ps3recomp-vk. */
     setenv("PS3RECOMP_VK_CACHE", (std::string(ppu_vfs_root) + "/../vk-cache").c_str(), 0);
 #endif
+}
+
+/* The install's prepare mode. KZ_KLIC_PIPE=<n> (default unset: a normal run) is set only by the install's data step
+ * (tools/kzbuild.py data), which starts the game once to prepare a disc package's data archive: <n> is the write end
+ * of a pipe that step made (a file descriptor on Linux, a HANDLE on Windows). When the game passes the key of its
+ * data_ps3.psarc.edat to sceNpDrmIsAvailable2 (patch 4024's hook), the key goes into that pipe, to the step that
+ * started this process, which hands it to the player's own RPCS3 to decrypt the archive; then the game stops. The key
+ * is written to no file and no log, and a value that is not a pipe (a log file, the console) is refused. The pipe is
+ * whatever the process that set the variable passed: the install step, or any program of the same user that sets it
+ * (KZ_BIN in the tests). Parsing, the check and the record: klic_pipe.h. */
+static intptr_t s_klic_pipe = -1;
+
+static void kz_klic_hook(const char* path, const uint8_t klic[16])
+{
+    const int r = kz_klic_on_key(s_klic_pipe, path, klic);
+    if (r > 0) return;   /* another file's key: not sent */
+    fprintf(stderr, r == 0 ? "[kz] prepare: the data archive's key went to the install step\n"
+                           : "[kz] prepare: the data archive's key could not be written to the install step\n");
+    fflush(stdout); fflush(stderr);
+    _exit(r == 0 ? 0 : KZ_EXIT_NO_DATA_KEY);   /* the game's threads are mid-boot: no destructors, no saves */
 }
 
 /* ---------------------------------------------------------------------------
@@ -887,10 +952,23 @@ int main(int argc, char** argv)
         printf("%s\n", KZ_VERSION_LINE);
         return 0;
     }
+    const int prepare = kz_klic_pipe_take(&s_klic_pipe);   /* klic_pipe.h */
 #ifdef _WIN32
     kz_log_setup();
 #endif
     fprintf(stderr, "[kz] %s\n", KZ_VERSION_LINE);   /* the first line of every log */
+    if (prepare < 0) {
+        fprintf(stderr, "[kz] prepare: KZ_KLIC_PIPE is not a pipe of the install step; nothing was sent\n");
+        return KZ_EXIT_USAGE;
+    }
+    if (prepare) {
+#ifndef _WIN32
+        signal(SIGPIPE, SIG_IGN);              /* a closed reader: the write fails and the game exits 79 */
+        prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);    /* no core dump and no ptrace of the process holding the key */
+#endif
+        sceNp_set_drm_hook(kz_klic_hook);
+        fprintf(stderr, "[kz] prepare: waiting for the game to pass the key of its data archive\n");
+    }
     /* The crash reports (crash_report.c): the unhandled-exception filter before ppu_run's ps3_stdio_init, whose own
      * filter goes over this one and calls it between its flushes. */
     kz_crash_install(KZ_VERSION_LINE);

@@ -1,9 +1,9 @@
 # Release criteria
 
-Project Vekta has no release and no release date. Versions below 1.0.0 are previews: **v0.x = preview**, published
-as GitHub pre-releases, each saying what is missing. **v1.0.0 = the whole campaign playable start to finish, on Linux
-and on Windows, at a steady 60 frames per second on the default settings.** This list, not a date, is what a release
-is measured against. The first preview will be v0.1.0.
+Project Vekta has no 1.0.0 release and no date for one. Versions below 1.0.0 are previews: **v0.x = preview**,
+published as GitHub pre-releases, each saying what is missing. **v1.0.0 = the whole campaign playable start to
+finish, on Linux and on Windows, at a steady 60 frames per second on the default settings.** This list, not a date,
+is what a release is measured against. The first preview was v0.1.0 (2026-10-31).
 
 ## Gates for a v0.x tag (preview)
 
@@ -37,6 +37,24 @@ is measured against. The first preview will be v0.1.0.
 5. **SHA256SUMS** published beside any file the release carries.
 6. **Tags are never moved**; a fix is a new tag.
 7. **Published as a pre-release** while the version is 0.x.
+8. **The install matrix passed** (from 0.9.0): the release candidate's Linux folder and Windows zip, installed clean
+   with each copy form the port accepts (`tools/install-matrix.py`'s scenarios: the game installed in the player's
+   RPCS3 from the Store and from the Trilogy disc, the US Trilogy and European disc folders, decrypted `.iso` images,
+   Store `.pkg` files with their `.rap`, an installed folder copied out, a disc listed in RPCS3's `games.yml`, and
+   decrypted files), in a folder with a space and an accent, are taken by the doors' one question (`oneq.py find`
+   answers, and `oneq.py check` on the copy answers `result=ok` and `block=0`) and reach the end of the compile in
+   the Linux containers and in the Windows virtual machine; every scenario that does not ends in a message that
+   says what to do, and none ends silently (no RESULT line or no install record). The machines have no GPU: the way
+   to the menu is checked on the machines that have one (gate 2). Run on the matrix host, one build at a time (it
+   holds the main checkout's `work/build.lock`, or `--lock FILE`): `tools/install-matrix.py --config FILE
+   --windows` (`--dry-run` first: it prints every command and starts nothing; the Windows VM is started only by
+   `--windows`, and shut down after its scenarios, also when the run is stopped, and seen off: forced off when it
+   stays on). The summary
+   (`work/install-matrix/<time>/summary.md`) goes into the release's pull request. A scenario the matrix could not
+   run (exit 3, a copy not configured) is checked by hand with the same steps, and the pull request says which.
+   CI's `hostile-path-linux` (the system's clang and the release folder's pinned Zig) and `hostile-path-windows` jobs
+   (every pull request) cover the folder name without the game: everything but the final link builds from a
+   stand-in lift (`tools/hostile-path-build.sh`).
 
 ## How a release is made
 

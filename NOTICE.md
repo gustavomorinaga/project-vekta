@@ -10,7 +10,7 @@ which is (c) Sony Interactive Entertainment and is not part of this repository.
 
 | Project | Author | Source | Licence | What was used |
 |---|---|---|---|---|
-| ps3recomp | Ned Heller (sp00nznet) and its contributors | <https://github.com/sp00nznet/ps3recomp> (submodule `third_party/ps3recomp`, pinned at release v0.19.0) | MIT ([licenses/ps3recomp-LICENSE.txt](licenses/ps3recomp-LICENSE.txt)) | the PPU and SPU lifters, the PS3 runtime and the HLE system libraries the port is built on; our changes are the patches in `port/patches/`, applied on top of that exact release |
+| ps3recomp | Ned Heller (sp00nznet) and its contributors | <https://github.com/sp00nznet/ps3recomp> (submodule `third_party/ps3recomp`, pinned at commit `e85647a3`: ps3recomp v0.20.0 and the two upstream merges after it) | MIT ([licenses/ps3recomp-LICENSE.txt](licenses/ps3recomp-LICENSE.txt)) | the PPU and SPU lifters, the PS3 runtime and the HLE system libraries the port is built on; our changes are the patches in `port/patches/`, applied on top of that exact commit |
 
 ## Other ports
 
@@ -72,25 +72,27 @@ Only when given to CMake: another FidelityFX FSR 3 build (`PS3RECOMP_FFX_DIR`; M
 BSD-3-Clause).
 They come from your system or toolchain; see [docs/BUILDING.md](docs/BUILDING.md). The release folders carry the
 pinned toolchain unmodified, each part with its own licence files: on Windows llvm-mingw (Apache-2.0 with LLVM
-exceptions, and the MinGW-w64 licences), CMake (BSD-3-Clause), Ninja (Apache-2.0, [licenses/Ninja-LICENSE.txt](licenses/Ninja-LICENSE.txt)), Python (PSF) and FFmpeg's LGPL
-build from BtbN/FFmpeg-Builds (served unchanged from this repository's `deps-ffmpeg-*` release, with FFmpeg's
-source for that build; [docs/dev/deps-mirror.md](docs/dev/deps-mirror.md)); on Linux [Zig](https://ziglang.org) (MIT, with the licences of the libc headers and
-libc++ it bundles), CMake, Ninja, SDL2's source and FFmpeg's LGPL shared libraries from BtbN/FFmpeg-Builds.
+exceptions, and the MinGW-w64 licences), CMake (BSD-3-Clause), Ninja (Apache-2.0, [licenses/Ninja-LICENSE.txt](licenses/Ninja-LICENSE.txt)), Python (PSF) and the port's own
+FFmpeg build (below); on Linux [Zig](https://ziglang.org) (MIT, with the licences of the libc headers and
+libc++ it bundles), CMake, Ninja, SDL2's source and the same FFmpeg build's shared libraries.
 
-FFmpeg's build in the release folders is BtbN's `lgpl-shared` build of autobuild-2026-11-16-15-29, configured with
-`--enable-version3`, so its libraries are under the **LGPL-3.0** (text in the build's `LICENSE.txt`). It has other
-libraries built into its DLLs and shared objects, each under its own licence: among them LAME, TwoLAME, libbluray,
-libssh, FriBidi, librsvg and Game_Music_Emu (LGPL), libzmq (MPL-2.0), and dav1d, libvpx, libaom, rav1e, SVT-AV1,
-OpenSSL, OpenH264, libass, HarfBuzz, FreeType and libxml2 (BSD-style, MIT, Apache-2.0 or FreeType licences). Their
-versions and sources are the ones BtbN's build scripts pin for that autobuild
-(<https://github.com/BtbN/FFmpeg-Builds>); FFmpeg's own source is in this repository's `deps-ffmpeg-*` release. A
-smaller FFmpeg build with only the decoders the game's movies need, and no external libraries, is planned to replace
-it.
+FFmpeg's build in the release folders is the port's own: FFmpeg 9.0.3 (<https://ffmpeg.org>) built by
+`tools/release/build_ffmpeg.py` with the pinned Zig (Linux) and llvm-mingw (Windows), with only what the game's movies
+need (the AVI demuxer, the MPEG-4 Part 2 and MP3 decoders and their parsers, libswscale and libswresample) and no
+other library built in. It is configured without `--enable-gpl`, `--enable-nonfree` or `--enable-version3`, so its
+libraries are under the **LGPL-2.1-or-later** (text in the build's `COPYING.LGPLv2.1`); the build reads the licence
+back from each library and refuses anything else. Its source, FFmpeg's own signed release tarball
+`ffmpeg-9.0.3.tar.xz`, and the script are in this repository's release
+[`deps-ffmpeg-9.0.3-vekta1`](https://github.com/gustavomorinaga/project-vekta/releases/tag/deps-ffmpeg-9.0.3-vekta1)
+beside the builds ([docs/dev/deps-mirror.md](docs/dev/deps-mirror.md)). Releases up to 0.8.2 carried BtbN's
+`lgpl-shared` build instead (LGPL-3.0, with other libraries built in), with its source in the release
+`deps-ffmpeg-n9.0.2-57-gd838f9f9ae`.
 
 RPCS3: the official RPCS3 build 0.0.43-20640 (<https://github.com/RPCS3/rpcs3>, GPL-2.0) is not in this repository
-nor in any release, and no RPCS3 code is used here. Only when the player chooses the game straight from the disc
-(`--disc`, `tools/release/rpcs3_disc.py`), it is downloaded from RPCS3's own GitHub releases on the player's PC,
-checked by SHA-256, and run as a separate program to install the player's package and decrypt its EBOOT.
+nor in any release, and no RPCS3 code is used here. Only when the player's copy is not in an RPCS3 of theirs (a disc
+copy, a `.pkg`, an `.iso`, a game folder copied from a PS3; `tools/release/rpcs3_disc.py`), it is downloaded from
+RPCS3's own GitHub releases on the player's PC, checked by SHA-256, and run as a separate program to install the
+player's package and decrypt its EBOOT and, where it is encrypted, its data archive.
 
 7-Zip: 7-Zip's `7zr.exe` 26.00 (<https://www.7-zip.org>, Igor Pavlov, GNU LGPL) is not in this repository nor in any
 release. Only on Windows, when the RPCS3 download above can be unpacked neither by Windows nor by a 7-Zip the player
@@ -114,10 +116,11 @@ is copied into them. Why the project is built this way: [docs/LEGAL.md](docs/LEG
 ## Rights holders
 
 - **Decryption.** This repository holds no keys, no decryptor for the game's executable (SELF) files and no
-  instructions for decrypting game or firmware files. The downloads include ps3recomp (MIT), whose EDAT reader carries
-  the EDAT format's fixed keys: it opens the disc package's data archive with the key the game itself passes to the
-  system at start, as a PS3 does. Anything else that needs decrypting is decrypted by the player's own RPCS3, from
-  the player's own copy. The port only reads the player's files; it never writes to them.
+  instructions for decrypting game or firmware files, and since 0.9.0 neither do the downloads: they include ps3recomp
+  (MIT) without its EDAT reader, its SDATA decryptor and its `tools/extract_jobmods.py`, the files that hold keys
+  (patch 4023), and the release scrub refuses a key-like constant in any file. What needs decrypting (the game's
+  EBOOT and data archive) is decrypted by the player's own RPCS3, from the player's own copy. The port only reads the
+  player's files; it never writes to them.
 - **Contact.** If you hold rights in material you believe is in this repository, report it privately through this
   repository's *Security* tab (*Report a vulnerability*). Every report is reviewed promptly, and anything identified
   as infringing is removed while it is checked.

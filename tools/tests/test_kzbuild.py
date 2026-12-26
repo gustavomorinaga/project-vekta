@@ -166,6 +166,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ppu = calls[2]
     check(ppu[2] == "func_0012,func_00AB" and ppu[3] is None, f"PPU_LIFT_NATIVE in file order, then line: {ppu[2:]}")
     check(ppu[1][ppu[1].index("-j") + 1] == "5" and "--setjmp" in ppu[1], f"the PPU lift's arguments: {ppu[1]}")
+    check("--lean-drain" in ppu[1], f"the PPU lift leaves out drains that never fire (patch 3049): {ppu[1]}")
     check(calls[5][3] == "ab05_spu_func_01F0" and calls[5][2] == "func_0012,func_00AB", "SPU_LIFT_NATIVE from SPU on")
     check(json.loads((root / "work" / "lift" / "analysis" / "seeds.json").read_text()) == ["0x10", "0x20"],
           "seeds.json: the seed lines without comments or blanks")
@@ -174,6 +175,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check(f'#define KZ_EBOOT_SHA256 "{hashlib.sha256(data).hexdigest()}"' in eid and
           f"#define KZ_EBOOT_SIZE {len(data)}LL" in eid,
           f"the lift writes gen/eboot_id.h with the size and SHA-256 of the EBOOT it lifted (eboot_check.h): {eid}")
+    (root / "work" / "argv.log").unlink()
+    kzbuild.cmd_lift(kzbuild.resolve(dict(env, KZ_LEAN_DRAIN="0"), root=str(root)), None)
+    ppu = [json.loads(line) for line in (root / "work" / "argv.log").read_text().splitlines()][2]
+    check("--lean-drain" not in ppu[1], f"KZ_LEAN_DRAIN=0 lifts with every drain: {ppu[1]}")
     (root / "work" / "argv.log").unlink()
     for d in ("flashmp3", "flashmp3_src"):   # an earlier version's lift of the firmware's MP3 decoder
         (root / "work" / "lift" / "spu" / d).mkdir(parents=True, exist_ok=True)
@@ -188,6 +193,65 @@ with tempfile.TemporaryDirectory() as tmp:
     check(not (root / "work" / "lift" / "gen" / "old_recomp_099.cpp").exists(),
           "a lift leaves no source of an earlier lift in work/lift/gen")
     check(not (root / "work" / "fw").exists(), "a lift removes the firmware libsre's work/fw of earlier versions")
+    # CO3: a lift cut short leaves the last complete lift in place, never half a folder
+    gen, spu = root / "work" / "lift" / "gen", root / "work" / "lift" / "spu"
+    (gen / "ppu_recomp_000.cpp").write_text("int whole;\n")
+    (spu / "spu_workloads.c").write_text("int whole;\n")
+    regcache = pt / "tools" / "ppu_regcache.py"
+    regcache.write_text("import sys\nsys.exit(1)\n")
+    try:
+        kzbuild.cmd_lift(e, None)
+        check(False, "a failing PPU step fails the lift")
+    except kzbuild.Fail:
+        pass
+    regcache.write_text(STUB)
+    check((gen / "ppu_recomp_000.cpp").read_text() == "int whole;\n" and not (gen / "old_recomp_099.cpp").exists()
+          and (spu / "spu_workloads.c").read_text() == "int whole;\n",
+          "a lift that failed half-way leaves the last lift's gen and spu as they were")
+    # the PPU half done, the SPU half failing: the new gen must not move in beside the old spu (a mixed lift)
+    bsw = pt / "tools" / "build_spu_workloads.py"
+    bsw.write_text("import sys\nsys.exit(1)\n")
+    try:
+        kzbuild.cmd_lift(e, None)
+        check(False, "a failing SPU step fails the lift")
+    except kzbuild.Fail:
+        pass
+    bsw.write_text(STUB)
+    check((gen / "ppu_recomp_000.cpp").read_text() == "int whole;\n"
+          and (spu / "spu_workloads.c").read_text() == "int whole;\n",
+          "a lift whose SPU half failed leaves the last lift's gen and spu, not the new gen beside the old spu")
+    kzbuild.cmd_lift(e, None)
+    check(not (gen / "ppu_recomp_000.cpp").exists() and (gen / "eboot_id.h").is_file() and
+          not (root / "work" / "lift" / "gen.new").exists() and not (root / "work" / "lift" / "spu.new").exists(),
+          "the next lift replaces both folders and leaves no gen.new or spu.new")
+
+    # CO3: where os.sync is missing (Windows) move_in flushes each file before it moves the folders in
+    src, dst = tmp / "mv.new", tmp / "mv"
+    (src / "sub").mkdir(parents=True)
+    (src / "sub" / "f.c").write_text("int x;\n")
+    dst.mkdir()
+    (dst / "old.c").write_text("")
+    flushed = []
+    real_sync, real_fsync = getattr(os, "sync", None), os.fsync
+    if real_sync:
+        del os.sync
+    os.fsync = lambda fd: flushed.append(fd) or real_fsync(fd)
+    try:
+        kzbuild.move_in((str(src), str(dst)))
+    finally:
+        os.fsync = real_fsync
+        if real_sync:
+            os.sync = real_sync
+    check(len(flushed) == 1 and (dst / "sub" / "f.c").read_text() == "int x;\n" and not (dst / "old.c").exists()
+          and not src.exists(), f"without os.sync each file is flushed, then the folder moves in: {flushed}")
+
+    # CO3: without KZ_JOBS, kzbuild.py run by hand takes firstrun.py's cap, not every core
+    sys.path.insert(0, str(ROOT / "tools" / "release"))
+    import firstrun
+    e2 = kzbuild.resolve(dict(base), root=str(root))
+    want = str(firstrun.jobs_for(firstrun.available_ram()))
+    check(kzbuild.jobs(e2) == want and e2["KZ_JOBS"] == want, f"jobs without KZ_JOBS: {kzbuild.jobs(e2)}, want {want}")
+    check(kzbuild.jobs(e) == "5", "KZ_JOBS still wins")
 
     # vfs
     game = files / "NPUA80856"
@@ -217,60 +281,184 @@ with tempfile.TemporaryDirectory() as tmp:
           "TROPHY.TRP").is_file(), "PARAM.SFO and TROPDIR are copied")
     check((u / "save.dat").read_text() == "mine", "a second run keeps the saves")
 
-    # vfs and data with only the installed game's data_ps3.psarc.edat (patch 4014: the game opens it itself)
+    # only the installed game's encrypted data_ps3.psarc.edat: refused (patch 4023: the port opens no .edat), named
     (game / "USRDIR").mkdir()
     (game / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0" + b"x" * 60)
-    env_edat = dict(env, KZ_PSARC=str(files / "none.psarc"))
-    e = kzbuild.resolve(env_edat, root=str(root))
-    sys.stdout = out = io.StringIO()
-    try:
-        kzbuild.cmd_vfs(e, None)
-    finally:
-        sys.stdout = so
-    check(os.path.samefile(u / "data_ps3.psarc.edat", game / "USRDIR" / "data_ps3.psarc.edat")
-          and not os.path.lexists(u / "data_ps3.psarc"), "edat: the .edat is linked, the old archive link removed")
-    check("kzbuild.py data" in out.getvalue(), f"edat: vfs says the movies come with the data step: {out.getvalue()}")
-    shutil.rmtree(u / "Movies")
-    shutil.rmtree(u / "Menu")
-    fake = tmp / "fake-kz1hd"
-    plain = files / "data_ps3.psarc"
-    fake.write_text("#!/bin/sh\n"
-                    'echo "$KZ_PREPARE_DATA $PS3RECOMP_VK_WINDOW $PWD" >> "$KZ_WORK/fake.log"\n'
-                    'mkdir -p "$KZ_WORK/edat-cache" && cp "$FAKE_PLAIN" "$KZ_WORK/edat-cache/0123456789abcdef.dec"\n'
-                    'echo "[kz] data ready: $KZ_WORK/edat-cache/0123456789abcdef.dec"\n')
-    fake.chmod(0o755)
-    e = kzbuild.resolve(dict(env_edat, KZ_BIN=str(fake), FAKE_PLAIN=str(plain)), root=str(root))
-    size0, sha0 = kzbuild.PSARC_SIZE, kzbuild.PSARC_SHA256
-    kzbuild.PSARC_SIZE, kzbuild.PSARC_SHA256 = plain.stat().st_size, kzbuild.sha256_file(plain)
-    sys.stdout = out = io.StringIO()
-    try:
-        kzbuild.cmd_data(e, None)
-        kzbuild.cmd_data(e, None)
-    finally:
-        sys.stdout = so
-    calls = (root / "work" / "fake.log").read_text().splitlines()
-    check(calls == [f"1 0 {root / 'work' / 'vfs'}"], f"data: one headless run from the run folder: {calls}")
-    check((u / "Movies" / "intro.avi").is_file() and "already prepared" in out.getvalue(),
-          f"data: the movies come out of the opened archive, and a second run does nothing: {out.getvalue()}")
-    (root / "work" / "edat-cache" / "data_ps3.psarc.ok").unlink()
-    kzbuild.PSARC_SHA256 = "0" * 64
-    sys.stdout = io.StringIO()
-    try:
-        kzbuild.cmd_data(e, None)
-        check(False, "data: an archive that is not the tested one is refused")
-    except kzbuild.Fail as err:
-        check("not the tested one" in str(err), str(err))
-    finally:
-        sys.stdout = so
-    kzbuild.PSARC_SIZE, kzbuild.PSARC_SHA256 = size0, sha0
+    (u / "data_ps3.psarc.edat").write_bytes(b"NPD\0")   # placed by an install up to 0.8
+    e = kzbuild.resolve(dict(env, KZ_PSARC=str(files / "none.psarc")), root=str(root))
+    for step in (kzbuild.cmd_vfs, kzbuild.cmd_data):
+        try:
+            step(e, None)
+            check(False, f"{step.__name__}: only the .edat is refused")
+        except kzbuild.Fail as err:
+            check("encrypted" in str(err) and "RPCS3" in str(err), f"{step.__name__}: names the RPCS3 routes: {err}")
     e = kzbuild.resolve(env, root=str(root))
-    sys.stdout = io.StringIO()
+    sys.stdout = out = io.StringIO()
     try:
         kzbuild.cmd_vfs(e, None)
+        kzbuild.cmd_data(e, None)
     finally:
         sys.stdout = so
     check(os.path.lexists(u / "data_ps3.psarc") and not os.path.lexists(u / "data_ps3.psarc.edat"),
-          "a decrypted data_ps3.psarc wins over the .edat (installs up to 0.4.0)")
+          "the decrypted data_ps3.psarc is placed, an .edat left by an older install removed")
+    check("nothing to prepare" in out.getvalue(), f"data: nothing to prepare: {out.getvalue()}")
+
+    # the disc package's .edat (licence type 3) with no archive yet: vfs places the .edat; data starts the built game
+    # (a stand-in) in its prepare mode, reads the key it sends over the pipe, gives it to RPCS3 (a stand-in) on its
+    # input, keeps the archive RPCS3 made and places it with its movies. The key is made at run time and no file
+    # under work/, nor the step's output, may hold it.
+    sys.path.insert(0, str(ROOT / "tools" / "release"))
+    import rpcs3_import   # noqa: E402
+    (game / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0" + (4).to_bytes(4, "big") + (3).to_bytes(4, "big")
+                                                         + b"x" * 60)
+    plain = tmp / "plain.psarc"
+    make_psarc(plain, {"/Movies/intro.avi": b"AVI1" * 100, "/levels/l1.core": b"core"})
+    import hashlib
+    real_psarc, real_rpcs3 = rpcs3_import.PSARC, kzbuild.data_rpcs3
+    rpcs3_import.PSARC = ("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat", plain.stat().st_size,
+                          hashlib.sha256(plain.read_bytes()).hexdigest())
+    side = tmp / "side"   # outside work/: what the stand-ins were told and saw
+    side.mkdir()
+    fake_game = side / "KZ1HD"
+    fake_game.write_text(f"""#!{sys.executable}
+import os, sys, time
+mode = os.environ["FAKE_GAME"]
+fd = int(os.environ["KZ_KLIC_PIPE"])
+def is_open(n):
+    try:
+        os.fstat(n)
+        return True
+    except OSError:
+        return False
+others = [n for n in range(3, 1024) if n != fd and is_open(n)]
+open({str(side / "game.txt")!r}, "w").write(repr(others) + " " + repr(sorted(k for k in os.environ
+                                                    if k in ("KZ_PTRACER", "PS3_TRACE_X", "RSX_DUMP"))))
+key = bytes.fromhex(open({str(side / "key")!r}).read())
+print("[kz] prepare: waiting", flush=True)
+u = os.path.join(os.environ["PS3_VFS_ROOT"], "PS3_GAME", "USRDIR")
+# as the game: it asks for the key only when it opens the .edat, and it opens data_ps3.psarc first when one is there
+if mode == "hang" or os.path.lexists(os.path.join(u, "data_ps3.psarc")) or \
+        not os.path.isfile(os.path.join(u, "data_ps3.psarc.edat")):
+    time.sleep(60)
+rec = {{"ok": b"KZK1" + key, "short": (b"KZK1" + key)[:19], "long": b"KZK1" + key + b"!", "tag": b"KZK2" + key,
+       "zero": b"KZK1" + bytes(16), "none": b""}}[mode]
+os.write(fd, rec)
+sys.exit(0 if mode == "ok" else 79)
+""")
+    fake_game.chmod(0o755)
+    fake_rpcs3 = side / "rpcs3"
+    fake_rpcs3.write_text(f"""#!{sys.executable}
+import shutil, sys
+print("Enter KLIC of data_ps3.psarc.edat", flush=True)
+tok = sys.stdin.readline().strip()
+print("read " + tok, flush=True)
+open({str(side / "rpcs3.txt")!r}, "a").write("run\\n")
+if tok == open({str(side / "key")!r}).read().upper():
+    shutil.copyfile({str(plain)!r}, sys.argv[-1] + ".unedat")
+""")
+    fake_rpcs3.chmod(0o755)
+    kzbuild.data_rpcs3 = lambda e: [str(fake_rpcs3)]
+    prep_psarc = root / "work" / "prep" / "data_ps3.psarc"
+    denv = dict(env, KZ_PSARC=str(prep_psarc), KZ_BIN=str(fake_game), KZ_DATA_TIMEOUT="3", KZ_PTRACER="1",
+                PS3_TRACE_X="1", RSX_DUMP="1")
+
+    def data_run(mode, key=None, vfs=True):
+        key = key or os.urandom(16).hex()
+        (side / "key").write_text(key)
+        if (side / "rpcs3.txt").exists():
+            (side / "rpcs3.txt").unlink()
+        e = kzbuild.resolve(dict(denv, FAKE_GAME=mode), root=str(root))
+        sys.stdout = out = io.StringIO()
+        err = None
+        try:
+            if vfs:
+                kzbuild.cmd_vfs(e, None)
+            kzbuild.cmd_data(e, None)
+        except kzbuild.Fail as x:
+            err = str(x)
+        finally:
+            sys.stdout = so
+        text = out.getvalue() + (err or "")
+        leaks = [str(f) for f in (root / "work").rglob("*") if f.is_file() and not f.is_symlink()
+                 and (key.encode() in f.read_bytes().lower() or bytes.fromhex(key) in f.read_bytes())]
+        check(not leaks and key not in text.lower(), f"{mode}: no copy of the key under work/ or in the output: {leaks}")
+        return err, text, (side / "rpcs3.txt").exists()
+
+    for mode in ("none", "short", "long", "tag", "zero", "hang"):
+        err, text, ran = data_run(mode)
+        check(err and ("did not pass the key" in err if mode == "hang" else "without passing the key" in err)
+              and not ran and not prep_psarc.exists(), f"{mode}: refused, RPCS3 never started: {err}")
+    check(os.path.lexists(u / "data_ps3.psarc.edat") and not os.path.lexists(u / "data_ps3.psarc"),
+          "while the archive is pending, vfs places the .edat (the game passes its key when it opens it)")
+    seen = (side / "game.txt").read_text()
+    check(seen == "[] []", f"the game inherits only the pipe's write end, and none of the trace or debug switches: {seen}")
+    kzbuild.data_rpcs3 = lambda e: [str(side / "wrong-rpcs3")]
+    (side / "wrong-rpcs3").write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.read()\n")
+    (side / "wrong-rpcs3").chmod(0o755)
+    err, text, ran = data_run("ok")
+    check(err and "did not make the data archive" in err and not prep_psarc.exists(), f"RPCS3 refuses the key: {err}")
+    kzbuild.data_rpcs3 = lambda e: [str(fake_rpcs3)]
+    err, text, ran = data_run("ok")
+    check(err is None and ran and prep_psarc.read_bytes() == plain.read_bytes(), f"the archive made: {err} {text}")
+    check(os.path.samefile(u / "data_ps3.psarc", prep_psarc) and not os.path.lexists(u / "data_ps3.psarc.edat")
+          and (u / "Movies" / "intro.avi").is_file(), "then placed in work/vfs with its movies, the .edat link removed")
+    check(not (root / "work" / "prep" / "in").exists(), "the copy RPCS3 read is removed")
+    check("read <key>" in (root / "work" / "prep" / "rpcs3-decrypt.log").read_text(),
+          "RPCS3's output is kept, with the key taken out")
+    err, text, ran = data_run("ok")
+    check(err is None and not ran and "nothing to prepare" in text, f"with the archive made: nothing to prepare: {text}")
+    prep_psarc.unlink()
+    # the archive moved away and the vfs step skipped as done (Windows, 2026-12-22): work/vfs still names the gone
+    # archive, or has nothing; the data step places the .edat again instead of waiting out KZ_DATA_TIMEOUT
+    for stale in ("archive", "nothing"):
+        if stale == "nothing":
+            prep_psarc.unlink(missing_ok=True)
+            if os.path.lexists(u / "data_ps3.psarc"):
+                os.remove(u / "data_ps3.psarc")
+        err, text, ran = data_run("ok", vfs=False)
+        check(err is None and ran and prep_psarc.read_bytes() == plain.read_bytes(),
+              f"data step on a vfs with {stale} left: the .edat placed again, the archive made: {err} {text}")
+    prep_psarc.unlink(missing_ok=True)
+    # KZ_PSARC outside work (the default, Game/data_ps3.psarc, when nothing names the archive): the step makes
+    # work/prep/data_ps3.psarc and saves it in work/paths.env, instead of failing after the build
+    (root / "work" / "paths.env").write_text(': "${KZ_GAME:=/g}"\n: "${KZ_PSARC:=/elsewhere/data_ps3.psarc}"\n')
+    denv["KZ_PSARC"] = str(side / "data_ps3.psarc")
+    err, text, ran = data_run("ok")
+    saved = kzbuild.read_paths_env(str(root / "work" / "paths.env"))
+    check(err is None and ran and prep_psarc.read_bytes() == plain.read_bytes() and not (side / "data_ps3.psarc").exists()
+          and saved == {"KZ_GAME": "/g", "KZ_PSARC": str(prep_psarc)},
+          f"KZ_PSARC outside work: made in work/prep and saved: {err} {saved}")
+    (root / "work" / "paths.env").unlink()
+    denv["KZ_PSARC"] = str(prep_psarc)
+    prep_psarc.unlink()
+    rpcs3_import.PSARC, kzbuild.data_rpcs3 = real_psarc, real_rpcs3
+
+    # data_rpcs3 itself: the disc route's pinned RPCS3 for a game it installed; else the RPCS3 route's record; else
+    # the RPCS3 folder the game is in
+    import rpcs3_disc   # noqa: E402
+    w = root / "work"
+    disc_game = w / "prep" / "disc" / "NPUA80856"
+    disc_game.mkdir(parents=True)
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(disc_game))) is None, "disc game, no pinned RPCS3 yet: None")
+    pinned = pathlib.Path(rpcs3_disc.rpcs3_dir(str(w))) / \
+        os.path.basename(rpcs3_disc.PIN["linux"][0])
+    pinned.parent.mkdir(parents=True)
+    pinned.write_text("")
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(disc_game))) == [str(pinned)], "disc game: the pinned RPCS3")
+    tree = tmp / "rpcs3tree"
+    (tree / "config").mkdir(parents=True)
+    (tree / "config" / "vfs.yml").write_text("")
+    (tree / "rpcs3").write_text("")
+    tgame = tree / "dev_hdd0" / "game" / "NPUA80856"
+    tgame.mkdir(parents=True)
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(tgame))) == [str(tree / "rpcs3")], "a game in an RPCS3 folder: its rpcs3")
+    (w / "prep" / rpcs3_import.EXE_RECORD).write_text(json.dumps([str(fake_rpcs3)]))
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(tgame))) == [str(fake_rpcs3)], "the RPCS3 route's record comes first")
+    (w / "prep" / rpcs3_import.EXE_RECORD).write_text(json.dumps([str(side / "gone")]))
+    check(kzbuild.data_rpcs3(dict(e, KZ_GAME=str(tgame))) == [str(tree / "rpcs3")], "a record whose program is gone: no")
+    (w / "prep" / rpcs3_import.EXE_RECORD).unlink()
+    shutil.rmtree(w / "prep" / "disc")
+    (game / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0" + b"x" * 60)
 
     # build, with stand-ins for CMake and Ninja
     bin_ = tmp / "bin"
@@ -296,17 +484,43 @@ with tempfile.TemporaryDirectory() as tmp:
           f"-DRECOMP_DIR={root / 'work' / 'lift' / 'gen'}" in log[0], f"cmake configures the port: {log[0]}")
     check(log[1] == f"ninja -C {root / 'work' / 'build'} -j 3", f"ninja builds with KZ_JOBS: {log[1]}")
 
-# data: the archive comes from edat_cache, whatever the game's ANSI-coded path line holds (#130)
-with tempfile.TemporaryDirectory() as td:
-    vfs = os.path.join(td, "A\u00e7\u00e3o e Aventura", "work", "vfs")
-    e = {"KZ_VFS": vfs}
-    want = os.path.join(td, "A\u00e7\u00e3o e Aventura", "work", "edat-cache", "5d50e98fb83bb881.dec")
-    garbled = "C:/Jogos/A\ufffd\ufffdo e Aventura/Vekta/work/vfs/../edat-cache/5d50e98fb83bb881.dec"
-    check(kzbuild.data_archive(e, garbled + "\r") == want, f"data_archive: {kzbuild.data_archive(e, garbled)}")
-    check(kzbuild.data_archive(e, "C:\\x\\edat-cache\\ab.dec") == os.path.join(os.path.dirname(want), "ab.dec"),
-          "data_archive takes a backslash path too")
-    check(kzbuild.data_archive(dict(e, PS3_EDAT_CACHE=td), garbled) == os.path.join(td, "5d50e98fb83bb881.dec"),
-          "data_archive follows PS3_EDAT_CACHE")
+# the pinned Linux build takes no library of the system through pkg-config (an installed libspirv-cross-c-shared ended
+# the link): kzbuild's own options, on a small project that asks pkg-config for one, also after a build that found it
+if os.name != "nt" and shutil.which("cmake") and shutil.which("pkg-config") and shutil.which("make"):
+    class Configured(Exception):
+        pass
+
+    def fake_run(argv, *a, **kw):
+        if argv[0] == "cmake":
+            raise Configured(argv)
+
+    real_run, real_defs = kzbuild.run, kzbuild.lift_defs
+    kzbuild.run, kzbuild.lift_defs = fake_run, lambda e: []
+    with tempfile.TemporaryDirectory() as tmp:
+        t = pathlib.Path(tmp)
+        try:
+            kzbuild.build_linux_pinned({"KZ_ROOT": str(ROOT), "KZ_WORK": str(t / "work"), "PATH": ""})
+            argv = []
+        except Configured as got:
+            argv = got.args[0]
+        finally:
+            kzbuild.run, kzbuild.lift_defs = real_run, real_defs
+        (t / "src").mkdir()
+        (t / "src" / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.16)\nproject(p NONE)\nfind_package(PkgConfig QUIET)\n"
+            "if(PkgConfig_FOUND)\n  pkg_check_modules(SYS QUIET kz-system-lib)\nendif()\n"
+            'if(PkgConfig_FOUND AND SYS_FOUND)\n  message(STATUS "took ${SYS_LIBRARIES}")\nendif()\n')
+        (t / "kz-system-lib.pc").write_text("Name: x\nDescription: x\nVersion: 1\nLibs: -lkz-system-lib\n")
+        opts = [x for x in argv if x.startswith("-D") and not x.startswith("-DCMAKE_TOOLCHAIN_FILE=")]
+
+        def configure(args):
+            r = subprocess.run(["cmake", "-G", "Unix Makefiles", "-S", str(t / "src"), "-B", str(t / "b"), *args],
+                               capture_output=True, text=True, env=dict(os.environ, PKG_CONFIG_PATH=str(t)))
+            return r.returncode, r.stdout + r.stderr
+        rc, said = configure([])
+        check(rc == 0 and "took kz-system-lib" in said, f"the small project finds the system's library: {said}")
+        rc, said = configure(opts)
+        check(opts and rc == 0 and "took" not in said, f"not with the pinned build's options: {said}")
 
 # the wrappers run kzbuild.py
 for script, cmd in [("lift.sh", "lift"), ("setup-vfs.sh", "vfs"), ("build.sh", "build"),

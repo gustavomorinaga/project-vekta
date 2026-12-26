@@ -18,7 +18,7 @@ program is translated to C++ ahead of time, compiled for x64, and given a PC sta
 
 ## The build, step by step
 
-1. `tools/ps3recomp-patched.sh` copies ps3recomp v0.19.0 (the submodule) and applies `port/patches/` in the order of
+1. `tools/ps3recomp-patched.sh` copies ps3recomp v0.20.0 (the submodule) and applies `port/patches/` in the order of
    `port/patches/series`. The submodule itself is never edited.
 2. `tools/lift.sh` reads your decrypted EBOOT: ps3recomp's loader lists its segments, imports and the functions its
    tables name; `find_functions.py` completes the list with the seeds in `re/function_seeds.txt`; the PPU lifter
@@ -40,15 +40,32 @@ itself and its vblank: the frame-rate limit on the PC page (30, 60, 120, 144, 16
 setting, and `KZ_TICK_HZ`, `KZ_VBLANK_HZ` and `KZ_GUEST_VBLANK_HZ` override them (`port/kz1hd/main.cpp`). The game runs
 at most one frame ahead of the screen. At the 60 limit a frame is shown on the next 1/60 s tick, and one that missed
 its tick is shown as soon as it is done, the ticks going on from there (`port/kz1hd/flip_late.h`; `KZ_FLIP_LATE=0`
-waits for the next tick instead). Logic tied to the frame rate was checked at 60 Hz (hints, movement, rate of fire); the
+waits for the next tick instead). At the 30 limit the ticks come at twice the game clock, 60.000 Hz, so a frame is
+shown every second tick with no drift against the game's 30.000 Hz clock (`port/kz1hd/flip_lock30.h`;
+`KZ_FLIP_LOCK30=0` uses the 59.94 Hz cadence instead; there a `KZ_VBLANK_HZ` below 100 counts only with
+`KZ_FLIP_LOCK30=0`). The ticks' phase moves off a flip that lands within 2 ms of a tick, only after a tick that showed
+nothing, so the title and menus, paced by the presents, keep one frame a tick; the moves are logged
+(`[kz] flip cadence moves at 30 fps`). Logic tied to the frame rate was checked at 60 Hz (hints, movement, rate of fire); the
 level scripts' `OnUpdate`, which the game calls once per frame and the scripts count in, runs 30 times per second of
 game time at every rate (`port/kz1hd/script_rate.h`); the
 limits of 120 and up are optional and experimental, with known problems ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+
+## Graphics interrupts
+
+The game's vblank, flip and user-command handlers run on a thread of their own, as on the PS3's graphics interrupt
+thread (`cellGcmHleSetIsrThread`, on in `port/kz1hd/stubs.cpp`). At the end of each frame the game writes a user
+command and, after it, a fence; the handler then waits for that fence before it starts the frame's post-processing
+jobs. PSGL's wait writes into the command buffer when the fence has not been reached yet, the same buffer the render
+thread is writing; a lock keeps the two apart only around the command and the fence. So on the interrupt thread the
+port waits for the fence first, without that lock, and PSGL's wait finds it reached; when it does not come within
+20 ms, the handler leaves the frame to the render thread, which queues it itself as the game does when the handler is
+late (`port/kz1hd/native_ppu/psgl_label_wait.cpp`, [dev/wws-jm-post.md](dev/wws-jm-post.md);
+`KZ_USER_HANDLER_WAIT=0` turns it off).
 
 ## Where to read more
 
 - [docs/dev/recomp-plan.md](dev/recomp-plan.md): the original plan and the reasoning behind it.
 - [docs/dev/port-journal.md](dev/port-journal.md): the dated journal of the port, from the first lift to the
   current state.
-- [docs/dev/](dev/): performance work, the ps3recomp v0.18.0 and v0.19.0 migrations, the Windows build, the WWS job manager and
+- [docs/dev/](dev/): performance work, the ps3recomp v0.18.0, v0.19.0 and v0.20.0 migrations, the Windows build, the WWS job manager and
   its post-processing jobs, data formats, the editions, the trophies, the launchers, and notes on other ports.

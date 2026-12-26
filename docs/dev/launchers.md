@@ -18,9 +18,13 @@ options and exit codes in [BUILDING.md](../BUILDING.md), "Starting from a launch
   (a decrypted `EBOOT.elf`, SHA-256 `c81aa91e35a76ff7d856095c392cee98bcc4b01879d7f13e5a389c6ee2d903fc` for the US
   edition, `e4fc4f13b1bd940f52c5df16f4cc4bf0af88e17f4c1d2276b877a62490c57f52` for the European one), `--psarc
   FILE`, `--rpcs3 [DIR]`, `--disc PATH` (the disc with no RPCS3 installed), or `KZ_GAME`, `KZ_EBOOT`, `KZ_PSARC`. They are kept in `work/paths.env` once the check
-  passes.
+  passes. A `--game DIR` with no `--eboot` is also passed to `firstrun.py` as `--rpcs3 DIR`; that pair (the same
+  folder twice) marks the game box, so a folder that is neither the game's nor RPCS3's is reported as "the game was
+  not found in that folder", and the one folder inside it that holds the game is used (`rpcs3_import.game_field`).
+  A game folder there with no RPCS3 that has the game says its EBOOT needs RPCS3 (exit code `NO_RPCS3`), not "not an
+  RPCS3 folder".
 - **The prepare step:** `scripts/prepare.cmd` and `scripts/prepare.sh` (`launch.py --prepare`). No window and no
-  question; `progress <0..1> <text>` lines; on a failure one `reason <text>` line at the end; exit 0 when built.
+  question; `progress <0..1> <text>` lines; on a failure one `Reason: <text>` line at the end; exit 0 when built.
   `--timeout SECS` stops it cleanly (the next run resumes). `--dlss accept` is the player's answer to NVIDIA's DLSS
   SDK licence, never given for them.
 - **The exit codes:** one table, `port/kz1hd/kz_exit.h`, for the exe and the launcher; `launch.py` reads it, and
@@ -37,8 +41,9 @@ options and exit codes in [BUILDING.md](../BUILDING.md), "Starting from a launch
   launchers offer it on Linux.
 - **`recomplauncher.json`** at the top of both folders (`tools/release/recomplauncher.py`, from
   `installer/recomplauncher.json`): the same contract in RecompLauncher's format 1. Its inputs are the game (one
-  required box: the installed folder, the disc's folder or its package, which `launch.py` sends the `--disc` way;
-  a required game input is what RecompLauncher counts as Easy Setup) and the optional decrypted EBOOT.
+  required box: a folder, a `.pkg` or an `.iso`, which `launch.py` passes to `firstrun.py --copy`, where
+  `tools/release/intake.py` names the copy and its route; a required game input is what RecompLauncher counts as Easy Setup) and the optional `.rap`
+  licence of a PlayStation Store package.
 - **How it was started:** the launcher tells the game `KZ_STARTED_BY` (the game's log has it as
   `[kz-sys] started-by:`, and the support package and the bug form take it from there): `recomplauncher` when
   `RECOMPLAUNCHER` or any `RECOMPLAUNCHER_*` variable is set (RecompLauncher sets `RECOMPLAUNCHER=1`,

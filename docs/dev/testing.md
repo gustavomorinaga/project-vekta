@@ -6,9 +6,16 @@ tool answers which question, and the machine's locks: [tooling.md](tooling.md); 
 ## Headless runs
 
 `PS3RECOMP_VK_WINDOW=0 tools/run.sh SECONDS LOG` runs the game with no window for SECONDS (default 60) from the run
-folder (`KZ_VFS`), with the per-wait diagnostic lines filtered out of LOG. SIGTERM is ignored by the game, so the
-script ends it with SIGKILL. `KZ_STATS=1` prints a `[kz-stats]` line every 2 s: flips, queued flips, the gap between
-flips, heap use and game ticks (60 flips and 120 ticks per 2 s = 60 fps on a 60 Hz game clock).
+folder (`KZ_VFS`), with the per-wait diagnostic lines filtered out of LOG. SIGTERM is ignored by the game, so the script
+ends it with SIGKILL. `KZ_STATS=1` prints a `[kz-stats]` line every 2 s: flips, queued flips, the gap between flips, the
+host malloc heap in MiB (`heap=`: the port's own allocator, on Windows the process's private bytes; not the game's heap)
+and game ticks (60 flips and 120 ticks per 2 s = 60 fps on a 60 Hz game clock), the GCM user handler's label wait (`uh=`
+and `uhmax=`, [wws-jm-post.md](wws-jm-post.md#the-user-handler-and-the-command-buffer-2026-11-28)), and at the end the
+game's own heap (`port/kz1hd/guest_heap.h`): `gheap=` its bytes in use (gHeap 0x12F9940 +0x450, whole chunks with
+headers, the 21 MiB RSX I/O block included), `gtop=` the size of its top chunk (the untouched tail of the 184 MiB; freed blocks below it are in neither),
+`rumble=` the rumble manager's slot count and capacity, and `level=` the current level's name (GamePlayInfo +0x0C,
+spaces and `=` written as `_`; `-` before there is one), always the last field. All are 0 until the game has set them
+up. `tools/perf/frametimes.py heap <log>` turns them into a table per level.
 
 Keep test runs away from your own saves: copy `work/vfs` to `work/vfs-test` and run with `KZ_VFS=work/vfs-test`.
 Delete the test save under `gamedata/dev_hdd0/home/00000001/savedata/NPUA80856` before a scripted run from the start:
@@ -45,9 +52,14 @@ which kinds fire where, and the host test: [crash-reports.md](crash-reports.md).
   line `[cellPad] N player(s), ...: port 0 <- slots ..., port 1 <- ...` shows each change.
 - `PAD_STICK="lx,ly,rx,ry,from,to"` holds the sticks in a time window; `PAD_MOUSE_POS`/`PAD_MOUSE_POS_FILE` simulate the
   mouse pointer in menus.
-- `KZ_DEBUG_MENU=1` adds the pause menu's Debug Options; its Next Level ends the level on the VICTORY screen.
-  `tools/menu-bg-check.sh [CYCLES]` uses it to check that the VICTORY background stays flat over several levels
-  (patch 2059; needs the game, a GPU and a display).
+- `KZ_DEBUG_MENU=1` adds the pause menu's Debug Options; its Next Level ends the level's current section on the
+  VICTORY screen (Level 1 has 4 sections; the last one plays the level's closing movie, then the level's VICTORY).
+  `tools/menu-bg-check.sh [LEVELS]` (default 2, about 17 minutes) uses it, driving the game through `PAD_FILE` from
+  what the log shows, to check that the pause and VICTORY backgrounds stay flat over several levels (patch 2059;
+  `tools/menu_bg_classify.py` judges only the frames dumped while one of them was open), that more than 8 movies
+  open (patch 3033) and that the quit reaches the main menu (needs the game, a GPU and a display).
+- `tools/movie-check.sh` decodes every stream of every movie with the pinned FFmpeg the way the game does (no GPU, no
+  game run; needs the game's files); `--win` builds the Windows checker to run beside the FFmpeg DLLs on Windows.
 - `KZ_DEBUG_GIVE="ChainGun:731:0,HandGrenade:3"` gives the player weapons once per level through the game's own
   `PLAYER:AddWeapon(name, ammo, secondary)` (the last one is held) and grenades after them with
   `PLAYER:PickupAmmo(name, count, 0)` (`port/kz1hd/debug_give.h`). `ChainGun` is Rico's M224-A3.
@@ -191,7 +203,8 @@ on a recorded route and reports the paired difference; routes recorded by playin
   (`ROUTE_SAVE`, a test `KZ_VFS`; it refuses `work/vfs`); `tools/perf/ab.sh <A> <B> <route> <n> <pairs> <out dir>`: A and
   B alternately, each run under `BENCH_LOCK` (`A_ENV`/`B_ENV` for a switch on one binary), then
   `tools/perf/ab_report.py`: per run fps, lows, p50/p99, the main thread's CPU per frame and the machine's load, and
-  B − A with a 95 % interval.
+  B − A with a 95 % interval over the pairs whose runs both replayed with an outcome the route registry
+  (`tools/perf/routes.tsv`) accepts; any other run fails the report (exit 1).
 - Native PPU functions: `KZ_NATIVE_VERIFY=1` checks them against their lifted bodies (with a `-DKZ_STORE_JOURNAL=ON`
   build for those with wide effects), `KZ_NATIVE_PSGL=0` turns the native PSGL ones off
   ([performance.md](performance.md)).
@@ -205,3 +218,16 @@ The draw engine keeps the converted vertices of repeated draws in GPU memory (pa
 `PS3RECOMP_ENG_VCACHE=0` converts every draw again, as before; `PS3RECOMP_ENG_VCACHE_STATS=1` prints the hit rate
 every 300 frames; `PS3RECOMP_ENG_VCACHE_VERIFY=1` converts every hit anyway and compares it with the stored copy byte
 for byte (`vertex cache verify: N hits checked, M differed`; a copy that differs is not drawn).
+
+## Host tests seen failing once
+
+Three host tests failed once on another machine and were not changed. What was tried (2026-12-11, NITRO: Ubuntu,
+GCC 13, clang, SDL 2.30), so the next failure starts from here:
+
+- `test_crash_report.sh` with clang: not reproduced in 27 runs (15 in a row, 12 four at a time beside the sanitizer
+  suite).
+- `test_vk_driver.sh` under GCC 16: GCC 13 passes. With `-Wformat-truncation=2` it warns on `rsx_vk_driver.h` lines
+  50 to 56, the `snprintf` into the test's deliberately small `tiny[4]` buffer, so GCC 16 probably warns there by
+  default and `-Werror` stops the build (inferred; GCC 16 not tried).
+- `test_pad_rawinput.sh` on Arch: passes with SDL 2.30. The failing machine probably had sdl2-compat over SDL 3
+  (inferred; not tried).

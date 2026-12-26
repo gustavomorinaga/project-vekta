@@ -120,10 +120,17 @@ EDITIONS = {
 
 def sfo_fields(path):
     """The text fields of a PARAM.SFO ({key: value}), or {} when the file is missing or not an SFO."""
-    out = {}
     try:
         with open(path, "rb") as f:
-            b = f.read(1 << 16)
+            return sfo_fields_bytes(f.read(1 << 16))
+    except OSError:
+        return {}
+
+
+def sfo_fields_bytes(b):
+    """sfo_fields of a PARAM.SFO's bytes (read from a disc image by tools/release/intake.py)."""
+    out = {}
+    try:
         if b[:4] != b"\x00PSF":
             return {}
         keys, data, n = struct.unpack_from("<III", b, 8)
@@ -132,7 +139,7 @@ def sfo_fields(path):
             if fmt in (0x0004, 0x0204):   # utf-8 text (0x0404 is an integer)
                 k = b[keys + ko:b.index(b"\x00", keys + ko)].decode("ascii", "replace")
                 out[k] = b[data + do:data + do + length].split(b"\x00")[0].decode("utf-8", "replace")
-    except (OSError, ValueError, struct.error):
+    except (ValueError, struct.error):
         return {}
     return out
 
@@ -168,8 +175,9 @@ def edition_of(title):
 # file, and no other byte differs (with the word put back the SHA-256 is the EU edition's, EDITIONS above).
 PROC_PARAM_TYPE = 0x60000001
 PROC_PARAM_MAGIC = 0x13BCC5F6
-# The EU EBOOT's SDK version (measured as above). ASSUMPTION: the US EBOOT's is the same (not measured: no US copy
-# was at hand). Nothing rests on it: a file is only taken when its SHA-256, with this word in place, is the tested one.
+# The SDK version of both tested EBOOTs: the EU one's measured as above, the US one's (NPUA80856, the SHA-256 in
+# EDITIONS) measured 2026-12-11 with sdk_version_at: 0x00410001 at file offset 0x5AC38C. Nothing rests on it: a file
+# is only taken when its SHA-256, with this word in place, is the tested one.
 SDK_VERSION = 0x00410001
 
 
@@ -311,12 +319,16 @@ def header(rows):
 NOT_ADDRESSES = {
     "port/kz1hd/main.cpp": {0x10000},                                     # a page size
     "port/kz1hd/native/6b71.c": {0x10000},                                # an SPU local-store bound
+    "port/kz1hd/guest_heap.h": {0x10000},                                 # a bound on the rumble slot count
     "port/kz1hd/native/flashmp3.c": {0x40000, 0x10600, 0x10000, 0x10010, 0x103E0, 0x10460, 0x10480},   # SPU ELF layout
     "port/kz1hd/native/jm.c": {0x10000, 0xF1000},
+    "port/kz1hd/native/skin_sync.h": {0x10000},                           # the guest address floor, a ticket bound
     "port/kz1hd/native/mlaa_ref.c": {0x7FFFF},                            # a mask                         # a size, guest bound; an RSX IO offset
     "port/kz1hd/native_ppu/hud.cpp": {0x10000},                           # a stack span
     "port/kz1hd/native_ppu/psgl_vp.cpp": {0x81E9C, 0x41FF0, 0x41EF8, 0x41478, 0x41FF4, 0x141EFC, 0x441EFC, 0x341EFC,
                                           0x30FFFF, 0x20FFFF, 0x3FFFC, 0x10000},   # RSX method headers, masks, a size
+    "port/kz1hd/native_ppu/cg_skip.h": {0x3FFFFF, 0x0004630C, 0x00046188, 0x00086300, 0x000CA304, 0x0010A400, 0x0008A400},   # a mask, RSX method headers
+    "port/kz1hd/native_ppu/cg_skip.cpp": {0x3FFFFF},                      # a mask
     "port/kz1hd/native_ppu/verify.cpp": {0x100000},                       # a stack span
     "port/kz1hd/native_ppu/clock.cpp": {0x540000},   # r4/r5 as the game leaves them: lis 0x54 in both editions
     "port/kz1hd/stubs.cpp": {0x21D20},                                    # an SPU local-store address

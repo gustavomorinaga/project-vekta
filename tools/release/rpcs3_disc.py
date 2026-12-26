@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The game straight from the disc, with no RPCS3 installed: the official RPCS3, downloaded at a pinned version and
 checked by SHA-256, installs the Killzone HD package of the player's own Killzone Trilogy disc (PS3_EXTRA) into a
-folder of the port with no window, then decrypts a copy of its EBOOT (rpcs3_import.decrypt), as "Use my RPCS3
-install" does with the player's own RPCS3.
+folder of the port with no window, then decrypts a copy of its EBOOT (rpcs3_import.decrypt), as "Use my RPCS3 install"
+does with the player's own RPCS3. The package's data_ps3.psarc.edat (licence type 3) needs the key the game passes
+when it starts: it is decrypted by the same RPCS3 in the install's data step, after the build (tools/kzbuild.py data;
+`pending=key`; on Windows RPCS3 runs in a hidden console, rpcs3_import.py's docstring says how).
 
     tools/release/rpcs3_disc.py --find    --disc PATH [--out FILE]
     tools/release/rpcs3_disc.py --prepare --disc PATH --work DIR [--rpcs3-exe EXE] [--out FILE]
@@ -15,7 +17,7 @@ and a copy whose EBOOT.BIN was signed again for an older system software: its EB
 the SDK version word, which is put back in the copy kept (rpcs3_import.decrypt, edition_map.resigned_eboot).
 Results are `key=value` lines, as rpcs3_import.py's (UTF-8 with a BOM in --out):
   --find     status=ok|problems, pkg=, problem=code|text
-  --prepare  status=ok|problems|failed, pkg=, game=, edat=, eboot=, psarc= (the EU disc), exe=, problem=code|text
+  --prepare  status=ok|problems|failed, pkg=, game=, edat=, eboot=, psarc=, pending=, exe=, problem=code|text
              (problems: the package or the free space was refused before anything was downloaded or written)
 Exit 0 when status=ok.
 
@@ -85,32 +87,33 @@ PIN = {
 }
 INSTALL_TIMEOUT = 15 * 60   # 34 s on a ~115 MB/s hard disk, 6 s on an SSD (2026-11-19)
 GRACE = 20                  # RPCS3 still running this long after the files are all there is ended
-NEED_FREE = 4 * 1024 ** 3   # the installed game (3.2 GB) and the decrypted EBOOT, with room to spare
+NEED_FREE = 7 * 1024 ** 3   # the installed game (3.2 GB), the decrypted EBOOT and data archive (3.1 GB), with room
 RESULT_LINE = re.compile(r"Successfully installed|Cannot install|Failed to install|Partially installed|"
                          r"size mismatch|Aborted installation", re.I)
 
 HELP = {
     "no_pkg": "No Killzone HD package was found there. Pick the disc's folder (the one with PS3_EXTRA in it) or the "
               "package itself (PS3_EXTRA/.../DATA000.PKG).",
-    "iso": "A disc image (.iso) is not opened here. Open it with your system (double-click on Windows, or mount it "
-           "on Linux) and pick the folder it shows.",
+    "iso": "A disc image (.iso) is not opened here: answer \"Where is your game?\" with the .iso itself, which is "
+           "read without mounting it.",
     "not_pkg": "That file is not a PS3 package of Killzone HD (NPUA80856).",
-    "eu_pkg": "That is the European Killzone HD package (NPEA00418). This route installs only the US Killzone Trilogy "
-              "disc's package so far: install yours in your own RPCS3 (a PlayStation Store copy with its licence) "
-              "and choose \"Use my RPCS3 install\".",
+    "eu_pkg": "That is the European Killzone HD package (NPEA00418). It needs its licence file (.rap). Put the .rap in "
+              "the same folder as the .pkg, named EP9000-NPEA00418_00-GKILLZONE1000001.rap, then answer \"Where is "
+              "your game?\" again. Or install it in your RPCS3, then start again: it is found by itself.",
     "eu_disc_raw": "The files of this European disc copy are still encrypted as they are on the disc (its EBOOT.BIN or "
                    "data_ps3.psarc does not start as the game reads it). The port needs a copy of the disc's files "
                    "as the game reads them: docs/GETTING-FILES.md.",
     "eu_disc_files": "This European disc copy is not the one the port was made from: PS3_GAME/USRDIR/EBOOT.BIN or "
                      "data_ps3.psarc is missing or its size differs. Copy the disc again.",
-    "psn_pkg": "That is the PlayStation Store package of Killzone HD: it needs your licence, which only your own "
-               "RPCS3 has. Install it in RPCS3 and choose \"Use my RPCS3 install\".",
+    "psn_pkg": "That is the PlayStation Store package of Killzone HD. It needs its licence file (.rap). Put the .rap in "
+               "the same folder as the .pkg, named UP9000-NPUA80856_00-GKILLZONE1000001.rap, then answer \"Where is "
+               "your game?\" again.",
     "bad_pkg": "The package is not the Killzone Trilogy disc's (its size or SHA-256 differs): the disc copy may be "
                "damaged. Copy it from the disc again.",
-    "no_space": "Not enough free space in the install folder: about 4 GB more is needed for the game installed from "
+    "no_space": "Not enough free space in the install folder: about 7 GB more is needed for the game installed from "
                 "the disc.",
     "download": "The official RPCS3 could not be downloaded from RPCS3's GitHub releases. Check the connection and "
-                "try again, or install the game in your own RPCS3 and choose \"Use my RPCS3 install\".",
+                "try again, or install the game in your own RPCS3, then start again: it is found by itself.",
     "bad_download": "The RPCS3 download is not the pinned file (its size or SHA-256 differs); it was deleted. Try "
                     "again later.",
     "unpack": "The RPCS3 download could not be unpacked, neither by Windows nor by 7-Zip (the log names each try). "
@@ -137,6 +140,14 @@ def sha256(path):
 
 
 # ---------------------------------------------------------------------------------------------- the package
+def is_disc(path):
+    """The Killzone Trilogy disc or its package (DATA000.PKG), or the European disc's copy, rather than an installed
+    game, a Store package with its licence or an RPCS3 folder: intake.is_disc, the one rule every entry door uses
+    (launch.py's game box and firstrun.py's questions send it this way, prepare)."""
+    import intake   # here: intake imports this module
+    return intake.is_disc(path)
+
+
 def pkg_content_id(path):
     """The content ID in a PS3 package's header, or None when the file is not one."""
     try:
@@ -529,9 +540,10 @@ def install(exe, pkg, prep, log=None, timeout=INSTALL_TIMEOUT, grace=GRACE, poll
 
 # --------------------------------------------------------------------------------------------------- together
 def prepare(work, disc, exe=None, log=None, step=None):
-    """find_pkg, check_pkg, fetch, install, then rpcs3_import.decrypt of the installed EBOOT.BIN into work/prep.
-    -> {"status": ok|problems|failed, "pkg", "game", "edat", "eboot", "exe", "problems"}. An install already made
-    (prep/disc/NPUA80856 checked) and an EBOOT.elf already decrypted are kept."""
+    """find_pkg, check_pkg, fetch, install, then rpcs3_import.decrypt of the installed EBOOT.BIN and
+    data_ps3.psarc.edat into work/prep. -> {"status": ok|problems|failed, "pkg", "game", "edat", "eboot", "psarc",
+    "exe", "problems"}. An install already made (prep/disc/NPUA80856 checked) and copies already decrypted (checked by
+    SHA-256) are kept."""
     log = log or (lambda line: None)
     eu_game = find_eu_disc(disc) if os.path.isdir(disc) else None
     if eu_game:
@@ -571,12 +583,14 @@ def prepare(work, disc, exe=None, log=None, step=None):
             res["problems"] = probs
             return res
     res["game"], res["edat"] = game, os.path.join(game, "USRDIR", "data_ps3.psarc.edat")
-    eboot = os.path.join(prep, imp.EBOOT[1])
-    if not (os.path.isfile(eboot) and imp.sha256(eboot) == imp.EBOOT[3]):
-        if step:
-            step(1, 2, imp.EBOOT[1])
-        try:
-            d = imp.decrypt(exe, [(os.path.join(game, "USRDIR", imp.EBOOT[0]), imp.EBOOT)], prep, log=log)
+    eboot, psarc = os.path.join(prep, imp.EBOOT[1]), os.path.join(prep, imp.PSARC_NAME)
+    want = [] if os.path.isfile(eboot) and imp.sha256(eboot) == imp.EBOOT[3] else \
+        [(os.path.join(game, "USRDIR", imp.EBOOT[0]), imp.EBOOT)]
+    # The package's .edat (licence type 3) needs the key the game passes when it starts: made in the data step
+    pending = not os.path.isfile(psarc)
+    if want:
+        try:   # the step lines name each file RPCS3 decrypts, after the install
+            d = imp.decrypt(exe, want, prep, log=log, step=step and (lambda i, n, name: step(1 + i, 1 + n, name)))
         finally:   # RPCS3's own lines name the package's licence: not kept (rpcs3_import keeps them for its route)
             try:
                 os.remove(os.path.join(prep, "rpcs3-decrypt.log"))
@@ -585,13 +599,16 @@ def prepare(work, disc, exe=None, log=None, step=None):
         if not d["ok"]:
             res["problems"] = d["problems"]
             return res
-    res["eboot"], res["status"] = eboot, "ok"
+    res["eboot"], res["psarc"], res["status"] = eboot, psarc, "ok"
+    if pending:
+        res["pending"] = "key"
+        log("rpcs3: the game's data archive needs the key the game passes when it starts: it is made after the build")
     return res
 
 
 def lines(res):
     out = [f"status={res['status']}"]
-    for k in ("pkg", "game", "edat", "eboot", "psarc"):
+    for k in ("pkg", "game", "edat", "eboot", "psarc", "pending"):
         if res.get(k):
             out.append(f"{k}={res[k]}")
     if res.get("exe"):

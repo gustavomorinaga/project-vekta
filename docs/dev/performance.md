@@ -43,6 +43,8 @@ over a day (Level 7 141.8 in the morning, about 119 at night, the same binary): 
 | The lock line shared with the SPUs waits by reading, with a pause, instead of repeated exchanges (`SPU_LOCKLINE_XCHG=1` restores the old way) | patch 0108, `spu_coherency.c` | 129.9 to 131.0 fps (alternating A/B, Level 7) |
 | Inline memory stores only in the 80 functions that store the most (`tools/inline_hot_stores.py`, applied by the lift) | port | 131.5 to 136.8 fps (alternating A/B, Level 7); all 277 of the profile: the same (137.0 against 137.1) |
 | A converted-vertex cache: draws the game repeats unchanged (about 70 %) reuse their converted vertices in GPU memory (`PS3RECOMP_ENG_VCACHE=0` restores the old way) | patches 2062, 2063 (v0.19.0, after ps3recomp PR #718) | RSX thread 0.5 to 0.6 ms less per frame (13 to 15 %), the whole process 4 to 7 % less CPU on the Level 7 and Level 1 routes; fps the same, since the main thread is the limit (2026-11-10) |
+| The trampoline check (`DRAIN_TRAMPOLINE`) only after a direct call to a function that can return with one pending: 66,667 of 80,476 checks left out, 2.6 MB less code (`--lean-drain`; `KZ_LEAN_DRAIN=0` at lift time keeps them all) | patch 3049 | fps +2.2 % and +1.1 %, main thread -2.3 % and -2.0 % (Level 1 routes at 144 and 60 Hz); +0.7 % on the yard at 60 Hz, none measurable at 144 Hz (NITRO, 3 pairs each, 2026-12-20; "Lifter code generation" below) |
+| Cg uniform sets that repeat the parameter's last value are skipped: the vertex setters run natively, and a fragment set equal to its shadow writes nothing to the program's microcode (`native_ppu/cg_skip.cpp`, `cg_skip.h`; `KZ_CG_SKIP=0` restores) | port | 94.2 to 98.1 fps, main thread 8.79 to 8.44 ms a frame (Level 1 route, 5 pairs, 2026-12-18); Canyon Crossing with bots 125.6 to 133.4 fps (one pair) |
 
 On ps3recomp v0.18.0 every guest store is inline already (upstream #573/#574), so `inline_hot_stores.py` no longer
 runs.
@@ -55,6 +57,10 @@ Each item was measured in alternating A/B on the same executable, unless noted, 
 - Inline memory stores in all the translated code, even with only the range and bitmap test: −3 % (6 MB more code
   costs more than the call). Tried twice. Only in the hot functions it gives +4 % (above).
 - `preserve_most` on the `vm_write*` functions: no gain.
+- Branches to another fragment as guaranteed tail calls (clang's `musttail`) instead of trampoline hand-offs, on
+  top of patch 3049 (542 sites; 679 more drain checks then go): -0.17 % [-1.6, +1.2 %] on `fase1-082`, +2.8 %
+  [-1.0, +6.6 %] on `fase1-082-60rb` with the runs on different outcomes (the two on the same one: 94.3 and 94.4 fps;
+  NITRO, 3 pairs each, 2026-12-20). Not kept.
 - Inline loads as `volatile` without the alignment branch: slower.
 - Conditional stores of `g_spu_coh_armed` (cache contention): no gain.
 - A direct table for indirect calls instead of the hash: no gain.
@@ -235,6 +241,105 @@ cost about 5 us each, mostly PSGL's per-draw setup (`func_00054FFC`: `glDrawElem
 and damage, so it is not cosmetic) 0.5 to 1.0 ms, the object movers (`func_00287FB0`) 0.2 to 0.65 ms. Nothing in
 the main loop `func_0021AB28` runs at a fixed 30 Hz: at 144 Hz every update runs once a frame.
 
+## NITRO baseline, 2026-12-11
+
+The base numbers for v0.9.0's A/B tests on the second test machine ("NITRO": a laptop, i7-13620H, RTX 4050 Laptop
+6 GB, NVIDIA driver 595.112.07, on AC power at every start), the v0.8.2 binary (commit 47262ff, sha256 `4ead23e02cf8`),
+headless (1280x720 internal), the game pinned to cores 0-3, the package at or below 72 C at every start (checked below
+75 C before each queue step; the runs inside `ab.sh` were checked afterwards from the temperature log), the warm
+pipeline cache. Docker's VM ran alongside (10 to 26 % of a core). Every run has its `.run.json` beside its log (the
+tools' commit, the binary hash, the GPU and driver). Seven were taken with the tools' tree dirty
+(`aa-fase1-082-60rb/06-B` and `aa-patio9-082-144rb/01-A` to `06-B`): the uncommitted `routes.py` change of the exact
+replay fix, which only judges logs; the binary hash is the same. The numbers are from `tools/perf/ab_report.py --json` and
+`tools/perf/frametimes.py --json`. Only pairs on this machine compare with these; they do not compare with the
+desktop's numbers above.
+
+Route replays (`tools/perf/ab.sh`, the same binary as A and B, 3 pairs per route, every run accepted by the route
+registry; [perf-bench.md](perf-bench.md)). A route replay is a timedemo: it runs as fast as the machine allows at the
+route's game clock, so the 60 Hz routes also run above 60 fps. CPU is per presented frame.
+
+| Route | fps (mean, range of 6) | 1 % low | p50 / p99 ms | main thread | all threads | A/A, B - A fps (95 %) | Runs |
+|---|---|---|---|---|---|---|---|
+| `fase1-082` (Level 1, 144 Hz) | 108.8 (108.1-109.4) | 57.8 | 9.10 / 15.92 | 8.73 ms (95 %) | 21.3 ms | -0.27 [-2.26, +1.72] | `aa-fase1-082/01-A` to `06-B` |
+| `fase1-082-60rb` (Level 1, 60 Hz) | 84.7 (83.5-87.8) | 46.6 | 13.83 / 19.83 | 10.02 ms (88 %) | 27.6 ms | +1.27 [-4.00, +6.54] | `aa-fase1-082-60rb/01-A` to `06-B` |
+| `patio9-082-144rb` (chapter 9 yard, 144 Hz) | 135.6 (133.7-139.7) | 80.8 | 7.04 / 11.05 | 6.66 ms (91 %) | 16.3 ms | -1.37 [-6.30, +3.56] | `aa-patio9-082-144rb/01-A` to `06-B` |
+| `patio9-082-60rb` (chapter 9 yard, 60 Hz) | 126.5 (125.9-127.2) | 64.8 | 6.96 / 14.00 | 6.35 ms (81 %) | 15.4 ms | -0.07 [-1.43, +1.30] | `aa-patio9-082-60rb/01-A` to `06-B` |
+
+Each A/A found no difference: every interval holds 0, for fps, the 1 % low, p50 and the main thread's and all
+threads' CPU per frame. The played 60 Hz recording (`fase1-082-60`) and its rebase, alternating on AC, ran at 84.5,
+83.9 and 84.0 fps against 83.7, 87.5 and 84.6 (`ab_report.py --json` of each folder; the recording's replays end loose,
+so the report rejects them and gives no pairs). The 87.5 fps run took the lighter `rng@1193` outcome (p99 14.30 ms
+against 20.64 to 20.83 in the other five); the other two (83.7, 84.6) bracket the recording's 83.9 to 84.5: the rebase
+is not slower.
+
+Two views (Battlefields, Team Deathmatch, Canyon Crossing, the menu's default bots, `fps_limit=144`, headless, 100 s
+with both views turning; a local split-screen driver, not in the repository). Two runs each, alternating:
+
+| Views | fps | 1 % low | p50 / p99 ms | busiest thread | Runs |
+|---|---|---|---|---|---|
+| one | 104.6 / 106.4 | 70.7 / 71.9 | 9.91, 9.07 / 13.04, 12.96 | 96 % | `v-1P-a`, `v-1P-b` |
+| two | 77.4 / 78.8 | 55.9 / 55.0 | 12.96, 12.76 / 17.00, 16.99 | 98 % | `v-2P-A1`, `v-2P-A2` |
+
+Profiles (`KZ_PROF_STACK=1`, 30 s, per frame, with the frame count estimated as the run's fps times 30 s, not
+counted; the route profiles start 60 s into the replay): the second
+view takes the main thread from 9.30 to 12.44 ms (world drawing `func_0017FB14` 5.89 to 7.80 ms, HUD `func_00226B20`
+0.63 to 0.90 ms) and the RSX thread from 6.09 to 8.40 ms (`p-1P`, `p-2P`). In Level 1's fight the main thread takes
+8.30 ms (world drawing 4.21, skinned meshes `func_001A30A4` 2.66) and the SPURS worker 5.18 ms (`prof/l1-144`); in the
+chapter 9 yard the main thread takes 5.74 ms (world drawing 2.15, the characters' animation pass `func_001B55F0` 1.26)
+(`prof/yard-144`).
+
+Canyon Crossing in a 2560x1440 window (2026-12-12, the same 0.8.2 binary, sha256 `4ead23e02cf8`, driver 595.112.7,
+cores 0-3, on AC; Battlefields, Team Deathmatch, the menu's maximum bots, `fps_limit=144`, 90 s measured after spawn; runs
+`nitro-m2c` and `nitro-m2d`, each with its `run.run.json`):
+
+| Run | fps | 1 % low | p50 / p99 ms | Frames over 2x p50 | Draws | Main thread | GPU | Peak package temperature |
+|---|---|---|---|---|---|---|---|---|
+| nitro-m2c | 114.0 | 65.8 | 8.12 / 13.92 | 24 | 558 | 96 % | 55 % | 85 C |
+| nitro-m2d | 100.5 | 52.7 | 8.95 / 17.09 | 84 | 503 | 96 % | 49 % | 86 C |
+
+The first run matches the two runs of 2026-12-10 without a manifest (110.6 and 112.5 fps). The second is about 12 % lower,
+with more long frames and fewer draws on screen. The run itself does not say why (the main thread is at 96 % in both; the
+desktop was not checked for other activity during the runs). Treat this map's number as a range of 100 to 114 fps until more pairs are taken.
+
+Not measured here: the `prof1` spot with 13 bots and Level 7.
+
+## Lifter code generation, 2026-12-20
+
+Plan item OT10: another ps3recomp port gained from live-register analysis, tail calls, inlining small functions and
+faster VMX. Here the lifted code had 80,476 trampoline checks (`DRAIN_TRAMPOLINE` after every call) and about 5,900
+small leaf functions (no call, 16 lines of C or fewer). Live registers are already the work of `ppu_regcache.py`
+(the compiler drops the dead reloads it leaves), and ThinLTO, which would inline the leaves, was -2 % (above), so the
+first try was the checks.
+
+A lifted function returns with `g_trampoline_fn` set only when its own body stores it (a branch to another fragment, a
+tail call, a fall-through chain): every call it makes is drained before it goes on. Of the 68,670 checks after a
+direct call, 66,667 follow a callee that never stores it, is lifted in the same run, reaches no syscall or HLE import
+and is not a `PPU_LIFT_NATIVE` override; patch 3049's `--lean-drain` leaves those out (the 11,795 after indirect
+calls stay). The program's code went from 86.29 to 83.63 MB.
+
+Checked: a build whose left-out checks abort when a trampoline is pending (local, not committed) replayed
+`fase1-082` (15,305 frames, all 53,365 events) and `patio9-082-60rb` (13,745 frames, 0 position differences) without
+one. Measured on NITRO (`tools/perf/ab.sh`, 3 alternating pairs per route, headless, cores 0-3, each pair holding both
+locks, AC, package below 75 C at each start; A = the same tree lifted with `KZ_LEAN_DRAIN=0`, binary `68533ad1aedf`,
+B = `0bcab6b6729b`; B - A with the 95 % interval, `ab_report.py --json`):
+
+| Route | fps | main thread ms/frame | all threads ms/frame |
+|---|---|---|---|
+| `fase1-082` (144 Hz) | 114.7, +2.18 % [+0.46, +3.90 %] | 8.14, -2.31 % [-4.2, -0.4 %] | -1.09 % [-2.7, +0.5 %] |
+| `fase1-082-60rb` | 93.5, +1.14 % [+0.21, +2.07 %] | 9.17, -1.97 % [-2.3, -1.6 %] | -0.69 % [-1.4, 0.0 %] |
+| `patio9-082-144rb` | 163.6, +0.37 % [-3.2, +3.9 %] | 5.38, -0.88 % [-4.9, +3.1 %] | 0.0 % [-2.0, +2.0 %] |
+| `patio9-082-60rb` | 134.0, +0.72 % [+0.07, +1.37 %] | 5.62, -2.24 % [-2.8, -1.7 %] | -1.58 % [-2.3, -0.9 %] |
+
+The visual check on `patio9-082-60rb` (`SHOTS=250`) passed all 45 judged frames of the three B runs. On that route
+every B run took the second random state's fork at route line 12431 and every A run at 13437, both leaving the
+route at frame 3557; the checking build's exact replay of the same route says it is timing, not a different
+behaviour. Tail calls on top gave nothing measurable ("What was tried and dropped").
+
+The full sweep with B (`tools/perf/sweep.py`, commit 88c4e21 clean, the same binary): 73 of 73 cells pass, 59.1 to
+60.1 fps (mean 59.97) and 59.1 to 60.1 ticks a second. Against the sweep of 2026-12-19 (v0.20.0, before this patch,
+59.8 to 60.1 fps) the only cells that moved by 0.5 fps or more are c3.3 and mp-DM-1 (60.0 to 59.1), inside the 59.0
+to 60.1 of the sweep of 2026-12-17; the logs have the same 36 `stat callback returned error` lines as both.
+
 ## What is left
 
 1. ~~Rewrite PSGL in C++, routine by routine.~~ Two steps measured (above): no gain within the A/B's resolution
@@ -242,8 +347,32 @@ the main loop `func_0021AB28` runs at a fixed 30 Hz: at 144 Hz every update runs
 2. **Skip redundant work in PSGL** (the commands that set what the RSX already has): about 2 % of the main thread at
    most, mainly Cg dispatcher `0x36678C`. It changes the command stream, so it needs a check of the RSX state at
    every draw instead of byte by byte, and invalidation against everything else that writes that state.
+   - 2026-12-17/18: the five Cg entries (`0x36678C`, `0x366898`, `0x366998`, `0x366A8C`, `0x366B74`) skip a fragment
+     set whose words equal the parameter's shadow once a set of it has run since the program was set up, and do the
+     plain vertex setters natively (`native_ppu/cg_skip.cpp`, `cg_skip.h`, host test `test_cg_skip`; `KZ_CG_SKIP=0`
+     runs the lifted entries). About 83 % of the calls repeat the last value; in 300 s of Level 1 play 14.9 million
+     fragment sets were skipped and 0.2 million sent. Why a skip leaves no stale constant is in `cg_skip.h` (RE notes 15,
+     36, 39 and 69). Checked: `KZ_NATIVE_VERIFY=1` found 0 mismatches in 32.3 million vertex sets and 25.4 million
+     fragment places (300 s of Level 1 play) and in 31.2 and 24.3 million on the Level 1 route; the visual check on
+     `patio9-082-60rb` (`SHOTS=250`, 2 pairs) passed its 32 judged frames with no block over the bound. Measured
+     (alternating A/B, `fase1-082-60rb`, 5 pairs, headless, cores 0-3, CPU capped at 4.0 GHz): 94.2 to 98.1 fps
+     (+4.1 %, 95 % interval +1.7 to +6.0 fps), main thread 8.79 to 8.44 ms a frame (-3.9 %, -0.54 to -0.16 ms), the
+     whole process -4.4 %. One pair in Canyon Crossing, the most bots the menu allows, 2560x1440, 144 fps limit, no
+     vsync: 125.6 to 133.4 fps over 60 s. That is more than the 2 % estimated in "Redundant work in the command
+     stream" above; why is not measured (the native vertex path also leaves out the lifted entries' own work). No gain
+     was seen on `patio9-082-60rb` (the 2 visual pairs: 135.45 fps, +0.37 %, 95 % interval -23.6 to +24.6 fps;
+     main thread 5.5 ms a frame there against 8.8 on the Level 1 route).
 3. **Replace all of PSGL with a native GL-to-Vulkan implementation (driver HLE).** At most the 26 to 28 % that PSGL
    takes on the main thread, plus the decoding on the RSX thread, but a large project.
 4. **The engine's own code** (about 72 % of the main thread, spread over thousands of functions): the next place to
    look for a steady 144 fps in Level 7, 5, 6 and 8.
+   - 2026-12-17: `Rasterizer::FindDefaultPrograms` (`func_0005456C`, called from `DrawIndexed` when
+     +0x3A4 or +0x3A8 is 0: the 2D draws) caches its result per key instead of building the key string each time
+     (`native_ppu/defprog.cpp`, `defprog_cache.h`, host test `test_defprog_cache`; `KZ_DEFPROG_CACHE=0` runs the lifted body). RE note 36 puts
+     the function at 0.054 ms a frame, 0.050 of it the key string. A hit skips that string's heap allocations and
+     releases (an accepted difference, not checked). `KZ_NATIVE_VERIFY=1` compares +0x3A4/+0x3A8 after every hit.
+     The test of the change is the inclusive samples under `func_0005456C` (`tools/prof_report.py --incl`, with
+     `KZ_PROF_STACK=1`) on both sides of an A/B, not fps: 2026-12-17, about 0.002 ms a frame against 0.052 with
+     `KZ_DEFPROG_CACHE=0` (Level 1 route, two pairs), and `KZ_NATIVE_VERIFY=1` found 0 mismatches in 123206
+     calls. The expected 0.8 % is below the A/B's noise.
 5. **The RSX thread (54 to 62 %):** not the limit.

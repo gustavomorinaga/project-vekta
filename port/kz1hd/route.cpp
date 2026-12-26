@@ -9,7 +9,10 @@
  *                         has to get there the same way (same save, same
  *                         menu path, same KZ_TICK_HZ)
  *   KZ_ROUTE_EXIT=1       quit when the replay ends or desyncs (exit status
- *                         0 or 2), after the summary line
+ *                         0 or 2), after the summary line; 3 when a loose
+ *                         replay is stuck, 4 when the route is refused (its
+ *                         tick rate is not the game clock's, or the file
+ *                         cannot be opened or read)
  *   KZ_ROUTE_LOOSE=1      replay the whole recorded input even after the game
  *                         drifted from it, the player in God mode (a timedemo)
  *   KZ_ROUTE_LOOP=<n>     replay the route n times in a row (a soak test),
@@ -23,8 +26,11 @@
  *                         played recording onto this build; route_rebase.h).
  *                         Replay the result loose, as it was made (God mode).
  *   KZ_ROUTE_SHOTS=<file>,<n>  every n frames of the route, create <file>
- *                         for one frame: with PS3RECOMP_VK_DUMP_TRIGGER=<file>
+ *                         for three frames: with PS3RECOMP_VK_DUMP_TRIGGER=<file>
  *                         the frames dumped are the same ones in every run
+ *                         (three, as the present that falls in one frame can
+ *                         be the frame before or after: tools/perf/shots_compare.py
+ *                         keeps the closest pair)
  *
  * The file is text, one event per line, in the order the game asks for them:
  *
@@ -262,7 +268,7 @@ Event* expect(char t)
     return e;
 }
 
-/* KZ_ROUTE_SHOTS: the trigger file exists on every n-th frame only. */
+/* KZ_ROUTE_SHOTS: the trigger file exists on every n-th frame and the two after it only. */
 void shots()
 {
     static int every = -1;
@@ -274,8 +280,19 @@ void shots()
         if (every > 0) snprintf(path, sizeof path, "%.*s", (int)(c - e), e);
     }
     if (every <= 0) return;
-    if (s_frames % every == 0) { if (FILE* f = fopen(path, "w")) fclose(f); }
+    if (s_frames % every < 3) { if (FILE* f = fopen(path, "w")) fclose(f); }
     else remove(path);
+}
+
+/* The route is refused: nothing will be replayed, so a script waiting for the end would idle until its time limit;
+ * under KZ_ROUTE_EXIT=1 the game quits now with status 4. */
+static void refused()
+{
+    if (const char* x = getenv("KZ_ROUTE_EXIT"); x && atoi(x)) {
+        fprintf(stderr, "[route] exit status 4\n");
+        fflush(NULL);
+        _exit(4);
+    }
 }
 
 bool load(const char* path)
@@ -437,6 +454,7 @@ extern "C" void kz_route_tick_begin(void)
         if (s_hz && s_hz != hz) {
             fprintf(stderr, "[route] recorded at %d Hz and the game clock is at %d Hz: run with KZ_TICK_HZ=%d\n", s_hz, hz, s_hz);
             s_mode = OFF;
+            refused();
             return;
         }
         /* the random generator as it was when recording started: how far the
@@ -513,7 +531,7 @@ extern "C" void kz_route_register(void)
         s_path = rec;
         s_mode = REC;
     } else if (play && *play) {
-        if (!load(play)) return;
+        if (!load(play)) { refused(); return; }
         s_path = play;
         s_mode = PLAY;
         /* KZ_ROUTE_REBASE=<file>: this replay written out as a new route */

@@ -9,7 +9,8 @@
 #             Game/data_ps3.psarc    the decrypted data archive
 #   work/   everything the scripts make from them: the patched ps3recomp, the lift, the run folder (vfs/)
 #
-# KZ_JOBS: parallel jobs for the lift and the compile (default: every core).
+# KZ_JOBS: parallel jobs for the lift and the compile (default: tools/release/firstrun.py's cap from free memory and
+# physical cores, at most 16).
 
 # The caller sets KZ_ROOT (the repository root) before sourcing: POSIX sh cannot find a sourced file's own path.
 : "${KZ_ROOT:?set KZ_ROOT to the repository root before sourcing tools/env.sh}"
@@ -25,3 +26,5 @@ KZ_PY=${KZ_PY:-$KZ_WORK/venv/bin/python}
 # cmake and ninja from the venv when they are there (docs/BUILDING.md)
 if [ -d "$KZ_WORK/venv/bin" ]; then PATH="$KZ_WORK/venv/bin:$PATH"; fi
 export PATH KZ_ROOT KZ_GAME KZ_EBOOT KZ_PSARC KZ_WORK KZ_VFS PS3RECOMP_DIR KZ_PY
+# KZ_KLIC_PIPE is set only by tools/kzbuild.py data, for the one game run it starts itself; never for a run from here.
+unset KZ_KLIC_PIPE
