@@ -16,6 +16,8 @@
  * (KZ_FLIP_LOCK30, flip_lock30.h); the game's vblanks stay at 59.94. From 100 up (120,
  * 144, 165, 240) the clock and the game's vblanks run at the limit, the
  * cadence is 144 in menus and menu_mouse raises it in play (pcoptions.cpp).
+ * From 100 up the clock's ticks are finer than a frame since 2026-12-23: see
+ * pc_clock_hz below, which keeps the limit's frame rate and these rates.
  * 0 is Unlimited: the clock at 1000 Hz, one tick per millisecond of the
  * game's own timer (func_0021C0F8 counts whole ms), its finest; the frame rate
  * is then the PC's. No game logic counts vblanks, so 1000 a second does to it
@@ -57,6 +59,31 @@ static inline int pc_tick_hz(int fps_limit)
 static inline double pc_guest_vblank_hz(int fps_limit) { return pc_tick_hz(fps_limit) >= 100 ? (double)pc_tick_hz(fps_limit) : 59.94; }
 /* the flip cadence (KZ_VBLANK_HZ), whatever the V-Sync mode: 144 in menus from 100 up (raised in play) */
 static inline double pc_flip_hz(int fps_limit) { return pc_tick_hz(fps_limit) >= 100 ? 144.0 : 59.94; }
+
+/* The game clock's ticks a second for a limit (KZ_TICK_HZ; g_kz_tick_hz in main.cpp), and how many of them a frame at
+ * the limit takes (pc_clock_group).
+ *
+ * With one tick a frame at the limit, a PC that does not reach the limit gives the game a wrong time step: at the 144
+ * limit and about 100 fps each frame lasts about 10 ms and the game advanced 1 tick or 2, 6.9 or 13.9 ms. What moves
+ * by game time (the walk, the first-person weapon's animation) then moved in uneven steps on evenly spaced frames,
+ * while the mouse turns the view by its counts, whatever the ticks: the weapon stuttered against the view (CO7,
+ * measured on Windows 2026-12-23 in the yard of "Hidden Pasts", tools/fpw_steps.py: jerk/step 0.64 at the 144 limit
+ * and about 100 fps, 0.033 where the PC held 144).
+ *
+ * So from 100 up the clock runs at the largest multiple of the limit within 1000 Hz (120: 960, 144: 864, 165: 990,
+ * 240: 960), and func_0021C0F8's wrapper (native_ppu/clock.cpp) holds a frame until the next whole group of ticks, at
+ * the same millisecond the limit's own tick would start: a PC that holds the limit gets the same frames and the same
+ * time steps as before, a slower one a time step within about 1 ms of the real one. More than 1000 would gain nothing
+ * (the game's timer counts whole ms) and Unlimited has run at 1000 since 0.8.0. 30 and 60 stay as they are: their
+ * flips come on the 60 Hz cadence, a whole number of ticks apart.
+ *
+ * KZ_TICK_FINE (pcoptions.cpp, default 1): 0 = one tick a frame at the limit, as before. */
+static inline int pc_clock_group(int fps_limit, int fine)
+{
+    const int hz = pc_tick_hz(fps_limit);
+    return fine && fps_limit >= 100 ? 1000 / hz : 1;
+}
+static inline int pc_clock_hz(int fps_limit, int fine) { return pc_tick_hz(fps_limit) * pc_clock_group(fps_limit, fine); }
 
 /* The look constant in rate units per count per second (times the tick rate
  * per tick, times the slider's multiplier). The number is 0.7.0's, written as

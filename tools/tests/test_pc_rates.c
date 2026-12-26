@@ -31,6 +31,20 @@ int main(void)
            "Unlimited (0): a 1000 Hz clock, a tick per ms of the game's timer");
     EXPECT(pc_tick_hz(5000) == 1000 && pc_tick_hz(-1) == 30, "an odd value: at most 1000, below 0 the game's 30");
 
+    {   /* the finer clock from 100 up (pc_clock_hz): a whole number of ticks a frame, 1000 Hz at most */
+        static const int lim[] = { 120, 144, 165, 240 }, hz[] = { 960, 864, 990, 960 };
+        int good = 1, off = 1;
+        for (int i = 0; i < 4; i++) {
+            good &= pc_clock_hz(lim[i], 1) == hz[i] && pc_clock_group(lim[i], 1) * lim[i] == hz[i];
+            off &= pc_clock_hz(lim[i], 0) == lim[i] && pc_clock_group(lim[i], 0) == 1;
+        }
+        EXPECT(good, "limits 120, 144, 165, 240: a clock at 960, 864, 990, 960 Hz, a whole group a frame");
+        EXPECT(off, "KZ_TICK_FINE=0: the clock at the limit, one tick a frame, as before");
+        EXPECT(pc_clock_hz(30, 1) == 30 && pc_clock_hz(60, 1) == 60 && pc_clock_hz(0, 1) == 1000 && pc_clock_hz(5000, 1) == 1000 &&
+               pc_clock_group(30, 1) == 1 && pc_clock_group(60, 1) == 1 && pc_clock_group(0, 1) == 1 && pc_clock_group(600, 1) == 1,
+               "30, 60 and Unlimited: the clock as before, one tick a frame");
+    }
+
     const double pitch = KZ_LOOK_PITCH_DEG_PER_COUNT * KZ_LOOK_PITCH_SCALE;
     char what[96];
     snprintf(what, sizeof what, "mouse: pitch %.5f deg/count over yaw %.5f = %.4f, within 1 +- 3%%", pitch,

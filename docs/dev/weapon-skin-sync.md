@@ -182,3 +182,85 @@ Open questions:
 - Whether anything other than Pose_BuildPalette writes a palette buffer (`element+0x74`) in the simulation: not
   checked in re-kb. A frame with no palette build before its draw leaves the check armed, so the next build, maybe
   in that frame's draw, waits for that frame's own jobs: a cost, not a wrong pose.
+
+## The 144 Hz shake in the yard, measured again on ps3recomp v0.20.0 (2026-12-20)
+
+Plan item CO7. Machine NITRO (i7-13620H, RTX 4050 Laptop, driver 595.112.7.0, Linux, on AC, headless,
+`taskset -c 0-3`), branch base 28b481c (ps3recomp v0.20.0, #253; the wait above, #228). Paced replays
+(`KZ_ROUTE_PACE=1`) of the yard routes `patio9-082-144rb` and `patio9-082-60rb` from their profiles, level 9 with
+`KZ_UNLOCK_LEVELS=1`, the clock at the route's rate, FOV 120 and weapon FOV 120 (the routes' ini).
+
+The measure: `KZ_FPW_LOG=<file>` (`native_ppu/fp_camera.cpp`, a wrapper of the camera step `func_001FD9C0`) logs
+each frame, after the view `fp+0x1E0` and the arms' draw matrix `fp+0xA0` are built, where the arms' bones are in the
+view's own frame (the place on the screen before the projection), with the game clock's ticks of the frame, the
+view's shake amplitude `fp+0x2D4`, the weapon lag `fp+0x2A8/+0x2AC` and the sway; `KZ_FPW_BONES=<file>` adds every
+bone a frame in binary. `tools/fpw_steps.py` gives the step, the jerk (second difference) and the share of frame pairs
+whose steps differ more than 3 times. The camera bone comes out at the view's origin to 1e-5 in every frame, which
+checks the matrices' reading.
+
+| run | route | fps | skinning late / stale | root step (median) | jerk / step | uneven pairs |
+|---|---|---|---|---|---|---|
+| 144, wait on | 144rb, 24,755 frames | 126.6 | 24 / 0 | 0.0026 | 0.029 | 1.8 % |
+| 144, lag and sway off (`fp+0x16C` = 0, an experiment) | 144rb | 126.6 | 22 / 0 | 0.0026 | | |
+| 144, wait off (`KZ_SKIN_SYNC_US=0`) | 144rb | 126.7 | 36 / 36 | | | |
+| 60, wait on | 60rb, 13,745 frames | 59.6 | 2 / 0 | 0.0060 | 0.149 | 4.7 % |
+
+What it shows:
+
+- **The skinning race of this page is nearly gone on the new base.** With the wait off, 36 of 24,755 frames at 144
+  started their simulation with a skinning job left (on 2026-12-11, before ps3recomp v0.20.0 changed the SPURS
+  scheduling, about 10,000 of 13,745 did in uncapped replays of the 60 Hz route on the same 4 threads); with the wait
+  on 24 were late and none stale, waiting 7 ms in all.
+- **The arms' bones move as smoothly at 144 as at 60.** Per frame the step follows the frame's ticks (median 0.0025
+  for a 1-tick frame, 0.0048 for a 2-tick one), so a frame that takes more ticks moves the weapon further. That
+  explains the F12 captures of 2026-11-12 (0.20 then 0.04 units): a captured frame runs slow and takes several ticks.
+  Around a local line fit over 1/30 s of game time the gun's bones (21, 50, 56) leave a residual of 0.0011 to 0.0013
+  (rms) at 144 and 0.0018 to 0.0019 at 60: no extra high-frequency motion at 144.
+- **Not the lag or the sway.** With both off the gun bones' residual is the same within 6 % (rms; its median falls
+  from 0.0004 to 0.0003). Their filters are per frame (re-kb
+  note 31 section 5.1) but feed the weapon's aim variables smoothly here.
+- **Not the view shake.** The shake `fp+0x2D4` (a fresh random offset of the view, not of the weapon, every frame
+  while it is on: re-kb notes 09 and 31) stayed 0 in every frame of both yard routes and of the Level 1 combat route
+  `fase1-082` (15,305 frames). At 144 it would jitter 4.8 times as often as on the PS3, but it does not run here.
+- The body's 15 Hz pose and its two heading turns a frame do not reach the view or the weapon while the player is
+  alive (the view is a bone of the arms, evaluated every frame, and both matrices are built after both turns and the
+  move): read in the EBOOT, not measured.
+
+Not found: what the maintainer saw. The replay does not reproduce a shake in this measure on NITRO, and it looks at the
+palette the PPU built, not at the vertices the skinning jobs wrote or at the frames on the screen. Next steps: the same
+log on the reporters' machines (#121, reports 11 and 15: fast processors at 144 and high FOV), and a frame-level
+check (the weapon's place in dumped frames, `SHOTS=`) in the yard at 144.
+
+## The micro-stutter below the limit, and the finer clock (2026-12-23)
+
+Machine VADER, Windows, the build of `KZ_FPW_LOG` above on release/v0.9.0 (9f03dc1), played by hand in the yard of
+"Hidden Pasts", turning with the mouse. The maintainer saw no shake there, but a micro-stutter of the weapon in the
+first condition only:
+
+| limit | fps | jerk / step | seen |
+|---|---|---|---|
+| 144 | about 100 | 0.64 | micro-stutter |
+| 144 (render scale 50) | about 142 | 0.033 | smooth |
+| 60 | 60 | 0.22 | smooth |
+
+The field of view (87 against 110) made no difference. The game clock ran at the limit, one tick a frame there, and
+`func_0021C0F8` gives a frame the whole ticks that passed: at about 100 fps a 10 ms frame got 1 tick or 2, 6.9 or
+13.9 ms of game time. The weapon moves by game time and the mouse turns the view by its counts, so the distance
+between the two swung. That the shaking players report in #121 has the same origin is a hypothesis.
+
+The fix (`pc_clock_hz`, `port/kz1hd/pc_rates.h`): from the 120 limit up the clock runs at the largest multiple of the
+limit within 1000 Hz (144: 864, six ticks a frame) and the wait before `func_0021C0F8` (`native_ppu/clock.cpp`) holds
+a frame until the next whole group, which starts at the same millisecond as the limit's own tick. The lifted function,
+the tick constants (`tick_rate.h`) and the tick cap are used as they were for the Unlimited limit, a 1000 Hz clock
+since 0.8.0; the game's logic already ran with steps of 5 to 15 of those ticks there.
+
+- Limit held: the same frames, the same time steps (`tools/tests/test_tick_fine.c`, simulated, all four limits).
+- 144 limit at about 100 fps, simulated: the time step is 0.53 ms off the real frame on average and 0.94 at most;
+  with one tick a frame 3.42 and 4.09.
+- 30, 60 and Unlimited: not changed. Below 100 a flip is shown on the 60 Hz cadence, a whole number of ticks apart.
+- `KZ_TICK_FINE=0`: one tick a frame, as before. A `KZ_TICK_HZ` other than the limit's clock also counts one a frame.
+- A route recorded at one of these limits now says `H tick_hz 864` (or 960, 990); the 144 Hz routes still replay with
+  `KZ_TICK_HZ=144`, which the route tools set from the file.
+
+Not done: a run in the game. To check there: the three conditions above with `KZ_TICK_FINE=0` and with the default,
+`KZ_FPW_LOG` on, and the frame rate at a held 144.

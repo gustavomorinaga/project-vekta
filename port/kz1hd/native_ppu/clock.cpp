@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <time.h>
 
+extern volatile int g_kz_tick_hz, g_kz_tick_group;   /* main.cpp */
 extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
 /* native/jm.c: arms the wait for last frame's skinning jobs (pose.cpp runs it); weak, jm.c is built with the SPU lift */
 extern "C" void kz_skin_frame_begin(void) __attribute__((weak));
@@ -32,22 +33,29 @@ extern "C" void kz_skin_frame_begin(void) __attribute__((weak));
 
 /* The wait for the next tick, slept instead of spun (frame_wait.h): sleeps of
  * at most 1 ms while more than 2 ms is left (one step of the game's 1 ms timer and the wake-up), the lifted loop then spins the
- * rest. KZ_FRAME_WAIT_SPIN=1 leaves the whole wait to the lifted loop (the
- * old way). */
+ * rest. KZ_FRAME_WAIT_SPIN=1 spins the whole wait (the old way).
+ *
+ * With more than one tick a frame at the limit (pc_rates.h, pc_clock_group) the lifted loop would let the frame go
+ * at the next tick, so the wait up to the next whole group is all done here: slept, then spun on the game's timer as
+ * the lifted loop does. The lifted function then finds the ticks passed, and counts and stores them as always. */
 static void wait_for_tick(ppu_context* ctx, uint32_t clk)
 {
     static const bool spin = getenv("KZ_FRAME_WAIT_SPIN") && atoi(getenv("KZ_FRAME_WAIT_SPIN"));
-    if (spin) return;
     uint64_t fbits = vm_read64(KZ_GA(0x0021C0F0));
     double factor;
     memcpy(&factor, &fbits, sizeof factor);
-    const int32_t last = (int32_t)vm_read32(clk + 0x6C);
+    /* the group only while the clock runs at the rate it belongs to (a change of limit reaches the clock a little
+     * later, main.cpp kz_tick_rate) */
+    const int hz = g_kz_tick_hz, want = g_kz_tick_group;
+    const int group = want > 1 && factor * 1000.0 > hz - 0.5 && factor * 1000.0 < hz + 0.5 ? want : 1;
+    if (spin && group == 1) return;
+    const int32_t pass = kz_frame_wait_pass((int32_t)vm_read32(clk + 0x6C), group);
     const ppu_context saved = *ctx;   /* the timer calls may change LR, CTR, CR and volatile registers: put all back */
     static double rate = 1.0;   /* game ms per host ms (PS3_TIMEBASE_SCALE), learned from the sleeps */
     func_0001CC20(ctx);                                      /* the game's millisecond timer, as the loop reads it */
     int64_t g = (int64_t)ctx->gpr[3];
-    for (int i = 0; i < 1000; i++) {
-        const double left = kz_frame_wait_left_ms(last, factor, g);
+    for (int i = 0; i < 1000 && !spin; i++) {
+        const double left = kz_frame_wait_left_ms(pass, factor, g);
         const uint32_t us = kz_frame_wait_sleep_us(left, 2.0, 1000, rate);
         if (!us) break;
         struct timespec a, b;
@@ -60,6 +68,9 @@ static void wait_for_tick(ppu_context* ctx, uint32_t clk)
         rate = kz_frame_wait_rate(rate, (double)(g2 - g), (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6);
         g = g2;
     }
+    /* a group is at most 10 ms (the 120 limit's is 8.3): more left is a count of another clock, left to the lifted loop */
+    if (group > 1 && kz_frame_wait_left_ms(pass, factor, g) <= 10.0)
+        while ((int32_t)((double)g * factor) <= pass) { func_0001CC20(ctx); g = (int64_t)ctx->gpr[3]; }
     *ctx = saved;
 }
 
