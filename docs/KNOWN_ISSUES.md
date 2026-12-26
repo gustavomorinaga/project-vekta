@@ -196,10 +196,11 @@ developers are linked.
 - **The post-process freeze of 0.8.2
   ([#246](https://github.com/gustavomorinaga/project-vekta/issues/246),
   [#266](https://github.com/gustavomorinaga/project-vekta/issues/266),
-  [#272](https://github.com/gustavomorinaga/project-vekta/issues/272)) has not come back in tests of 0.9.0's code; its
-  cause is not known.** The picture stops for good while the main thread waits for the post-process job queue. It was reported on four Windows 11 PCs (NVIDIA and
-  AMD): in "Vekta Evacuates" with the limit at Unlimited (#246, #266), and at the first ladder of Chapter 4-1 at 60
-  (#272, 2026-12-24), so a lower limit does not rule it out. One player froze there in six starts in a row and got past
+  [#272](https://github.com/gustavomorinaga/project-vekta/issues/272),
+  [#276](https://github.com/gustavomorinaga/project-vekta/issues/276)) has not come back in tests of 0.9.0's code; its
+  cause is not known.** The picture stops for good while the main thread waits for the post-process job queue. It was reported on five Windows 11 PCs (NVIDIA and
+  AMD): with the limit at Unlimited in "Vekta Evacuates" (#246, #266) and in the last mission (#276, 2026-12-26), and
+  at the first ladder of Chapter 4-1 at 60 (#272, 2026-12-24), so a lower limit does not rule it out. One player froze there in six starts in a row and got past
   in a 1920x1080 window at 30 fps; another got past on the next try. The maintainer never reproduced it (Linux, three
   15-minute runs at Unlimited in "Vekta Evacuates", 2026-12-19). 0.9.0 no longer hands the post-process jobs to the
   queue that was stuck (`KZ_POST_QUEUE=1` hands them over as before). A reporter of each issue then played a test
