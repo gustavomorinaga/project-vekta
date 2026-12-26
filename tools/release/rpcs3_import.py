@@ -106,6 +106,10 @@ HELP = {
                   "install its licence in RPCS3 as for playing it (see RPCS3's documentation), then try again.",
     "decrypt_failed": "RPCS3 did not make the file named below. Check that this RPCS3 runs the game, then try again, "
                       "or pick your files yourself.",
+    "flatpak_failed": "Your RPCS3 is the Flatpak one, and it did not make the file named below. Check that the game starts "
+                      "in it, then try again. If it still fails, put the official RPCS3 AppImage (rpcs3.net) in your "
+                      "Downloads folder, allow it to run as a program and start again: it is used instead of the "
+                      "Flatpak, which you can keep.",
     "bad_runtime": "RPCS3 stopped at its start-up check of the Visual C++ runtime: it loaded the DLL named below "
                    "from another program's folder. Install the latest Microsoft Visual C++ 2015-2022 Redistributable "
                    "(x64), start this setup from File Explorer rather than from another program, then try again.",
@@ -440,11 +444,18 @@ def rpcs3_env(cfg, environ=None, windows=WINDOWS):
     return e
 
 
+def _is_flatpak(argv):
+    return list(argv[:2]) == ["flatpak", "run"]
+
+
 def _argv(exe, cfg, inputs):
     argv = list(exe)
-    if argv[:2] == ["flatpak", "run"]:
-        argv[2:2] = [f"--filesystem={os.path.dirname(cfg)}", f"--env=XDG_CONFIG_HOME={cfg}/config",
-                     f"--env=XDG_CACHE_HOME={cfg}/cache"]
+    if _is_flatpak(argv):
+        # Flatpak sets XDG_CONFIG_HOME and XDG_CACHE_HOME to the app's own folders after it applies --env, so --env
+        # cannot move them (#277; seen with Flatpak 1.14.6, 2026-12-26): env sets them inside the sandbox. Without
+        # that RPCS3 runs on the player's own settings, and stops at a window nobody sees when their RPCS3 is open.
+        argv[2:2] = [f"--filesystem={os.path.dirname(cfg)}", "--command=env"]
+        argv += [f"XDG_CONFIG_HOME={cfg}/config", f"XDG_CACHE_HOME={cfg}/cache", "rpcs3"]
     for p in inputs:
         argv += ["--decrypt", p]   # never "--decrypt=": that form misses RPCS3's headless path
     return argv
@@ -460,7 +471,9 @@ def _stop(proc):
         os.killpg(proc.pid, signal.SIGTERM)
         try:
             proc.wait(5)
-            return
+            if not _is_flatpak(proc.args):
+                return
+            os.killpg(proc.pid, signal.SIGKILL)   # flatpak run ends first: an RPCS3 left in its sandbox goes too
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
     except OSError:
@@ -598,6 +611,7 @@ def _decrypt(exe, sources, prep, watchdog, log, hdd0, step, title, key):
     shutil.rmtree(cfg, ignore_errors=True)
     os.makedirs(inp)
     os.makedirs(cfg)
+    raps = None   # not looked for, or not copied
     if key:
         log("rpcs3: the game's own key opens this file: no licence is needed")
     elif not hdd0:
@@ -609,6 +623,8 @@ def _decrypt(exe, sources, prep, watchdog, log, hdd0, step, title, key):
                 + (" (needed only for a PSN copy)" if not raps else ""))
         except OSError as e:
             log(f"rpcs3: the licence could not be copied ({e}); a PSN copy of the game may not decrypt")
+    # A Store copy with no licence to give RPCS3: that is why it fails, whatever RPCS3 says (for an .edat, nothing)
+    unlicensed = raps == [] and any(edat_license(src) in (1, 2) for src, _ in sources)
     res = {"ok": True, "files": {}, "problems": []}
     logpath = os.path.join(prep, "rpcs3-decrypt.log")
     with open(logpath, "wb") as logf:
@@ -631,7 +647,8 @@ def _decrypt(exe, sources, prep, watchdog, log, hdd0, step, title, key):
                     log(f"rpcs3: RPCS3 stopped at its DLL check: {loc.redact(bad)}")
                     res["problems"].append(_problem("bad_runtime", f"{out_name}: {loc.redact(bad)}"))
                     continue
-                code = "no_license" if "license file" in said or ".rap" in said else "decrypt_failed"
+                code = "no_license" if unlicensed or "license file" in said or ".rap" in said else \
+                    "flatpak_failed" if _is_flatpak(exe) else "decrypt_failed"
                 res["problems"].append(_problem(code, out_name))
                 continue
             got_size, got = os.path.getsize(out), sha256(out)

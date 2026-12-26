@@ -130,6 +130,11 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Linux: "Use my RPCS3 install" with the Flatpak RPCS3 now runs it with settings of its own in `work/`, with your
+  licence in reach. Before, the Flatpak ignored that and used your own settings, so the install could fail with no
+  reason given, for example with RPCS3 open (#277). Checked with Flatpak itself and a stand-in RPCS3, not with a real
+  game yet. If it still fails, the message says how to use RPCS3's AppImage instead.
+- A PlayStation Store copy whose licence (`.rap`) is not in your RPCS3 is now always reported as that.
 - Windows setup: "Build now" no longer stops at "Preparing the game's data" with "no game folder at work\vfs yet" when
   the game folder is made of symbolic links. The setup passed Windows' RedirectionGuard on to the build, which then
   could not open them. A game file that is there but cannot be opened is now reported as that, with the system's error.
