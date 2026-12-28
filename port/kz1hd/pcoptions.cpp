@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <vector>
 #include <atomic>
+#include <filesystem>
 
 #include "ppu_recomp.h"
 #include "view.h"
@@ -68,6 +69,7 @@
 #include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
 #include "sys_info.h"    /* kz_sys_pair: the session header's settings line */
 #include "display_seq.h" /* KZ_TEST_DISPLAY_SEQ */
+#include "weapon_keys.h" /* 1, 2 and 3 take a weapon in hand; the key map's update */
 
 extern "C" {
 extern uint8_t* vm_base;
@@ -80,6 +82,8 @@ extern volatile double g_kz_flip_hz;
 void pad_mouse_take(int* dx, int* dy);
 void pad_mouse_ui_state(int* x, int* y, int* w, int* h, unsigned* buttons, int* wheel);
 void pad_inject(unsigned mask, int reads);
+void pad_keymap_actions(const char* const* names, int n);
+unsigned pad_actions_take(void);
 void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
 extern PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
 extern PPU_THREAD_LOCAL ppu_context* g_active_ctx;
@@ -455,8 +459,35 @@ static long long now_ms(void)
 }
 static long long s_last_play_ms;   /* the last player tick: the mouse looks while recent */
 
+/* The number keys (weapon_keys.h), after the game's own controller tick; `fresh` = the tick before this one was just
+ * now (a press made while no tick ran, in a cutscene or a load, is dropped). Off while a route records or replays:
+ * routes hold the pad and the mouse, not these keys. */
+static void weapon_keys(uint32_t obj, bool fresh)
+{
+    const unsigned keys = pad_actions_take();
+    static const bool route = getenv("KZ_ROUTE_REC") || getenv("KZ_ROUTE_PLAY");
+    if (!keys || !fresh || route) return;
+    const uint32_t player = rd32(obj + 0x18), actor = player ? rd32(player + 0x31C) : 0;
+    if (!actor) return;
+    const int count = (int)rd32(actor + 0x194), in_hand = (int)rd32(actor + 0x1AC);
+    bool grenade = false;   /* func_001B2178, func_002D9448: the first weapon's resource, its first function's type */
+    if (count > 0) {
+        const uint32_t res = rd32(rd32(rd32(actor + 0x19C)) + 0xC);
+        grenade = rd32(res + 0x14) != 0 && rd32(rd32(rd32(res + 0x1C)) + 0x14) == 0xD;
+    }
+    for (int slot = 0; slot < 3; slot++) {
+        if (!(keys >> slot & 1)) continue;
+        const int i = weapon_key_index(slot, count, grenade, in_hand, rd32(actor + 0x248), rd32(actor + 0x45C));
+        if (i >= 0) wr32(obj + 0x58, (uint32_t)i);
+        if (g_look_log) fprintf(stderr, "[kz-weapon] key %d: weapon %d in hand of %d%s -> %d\n", slot + 1, in_hand, count,
+                                grenade ? " (0 = grenade)" : "", i);
+        break;
+    }
+}
+
 static void player_look(ppu_context* ctx)
 {
+    const long long before = s_last_play_ms;
     s_last_play_ms = now_ms();
     kz_pc_inject_attrs(ctx);
     const uint32_t obj = (uint32_t)ctx->gpr[3];
@@ -466,6 +497,7 @@ static void player_look(ppu_context* ctx)
     if (rd32(obj + 0x1C) != 0) { func_00291FA8(ctx); return; }
     kz_route_tick_begin();
     func_00291FA8(ctx);
+    weapon_keys(obj, s_last_play_ms - before < 250);
     int dx, dy;
     pad_mouse_take(&dx, &dy);
     kz_route_mouse(&dx, &dy);
@@ -1919,12 +1951,13 @@ static void lua_binding(ppu_context* ctx)
  * kz1hd_keys.ini (VFS directory) is the key map cellPad reads (PAD_KEYMAP):
  * written with this layout the first time, then the player's to edit. The
  * targets are the PS3 pad's buttons, so the game's own button layout (Pause >
- * Controls) still applies on top. */
+ * Controls) still applies on top, and WEAPON1 to 3 (weapon_keys.h). Space is
+ * left free. A file from before 0.9.0 gets both changes (keys_ini_update). */
 static const char kKeysIni[] = "kz1hd_keys.ini";
 static const char kKeysDefault[] =
     "# Killzone HD keyboard and mouse. TARGET = input, input\n"
     "# Targets: the PS3 pad (CROSS CIRCLE SQUARE TRIANGLE L1 R1 L2 R2 L3 R3 START SELECT\n"
-    "#   UP DOWN LEFT RIGHT, LS_/RS_ UP DOWN LEFT RIGHT for the sticks).\n"
+    "#   UP DOWN LEFT RIGHT, LS_/RS_ UP DOWN LEFT RIGHT for the sticks), WEAPON1 WEAPON2 WEAPON3.\n"
     "# Inputs: key names (E, Space, Return, Escape, Tab, Backspace, Left Ctrl, Ctrl, Shift, Alt,\n"
     "#   F1...), MouseLeft, MouseRight, MouseMiddle, Mouse4, Mouse5, WheelUp, WheelDown.\n"
     "# Delete this file to get the defaults back. The mouse turns the view (options in\n"
@@ -1933,8 +1966,9 @@ static const char kKeysDefault[] =
     "LS_DOWN  = S\n"
     "LS_LEFT  = A\n"
     "LS_RIGHT = D\n"
-    "CROSS    = E, Space, Return   # action: climb, melee, vault (menus: select)\n"
+    "CROSS    = E, Return    # action: climb, melee, vault (menus: select)\n"
     "TRIANGLE = Q            # cycle weapons; hold to pick up a weapon\n"
+    KZ_WEAPON_KEY_LINES
     "CIRCLE   = X, Backspace # heat vision (Luger) (menus: back)\n"
     "SQUARE   = R            # reload\n"
     "L2       = Ctrl         # crouch\n"
@@ -1954,14 +1988,35 @@ static const char kKeysDefault[] =
     "RS_LEFT  = J\n"
     "RS_RIGHT = L\n";
 
+/* An older key map, brought to the new defaults once. Written beside it first, so a failed write loses nothing. */
+static void keys_ini_migrate(FILE* f)
+{
+    std::string old;
+    char buf[1024];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) old.append(buf, n);
+    fclose(f);
+    const std::string now = keys_ini_update(old);
+    if (now == old) return;
+    const std::string tmp = std::string(kKeysIni) + ".new";
+    FILE* w = fopen(tmp.c_str(), "w");
+    if (!w) return;
+    const bool put = fwrite(now.data(), 1, now.size(), w) == now.size();
+    std::error_code ec;
+    if ((fclose(w) == 0) && put) std::filesystem::rename(tmp, kKeysIni, ec);
+    if (!put || ec) { std::filesystem::remove(tmp, ec); return; }
+    fprintf(stderr, "[kz-keys] %s: the keys 1, 2 and 3 take a weapon in hand, and Space is free\n", kKeysIni);
+}
+
 void kz_glyphs_register(void);
 
 void kz_pc_options_register(void)
 {
     kz_glyphs_register();
-    if (FILE* f = fopen(kKeysIni, "r")) fclose(f);
+    if (FILE* f = fopen(kKeysIni, "r")) keys_ini_migrate(f);
     else if (FILE* w = fopen(kKeysIni, "w")) { fputs(kKeysDefault, w); fclose(w); }
     setenv("PAD_KEYMAP", kKeysIni, 0);
+    static const char* const weapons[] = { "WEAPON1", "WEAPON2", "WEAPON3" };
+    pad_keymap_actions(weapons, 3);
     setenv("PS3RECOMP_ESC_QUITS", "0", 0);   /* Esc pauses; closing the window quits */
     if (getenv("PAD_MOUSE_STICK")) return;
     ini_load();

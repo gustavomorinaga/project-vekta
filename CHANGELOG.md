@@ -8,6 +8,8 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Added
+- The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them.
+  They are `WEAPON1`, `WEAPON2` and `WEAPON3` in `kz1hd_keys.ini`.
 - One option for any copy of the game: `--copy PATH [--rap FILE]` (`firstrun.py`, the launchers) says what you
   pointed at (the game in your RPCS3, an installed folder, the Trilogy or European disc's folder or package, a
   PlayStation Store `.pkg` with its `.rap`, a decrypted disc image `.iso`, decrypted files) and prepares it. Store
@@ -65,6 +67,9 @@ program and folder that build it. Until a release that calls itself playable
 - Muzzle Flash in PS2 Style also brings back the sparks of bullets on barbed wire, which the HD game lost.
 
 ### Changed
+- Space no longer does the same as E: it is left free, and can be given to anything in `kz1hd_keys.ini`. In menus,
+  Enter and E still select. An existing `kz1hd_keys.ini` gets this and the number keys once, at the next start; keys
+  you changed yourself stay as you set them.
 - RecompLauncher: `recomplauncher.json` follows the launcher's current format (0.95 Beta 3). The game's page now says
   that Play goes straight into the game ("Straight to Game") and lists the system requirements, and two fields the
   launcher no longer reads are gone. Started by RecompLauncher, which updates the port itself, the port's own

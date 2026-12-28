@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Mon, 28 Dec 2026 15:40:00 -0300
+Subject: [PATCH] cellPad: key map targets of the title's own
+ (pad_keymap_actions)
+
+Symptom: a key of the key map can only press one of the pad's buttons, so
+something the pad has no button for (Killzone HD: take the second weapon)
+could not be bound to a key.
+
+Fix: a title hook names targets of its own with pad_keymap_actions(); the
+key map file binds them like any other, to keys, mouse buttons or the
+wheel. Their inputs press no button; pad_actions_take() returns the ones
+pressed since the last call. A press counts once, when the input goes
+down, and only in play (not while a menu has the pointer). A title that
+names none behaves as before.
+
+Test: tools/tests/test_pad_actions.sh.
+---
+--- a/libs/input/cellPad.c
++++ b/libs/input/cellPad.c
+@@ -1106,12 +1106,38 @@
+  * "Left Ctrl"; "Ctrl", "Shift" and "Alt" are either side), MouseLeft,
+  * MouseRight, MouseMiddle, Mouse4, Mouse5, WheelUp, WheelDown. The mouse and
+  * the wheel count only in play (pointer captured); in menus they are the
+- * pointer's. Without the file, the old fixed map. */
++ * pointer's. Without the file, the old fixed map.
++ *
++ * pad_keymap_actions(names, n) adds targets of the title's own (up to 16; the
++ * names must stay valid): their inputs press no button, and
++ * pad_actions_take() returns the ones pressed since the last call, bit i for
++ * names[i]. A press counts once, when the input goes down, and only in play
++ * (g_pad_mouse_ui off). */
+ enum { BIND_KEY, BIND_MOUSE, BIND_WHEEL_UP, BIND_WHEEL_DOWN };
+-enum { STICK_NONE, LS_U, LS_D, LS_L, LS_R, RS_U, RS_D, RS_L, RS_R };
++enum { STICK_NONE, LS_U, LS_D, LS_L, LS_R, RS_U, RS_D, RS_L, RS_R, ACTION_0 };
+ typedef struct { int kind, code; u16 btn; int stick; } PadBind;
+ static PadBind s_binds[192];
+ static int s_nbinds = -1;
++static const char* const* s_action_names;
++static int s_nactions;
++static unsigned s_action_down, s_action_was;   /* held in this poll, in the last one */
++static volatile unsigned s_action_pressed;
++void pad_keymap_actions(const char* const* names, int n)
++{
++    s_action_names = names;
++    s_nactions = n < 0 ? 0 : n > 16 ? 16 : n;
++    s_nbinds = -1;
++}
++unsigned pad_actions_take(void) { return __atomic_exchange_n(&s_action_pressed, 0u, __ATOMIC_ACQ_REL); }
++/* At the end of each poll. */
++static void pad_actions_poll(void)
++{
++    extern volatile int g_pad_mouse_ui;
++    const unsigned pressed = s_action_down & ~s_action_was;
++    if (pressed && !g_pad_mouse_ui) __atomic_or_fetch(&s_action_pressed, pressed, __ATOMIC_ACQ_REL);
++    s_action_was = s_action_down;
++    s_action_down = 0;
++}
+ 
+ static void pad_bind_add(int kind, int code, u16 btn, int stick)
+ {
+@@ -1131,6 +1157,8 @@
+     };
+     for (unsigned i = 0; i < sizeof tg / sizeof tg[0]; i++)
+         if (!SDL_strcasecmp(t, tg[i].n)) { *btn = tg[i].b; *stick = tg[i].s; return 1; }
++    for (int i = 0; i < s_nactions; i++)
++        if (!SDL_strcasecmp(t, s_action_names[i])) { *btn = 0; *stick = ACTION_0 + i; return 1; }
+     return 0;
+ }
+ static void pad_bind_input(const char* in, u16 btn, int stick)
+@@ -1196,7 +1224,8 @@
+         int on = kind == BIND_KEY ? keys[b->code] : kind == BIND_MOUSE ? (mouse & SDL_BUTTON(b->code)) != 0 : 1;
+         if (!on) continue;
+         hs->buttons |= b->btn;
+-        if (b->stick) stick_set[b->stick] = 1;
++        if (b->stick >= ACTION_0) s_action_down |= 1u << (b->stick - ACTION_0);
++        else if (b->stick) stick_set[b->stick] = 1;
+     }
+ }
+ static void pad_sticks_from(PadHostState* hs, const int st[9])
+@@ -1434,7 +1463,7 @@
+       FILE* kf = pad_keylog_file();
+       if (kf && btns != last) { last = btns;
+           fprintf(kf, "[keylog] %llu ms key state %04X\n", pad_now_ms(), btns); } }
+-    int any = btns != 0;
++    int any = btns != 0 || s_action_down != 0;
+     for (int i = 1; i < 9; i++) any |= st[i];
+     if (any) pad_set_active(PAD_DEV_KEYBOARD);
+     if (!pad) {
+@@ -1518,6 +1547,7 @@
+       const int focus = SDL_WasInit(SDL_INIT_VIDEO) && SDL_GetKeyboardFocus();
+       if (focus) { if (!had_focus) pad_mouse_drop(); pad_poll_mouse(&s_host_state[0]); }
+       had_focus = focus; }
++    pad_actions_poll();
+ #endif
+     pad_track_assign();
+     pad_unlock();
