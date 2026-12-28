@@ -175,6 +175,7 @@ Source: "{#Payload}\tools\release\rpcs3_locate.py"; DestDir: "{tmp}\rp\tools\rel
 Source: "{#Payload}\tools\release\install_record.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\console_feed.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\fetch_toolchain.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\https_open.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\sessions.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\support.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\symbols.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
