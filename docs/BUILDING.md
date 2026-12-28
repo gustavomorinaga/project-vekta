@@ -362,8 +362,9 @@ OneDrive, or a drive's root, Windows, Program Files, Documents, the Desktop, the
 install with such a `/DIR=` ends with exit code 7 before writing anything. Installing over an earlier version
 replaces the payload's own folders whole (the sources, the tools, the patched ps3recomp and the toolchain), so a file
 the new version dropped does not linger; the build, the game folder, the logs and your choices stay, and only what
-changed is rebuilt. The uninstaller asks whether to delete the saves and settings too (default No; a silent
-uninstall keeps them).
+changed is rebuilt. The uninstaller removes what the install and the game made in `work`, the copies of the game in
+`work\prep` and the reports in `work\crash` with it (links are removed, not followed), and asks whether to delete the
+saves and settings too (default No; a silent uninstall keeps them).
 
 The setup is dark, with its own side and header images at four DPI scales and its own setup and uninstall icons,
 all in `installer/art/` and made by `tools/release/installer_art.py` in the site's palette, the same script that draws

@@ -129,7 +129,9 @@ The Start menu also has:
   it when the game closes unexpectedly.
 
 To install a newer version, run its setup over the old one. The build, your file paths, your saves and your choices
-stay. The uninstaller asks whether to delete your saves and settings too; the default is No.
+stay. The uninstaller removes the build, the crash reports and the copies of the game it made in the install folder
+(`work\prep`), so a later install needs your own copy again; that copy, wherever you keep it, is not touched. It asks
+whether to delete your saves and settings too; the default is No.
 
 ## Windows: the zip
 

@@ -150,6 +150,14 @@ undel = re.search(r"(?ms)^\[UninstallDelete\](.*?)(?=^\[)", text).group(1)
 check(r'Type: files; Name: "{app}\work\vfs\dev_flash\sys\external\flashMP3.pic"' in undel and
       r'Type: dirifempty; Name: "{app}\work\vfs"' in undel,
       "uninstall removes the game's flashMP3.pic stand-in and the build's empty work\\vfs folders (#132)")
+check(all(f'Type: filesandordirs; Name: "{{app}}\\work\\{d}"' in undel for d in ("prep", "crash")),
+      "uninstall removes the install's copies of the game (work\\prep) and the crash reports (work\\crash)")
+gone = [n for _t, n in re.findall(r'(?m)^Type: (files|filesandordirs); Name: "([^"]+)"', undel)]
+saves = ["{app}\\work\\vfs\\" + n for n in ("gamedata", "kz1hd_pc.ini", "kz1hd_keys.ini")]
+check(gone and all(n.startswith("{app}\\") and "*" not in n and ".." not in n for n in gone)
+      and not [s for s in saves for n in gone if (s + "\\").startswith(n + "\\")],
+      "uninstall deletes named files and folders of the install only, and a portable install's saves and settings are "
+      "not among them (they are asked about)")
 check("'USRDIR\\data_ps3.psarc.edat'" not in text and "The decrypted archive is required" in text,
       "the wizard requires the decrypted archive: the game's .edat is not taken (patch 4023)")
 # The build in the wizard runs firstrun.py with options it has, and names its steps
