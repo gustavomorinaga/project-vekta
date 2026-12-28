@@ -180,11 +180,22 @@ Next: each level compared with the PS3 game, and the rest of the plan in
 
 <p align="center"><img src="assets/divider-rule.png" width="900" alt=""></p>
 
-## Contributing
+## Help wanted
 
-Tests on other hardware, reports with logs, and fixes are welcome: [CONTRIBUTING.md](.github/CONTRIBUTING.md). The
-rules for everyone, people and AI coding agents alike, are in [AGENTS.md](AGENTS.md). People who helped:
-[CONTRIBUTORS.md](CONTRIBUTORS.md).
+Project Vekta is under active development, and it is mostly one person's work. If you want Killzone HD to be great on
+PC, **come build it with us** instead of starting from zero. You don't need to be a programmer.
+
+| You can | What helps most right now |
+|---|---|
+| Play and report | Any PC, especially AMD, Intel and Steam Deck. [Open an issue](https://github.com/gustavomorinaga/project-vekta/issues/new/choose) with your log |
+| Write code | Performance above 60 fps, HDR, DualSense, rare freezes ([issues marked "help wanted"](https://github.com/gustavomorinaga/project-vekta/labels/help%20wanted)) |
+| Compare with the PS3 | Side-by-side footage of any level, to check that ours looks and plays the same |
+
+Have a big idea, or a Killzone project of your own? Open an issue before you start. We would rather share the work than
+do it twice. Everyone who helps is credited in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
+How to build, test and send a pull request: [CONTRIBUTING.md](.github/CONTRIBUTING.md). The rules for everyone, people
+and AI coding agents alike: [AGENTS.md](AGENTS.md).
 
 <p align="center"><img src="assets/divider-rule.png" width="900" alt=""></p>
 
