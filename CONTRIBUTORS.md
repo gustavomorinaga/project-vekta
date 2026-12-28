@@ -17,7 +17,9 @@ Project Vekta is maintained by gustavomorinaga. Thanks to everyone who helped:
   crash on Steam Deck: tested the fixed builds), CLANKY15 (#213, building on a Steam Deck OLED, and the clue about the
   game folder inside the port folder).
 - **Ideas and requests:** shepardcomander (#192, online multiplayer), DarthRazdor (#207, suggestions for the
-  game's AI).
+  game's AI), Simon3Sarkis (author of
+  [another Killzone HD PC port](https://github.com/Simon3Sarkis/killzone-hd-pc-recomp) and of a toolkit for PS3 ports:
+  ideas for later versions, and his source code offered for use here).
 - **The recompiler:** ps3recomp by sp00nznet and its contributors, the base this port is built on
   ([third_party/ps3recomp](third_party/ps3recomp)).
 
