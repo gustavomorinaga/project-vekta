@@ -51,6 +51,7 @@ tools/tests/test_wine_test.sh
 tools/tests/test_zig_wrappers.sh
 tools/tests/test_nv0039_route.sh
 tools/tests/test_audio_notify.sh
+tools/tests/test_audio_device.sh
 tools/tests/test_trophy_notify.sh
 tools/tests/test_trophy_notice.sh
 tools/tests/test_trophy_list.sh
@@ -77,8 +78,10 @@ tools/tests/test_movie_uv.sh
 tools/tests/test_pad_inject.sh
 tools/tests/test_fov.sh
 tools/tests/test_hud_sites.sh
+tools/tests/test_full_screen.sh
 tools/tests/test_crosshair.sh
 tools/tests/test_menu_box.sh
+tools/tests/test_menu_front.sh
 tools/tests/test_edition_map.py
 tools/tests/test_pgo_write.sh
 tools/tests/test_blend_state.sh
@@ -146,3 +149,5 @@ tools/tests/test_stub_lift.py
 tools/tests/test_font_kerning.sh
 tools/tests/test_usleep_nap_default.sh
 tools/tests/test_frame_clock_wait.sh
+tools/tests/test_fpw_steps.py
+tools/tests/test_tick_fine.sh

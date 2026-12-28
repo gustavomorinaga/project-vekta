@@ -138,6 +138,23 @@ program and folder that build it. Until a release that calls itself playable
   the root itself is not on the PC yet, Windows is asked for the same address once, so that it can add it
   (`tools/release/https_open.py`). The new-version check had the same problem and said nothing. 0.8.2 and earlier have
   it too.
+- The sound comes back by itself when the sound device goes away: headphones unplugged, a device reset or disabled,
+  the system's sound service restarted (#270, patch 3052). The game opened the device once and stayed silent until it
+  was started again. It now goes on without sound at the right speed, and opens the default device as soon as there is
+  one. On Windows the sound also moves when another device becomes the default. `play.log` names each loss and each
+  recovery.
+- Screens wider than 16:9: the blurred picture behind the pause menu, the status screen, Victory and Failed fills the
+  menu's whole background. It was blurred in the middle only (74 % of it at 3440x1440), with sharp strips of the game
+  and the HUD at both sides; on 4:3 and 16:10 the blurred picture was enlarged. The dialogs' and the credits' blur,
+  drawn by the same game code, is fixed too. 16:9 is unchanged. Not yet checked in the game.
+- Menus with the mouse: with a confirmation or a notice open ("Quit this game?", restart, the save, load and delete
+  messages), the mouse only works on that window. Moving it, the wheel and dragging also moved the selection of the
+  menu behind. The same goes for typing a profile name and for the button remap. Keyboard and controller are
+  unchanged.
+- From the 120 limit up, a PC that does not reach the frame-rate limit no longer gives the game uneven time steps (one
+  or two 1/144 s ticks a frame at about 100 fps), which made the first-person weapon stutter against the view when
+  turning with the mouse. The game clock counts finer ticks there; 30, 60, Unlimited and a limit the PC holds are as
+  before. Checked with host tests, not yet in the game; `KZ_TICK_FINE=0` goes back.
 - Windows setup: "Build now" no longer stops at "Preparing the game's data" with "no game folder at work\vfs yet" when
   the game folder is made of symbolic links. The setup passed Windows' RedirectionGuard on to the build, which then
   could not open them. A game file that is there but cannot be opened is now reported as that, with the system's error.
