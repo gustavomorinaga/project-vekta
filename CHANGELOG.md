@@ -146,7 +146,7 @@ program and folder that build it. Until a release that calls itself playable
 - Screens wider than 16:9: the blurred picture behind the pause menu, the status screen, Victory and Failed fills the
   menu's whole background. It was blurred in the middle only (74 % of it at 3440x1440), with sharp strips of the game
   and the HUD at both sides; on 4:3 and 16:10 the blurred picture was enlarged. The dialogs' and the credits' blur,
-  drawn by the same game code, is fixed too. 16:9 is unchanged. Not yet checked in the game.
+  drawn by the same game code, is fixed too. 16:9 is unchanged. Checked in the game on Windows (2026-12-28).
 - Menus with the mouse: with a confirmation or a notice open ("Quit this game?", restart, the save, load and delete
   messages), the mouse only works on that window. Moving it, the wheel and dragging also moved the selection of the
   menu behind. The same goes for typing a profile name and for the button remap. Keyboard and controller are
@@ -154,7 +154,7 @@ program and folder that build it. Until a release that calls itself playable
 - From the 120 limit up, a PC that does not reach the frame-rate limit no longer gives the game uneven time steps (one
   or two 1/144 s ticks a frame at about 100 fps), which made the first-person weapon stutter against the view when
   turning with the mouse. The game clock counts finer ticks there; 30, 60, Unlimited and a limit the PC holds are as
-  before. Checked with host tests, not yet in the game; `KZ_TICK_FINE=0` goes back.
+  before. Checked in the game on Windows (2026-12-28); `KZ_TICK_FINE=0` goes back.
 - Windows setup: "Build now" no longer stops at "Preparing the game's data" with "no game folder at work\vfs yet" when
   the game folder is made of symbolic links. The setup passed Windows' RedirectionGuard on to the build, which then
   could not open them. A game file that is there but cannot be opened is now reported as that, with the system's error.
