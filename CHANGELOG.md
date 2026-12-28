@@ -130,11 +130,10 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
-- Linux: "Use my RPCS3 install" with the Flatpak RPCS3 now runs it with settings of its own in `work/`, with your
-  licence in reach. Before, the Flatpak ignored that and used your own settings, so the install could fail with no
-  reason given, for example with RPCS3 open (#277). Checked with Flatpak itself and a stand-in RPCS3, not with a real
-  game yet. If it still fails, the message says how to use RPCS3's AppImage instead.
-- A PlayStation Store copy whose licence (`.rap`) is not in your RPCS3 is now always reported as that.
+- Menus with the mouse: with a confirmation or a notice open ("Quit this game?", restart, the save, load and delete
+  messages), the mouse only works on that window. Moving it, the wheel and dragging also moved the selection of the
+  menu behind. The same goes for typing a profile name and for the button remap. Keyboard and controller are
+  unchanged.
 - From the 120 limit up, a PC that does not reach the frame-rate limit no longer gives the game uneven time steps (one
   or two 1/144 s ticks a frame at about 100 fps), which made the first-person weapon stutter against the view when
   turning with the mouse. The game clock counts finer ticks there; 30, 60, Unlimited and a limit the PC holds are as
@@ -210,6 +209,11 @@ program and folder that build it. Until a release that calls itself playable
   `KZ_STATS=1` counts the waits on its line).
 - Linux (Wayland, KDE Plasma): holding A, S or D no longer opens a small box of accented letters in the window's
   corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
+- Linux: "Use my RPCS3 install" with the Flatpak RPCS3 now runs it with settings of its own in `work/`, with your
+  licence in reach. Before, the Flatpak ignored that and used your own settings, so the install could fail with no
+  reason given, for example with RPCS3 open (#277). Checked with Flatpak itself and a stand-in RPCS3, not with a real
+  game yet. If it still fails, the message says how to use RPCS3's AppImage instead.
+- A PlayStation Store copy whose licence (`.rap`) is not in your RPCS3 is now always reported as that.
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 
