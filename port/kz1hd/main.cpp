@@ -282,7 +282,8 @@ extern "C" void kz_prof_arm(void);
  * g_kz_tick_hz the game clock (30 = the game's), g_kz_guest_vblank_hz the
  * vblanks the game sees (0 = KZ_VBLANK_HZ's). -1 = from the environment. */
 extern "C" { volatile int g_kz_tick_hz = -1; volatile double g_kz_guest_vblank_hz = -1;
-             volatile double g_kz_flip_hz = -1;   /* the flip cadence, KZ_VBLANK_HZ */ }
+             volatile double g_kz_flip_hz = -1;   /* the flip cadence, KZ_VBLANK_HZ */
+             volatile int g_kz_tick_group = 1;    /* ticks per frame at the limit (pc_rates.h, pc_clock_group) */ }
 
 static void kz_tick_rate(void)
 {
@@ -655,10 +656,12 @@ static DWORD WINAPI frame_clock(LPVOID)
               for (auto& [a, v] : pokes) { const uint32_t b = __builtin_bswap32(v); memcpy(vm_base + a, &b, 4); }
           } }
         if (stats && now >= next_stats) {
-            /* ticks: the game clock's tick counter (clock object +0x6C), to see game time against real time */
+            /* ticks: the game clock's tick counter (clock object +0x6C), to see game time against real time,
+             * counted in frames at the limit so that ticks= advances at the limit's rate (triage_reports.py) */
             uint32_t ticks = 0;
             { uint32_t p; memcpy(&p, vm_base + 0x828734u, 4); p = __builtin_bswap32(p);
               if (p && p < 0xF0000000u) { memcpy(&ticks, vm_base + p + 0x6C, 4); ticks = __builtin_bswap32(ticks); } }
+            if (g_kz_tick_group > 1) ticks /= (uint32_t)g_kz_tick_group;
             /* skin, since the start (native/skin_sync.h): frames that started with last frame's jm_gfx jobs left
              * (busy), with skinning jobs among them (late), and simulated before those finished (stale); the time
              * waited and the longest wait */

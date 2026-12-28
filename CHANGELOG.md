@@ -134,6 +134,14 @@ program and folder that build it. Until a release that calls itself playable
   menu's whole background. It was blurred in the middle only (74 % of it at 3440x1440), with sharp strips of the game
   and the HUD at both sides; on 4:3 and 16:10 the blurred picture was enlarged. The dialogs' and the credits' blur,
   drawn by the same game code, is fixed too. 16:9 is unchanged. Not yet checked in the game.
+- Menus with the mouse: with a confirmation or a notice open ("Quit this game?", restart, the save, load and delete
+  messages), the mouse only works on that window. Moving it, the wheel and dragging also moved the selection of the
+  menu behind. The same goes for typing a profile name and for the button remap. Keyboard and controller are
+  unchanged.
+- From the 120 limit up, a PC that does not reach the frame-rate limit no longer gives the game uneven time steps (one
+  or two 1/144 s ticks a frame at about 100 fps), which made the first-person weapon stutter against the view when
+  turning with the mouse. The game clock counts finer ticks there; 30, 60, Unlimited and a limit the PC holds are as
+  before. Checked with host tests, not yet in the game; `KZ_TICK_FINE=0` goes back.
 - Windows setup: "Build now" no longer stops at "Preparing the game's data" with "no game folder at work\vfs yet" when
   the game folder is made of symbolic links. The setup passed Windows' RedirectionGuard on to the build, which then
   could not open them. A game file that is there but cannot be opened is now reported as that, with the system's error.
@@ -203,6 +211,8 @@ program and folder that build it. Until a release that calls itself playable
   more than 20 ms it leaves the frame to the game's own thread, which does the same work itself. The same collision may explain freezes after such a break (#199)
   (`port/kz1hd/native_ppu/psgl_label_wait.cpp`; `KZ_USER_HANDLER_WAIT=0` goes back to the old behaviour;
   `KZ_STATS=1` counts the waits on its line).
+- Linux (Wayland, KDE Plasma): holding A, S or D no longer opens a small box of accented letters in the window's
+  corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 

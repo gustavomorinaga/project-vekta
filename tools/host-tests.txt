@@ -80,6 +80,7 @@ tools/tests/test_hud_sites.sh
 tools/tests/test_full_screen.sh
 tools/tests/test_crosshair.sh
 tools/tests/test_menu_box.sh
+tools/tests/test_menu_front.sh
 tools/tests/test_edition_map.py
 tools/tests/test_pgo_write.sh
 tools/tests/test_blend_state.sh
@@ -89,6 +90,7 @@ tools/tests/test_win_dpi.sh
 tools/tests/test_perf_threads.sh
 tools/tests/test_perf_unlocked.sh
 tools/tests/test_fit_scale.sh
+tools/tests/test_text_input_off.sh
 tools/tests/test_hud_layout.sh
 tools/tests/test_pc_rates.sh
 tools/tests/test_flip_phase.sh
@@ -145,3 +147,5 @@ tools/tests/test_stub_lift.py
 tools/tests/test_font_kerning.sh
 tools/tests/test_usleep_nap_default.sh
 tools/tests/test_frame_clock_wait.sh
+tools/tests/test_fpw_steps.py
+tools/tests/test_tick_fine.sh
