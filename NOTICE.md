@@ -140,6 +140,11 @@ them. Nothing from them is copied into this repository.
 - **PlayStation Blog**: the Killzone HD re-developer interview (2012), for what the remaster changed over the PS2 game.
 - **RPCS3 blog**: "High Resolution Rendering" and the surface cache report, read for behaviour only (RPCS3 is GPL-2.0;
   none of its code is used).
+- **Killzone HD on PC and its PS3 toolkit** (Simon3Sarkis, <https://github.com/Simon3Sarkis/killzone-hd-pc-recomp> and
+  <https://github.com/Simon3Sarkis/ps3-porting-playbook>): a separate native port of the same game, read for ideas for
+  later versions. Its author offered its source for use here
+  ([their issue #16](https://github.com/Simon3Sarkis/killzone-hd-pc-recomp/issues/16)). No code of it is in this
+  repository yet; what comes in gets its own row under "Other ports", with its author's name.
 - **Other recompilation ports**, read for how a port is organised: the ones listed in the README's "Related
   projects", tokisaki-port (YYOzcan, Killzone 2), KillzoneRecomp (drakolordx7), inFAMOUSreborn (whompay),
   infamous2-pc (ThiagoFraga761) and UnleashedRecomp (hedge-dev; GPL-3.0, read only). Notes per project:
