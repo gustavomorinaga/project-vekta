@@ -1392,6 +1392,7 @@ static std::string kz_lua(void)
     " local ee = ScreenExtrasEntry\n"   /* the game's Entry moves its items (by the item's width); Trophies with them */
     " ScreenExtrasEntry = function()\n"
     "  %ee()\n"
+    "  if KZTRDATA then gScreenExtras.Trophies:SetText(KZTRDATA.page) end\n"   /* made once; the language may have changed */
     "  gScreenExtras.Trophies:MoveTo(gMainMenu.Extras:GetTextRight() - 512 - 6, MAIN_ITEMS_Y - 3 * SUBITEM_VSPACING, 0)\n"
     " end\n"
     " local eu = ScreenExtrasUpdate\n"
