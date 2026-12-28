@@ -72,7 +72,7 @@ make.
 
 ## RecompLauncher
 
-`recomplauncher.json` (format 1) names the game folder input (role `game`), the optional `EBOOT.elf`, the prepare
+`recomplauncher.json` (format 1) names the one game input (role `game`: any copy), the optional `.rap` licence, the prepare
 step with its DLSS tick and its `done` file (`work/build-stamp.json`, which the first run writes only after a good build, so the launcher knows the game is built), the program to start (`"opens": "game"`, below), what the PC needs (`system`), the saves, the log folders, the crash reports' folder (`work/crash`, with a "Crash reports" button) and the exit codes. Format 1's
 `actions` only open or clear a folder: there is no way to run a program from one, so the support package cannot be a
 RecompLauncher button; the "Game log" button's help names `scripts/support.sh` and `scripts/support.cmd` instead.
