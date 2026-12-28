@@ -12,12 +12,17 @@
  * func_001EFCE4 EntityResource_FindSounds looks an entity's shouts up as "<entity>.<language>", so it must ask for the
  * lumps queued above: the String at +0xCC is the voices' one while it runs.
  *
+ * The lumps come with the level, so another language chosen in the pause menu, for the voices or for the menus they
+ * follow, is heard from the next load on; until then the second function keeps asking for the loaded one.
+ *
  * The movies' sound is chosen in ../sail.cpp; their lump (<language>.Cutscenes) only holds subtitles (subtitle.cpp).
- * KZ_VOICE_LANGUAGE (../languages.cpp; default none): without it both calls go straight to the lifted code.
+ * KZ_VOICE_LANGUAGE (../languages.cpp; default none): without it, and with the menus as they were when
+ * the level loaded, both calls are the lifted code with its own arguments.
  */
 #include "native_ppu.h"
 #include "../languages.h"
 #include "../languages_api.h"
+#include <map>
 #include <stdio.h>
 #include <string>
 
@@ -42,35 +47,46 @@ static void put_text(uint32_t ea, const std::string& s)
 
 static void finish(ppu_context* ctx) { while (g_trampoline_fn) { void (*t)(void*) = g_trampoline_fn; g_trampoline_fn = 0; t(ctx); } }
 
-void func_0020B7BC(ppu_context* ctx)
+/* A String of the game's (up to 63 characters), empty for none. */
+static std::string string_at(uint32_t ea)
 {
-    const std::string& voice = kz_voice_language();
-    if (!voice.empty() && ctx->gpr[5]) {
-        char name[256];
-        uint32_t n = 0;
-        while (n < sizeof name - 1 && (name[n] = (char)vm_read8((uint32_t)ctx->gpr[5] + n))) n++;
-        name[n] = 0;
-        const std::string lump = n < sizeof name - 1 ? lang::speech_lump(name, voice) : std::string();
-        if (!lump.empty()) {
-            static int said;
-            if (!said++) fprintf(stderr, "[kz] voices: %s (first lump: %s)\n", voice.c_str(), lump.c_str());
-            const uint64_t sp = ctx->gpr[1];
-            const uint32_t text = guest_frame(ctx, (uint32_t)lump.size() + 1u);
-            put_text(text, lump);
-            ctx->gpr[5] = text;
-            func_0020B7BC_lifted(ctx);
-            finish(ctx);
-            ctx->gpr[1] = sp;
-            return;
-        }
-    }
-    func_0020B7BC_lifted(ctx);
+    std::string out;
+    const uint32_t rep = vm_read32(ea), n = rep ? vm_read32(rep + 0x08u) : 0;
+    for (uint32_t i = 0; i < n && i < 63u; i++) out += (char)vm_read8(rep + 0x10u + i);
+    return out;
+}
+static std::string menus_language(void)
+{
+    const uint32_t game = vm_read32(GAME_OBJECT);
+    return game ? string_at(game + GAME_LANGUAGE) : std::string();
 }
 
-/* The voices' language as a String block of the game's, made once and never freed. */
+void func_0020B7BC(ppu_context* ctx)
+{
+    char name[256];
+    uint32_t n = 0;
+    if (ctx->gpr[5]) while (n < sizeof name - 1 && (name[n] = (char)vm_read8((uint32_t)ctx->gpr[5] + n))) n++;
+    name[n] = 0;
+    const std::string chosen = kz_voice_language(), voice = chosen.empty() ? menus_language() : chosen;
+    const std::string lump = n < sizeof name - 1 ? lang::speech_lump(name, voice) : std::string();
+    if (!lump.empty()) kz_level_voices_set(voice);   /* the level about to load speaks this one until the next load */
+    if (lump.empty() || chosen.empty()) { func_0020B7BC_lifted(ctx); return; }
+    static std::string said;
+    if (said != voice) { said = voice; fprintf(stderr, "[kz] voices: %s (first lump: %s)\n", voice.c_str(), lump.c_str()); }
+    const uint64_t sp = ctx->gpr[1];
+    const uint32_t text = guest_frame(ctx, (uint32_t)lump.size() + 1u);
+    put_text(text, lump);
+    ctx->gpr[5] = text;
+    func_0020B7BC_lifted(ctx);
+    finish(ctx);
+    ctx->gpr[1] = sp;
+}
+
+/* A voices' language as a String block of the game's, one per language, never freed. */
 static uint32_t voice_block(ppu_context* ctx, const std::string& voice)
 {
-    static uint32_t block;
+    static std::map<std::string, uint32_t> blocks;
+    uint32_t& block = blocks[voice];
     if (!block) {
         const ppu_context saved = *ctx;   /* the call may change LR, CTR, CR and the volatile registers: put all back */
         const uint32_t at = guest_frame(ctx, 16u + (uint32_t)voice.size() + 1u);
@@ -88,10 +104,9 @@ static uint32_t voice_block(ppu_context* ctx, const std::string& voice)
 
 void func_001EFCE4(ppu_context* ctx)
 {
-    const std::string& voice = kz_voice_language();
-    const uint32_t game = voice.empty() ? 0 : vm_read32(GAME_OBJECT);
-    if (!game) { func_001EFCE4_lifted(ctx); return; }
-    const uint32_t name = game + GAME_LANGUAGE, block = voice_block(ctx, voice), own = vm_read32(name);
+    const std::string voice = kz_level_voices();
+    if (voice.empty() || voice == menus_language()) { func_001EFCE4_lifted(ctx); return; }
+    const uint32_t name = vm_read32(GAME_OBJECT) + GAME_LANGUAGE, block = voice_block(ctx, voice), own = vm_read32(name);
     vm_write32(name, block);
     func_001EFCE4_lifted(ctx);
     finish(ctx);

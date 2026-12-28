@@ -53,6 +53,26 @@ inline std::string speech_lump(const char* name, const std::string& game)
     return at && !game.empty() ? std::string(name, (size_t)(at - name)) + game + (at + sizeof key - 1) : std::string();
 }
 
+/* The game's name for the language the console is set to (CELL_SYSUTIL_LANG_*), as func_00068BC4 takes it: English
+ * for one the game lacks. The caller checks that the copy has it. */
+inline const char* system_name(int id)
+{
+    return id == 2 ? "French" : id == 3 ? "Spanish" : id == 4 ? "German" : id == 5 ? "Italian" : id == 6 ? "Dutch" : "English";
+}
+
+/* What is chosen and what the level in memory speaks, all as the game's names. A level's voices are loaded with it,
+ * so a voice chosen in the pause menu waits for the next load, and until then the subtitles and the shouts that
+ * follow the voices follow the loaded ones. */
+struct Speech {
+    std::string voice, subtitle;   /* chosen; empty: as the menus, as the voices */
+    std::string level;             /* the voices of the lumps queued last; empty before the first */
+    /* the language to put into a lump that arrives now (empty: leave it): a level's own speaks the chosen voices, a
+     * movie's comes with the menus' texts and is heard in the chosen voices */
+    const std::string& arriving() const { return subtitle.empty() ? voice : subtitle; }
+    /* the language the level's subtitles should be in */
+    const std::string& in_level() const { return subtitle.empty() ? level : subtitle; }
+};
+
 /* A row of the PC page: the ini values, in the order shown. */
 struct Row {
     std::vector<std::string> ini, label;

@@ -4,6 +4,7 @@
  * icons. Built by test_trophy_notify.sh against the patched tree; no game data.
  * The stubs are the ones libs/network/tests/test_trophy_registration.c uses. */
 #include "sceNpTrophy.c"
+#include "../system/cellSysutil.h"
 #undef NDEBUG
 #include <assert.h>
 #include <dirent.h>
@@ -167,6 +168,17 @@ int main(void)
     /* the language's names for the host, the English ones kept for the store */
     assert(ps3_trophy_get(1, &d) == 0 && !strcmp(d.name, "Premier") && !strcmp(d.name_en, "First"));
     assert(!strcmp(d.detail, "Un"));
+    /* the host changes the language while the title runs (patch 5004): the names follow, the unlocks stay */
+    ps3_trophy_set_language("en");
+    assert(ps3_trophy_get(1, &d) == 0 && !strcmp(d.name, "First") && !strcmp(d.detail, "Do one") && d.unlocked);
+    ps3_trophy_set_language("fr");
+    assert(ps3_trophy_get(1, &d) == 0 && !strcmp(d.name, "Premier") && d.unlocked && ps3_trophy_count() == 3);
+    ps3_trophy_set_language(NULL);
+    assert(ps3_trophy_get(1, &d) == 0 && !strcmp(d.name, "First") && !strcmp(d.name_en, "First"));
+    s_lang_set = 0;   /* the rest of the test sets PS3_LANG */
+    assert(ps3_sysutil_set_language("fr") == 2 && ps3_sysutil_set_language("18") == 18);
+    setenv("LC_ALL", "de_DE.UTF-8", 1);
+    assert(ps3_sysutil_set_language(NULL) == 4 && ps3_sysutil_set_language("xx") == 1);
     assert(sceNpTrophyTerm() == CELL_OK);
     assert(unlink(json) == 0);
 

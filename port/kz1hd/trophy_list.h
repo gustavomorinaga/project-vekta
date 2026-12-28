@@ -4,6 +4,7 @@
 // (tools/tests/test_trophy_list.cpp).
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -54,7 +55,9 @@ inline const Words& words_for(const char* lang)
     return en;
 }
 
-inline const Words& words() { return words_for(std::getenv("PS3_LANG")); }
+// The language chosen while the game runs (a string that stays, null until then), over PS3_LANG.
+inline std::atomic<const char*> g_lang{ nullptr };
+inline const Words& words() { const char* l = g_lang.load(); return words_for(l ? l : std::getenv("PS3_LANG")); }
 
 inline int grade_index(int g) { return g == kPlatinum ? 3 : g == kGold ? 2 : g == kSilver ? 1 : 0; }
 
@@ -128,13 +131,13 @@ inline std::string lua_str(const std::string& s)
     return o + "'";
 }
 
-// The Lua that hands the page to a state: KZTRDATA = { n, got, title, [i] = { l, v, d } }, in pieces of at most
+// The Lua that hands the page to a state: KZTRDATA = { n, got, page, title, [i] = { l, v, d } }, in pieces of at most
 // max_bytes (the port runs each from a hook, on the guest's stack). The page's own script (pcoptions.cpp) reads it.
 // With no trophy set (no rows) the title has no count and KZTRDATA.missing says why, in place of "0 / 0".
 inline std::vector<std::string> lua_chunks(const Page& p, const Words& w, size_t max_bytes)
 {
     std::vector<std::string> out;
-    std::string cur = "KZTRDATA = { n = " + std::to_string(p.rows.size()) + ", got = " + std::to_string(p.got) +
+    std::string cur = "KZTRDATA = { n = " + std::to_string(p.rows.size()) + ", got = " + std::to_string(p.got) + ", page = " + lua_str(w.page) +
                       (p.total ? ", title = " + lua_str(std::string(w.trophies) + "  " + std::to_string(p.got) + " / " +
                                                         std::to_string(p.total))
                                : ", title = " + lua_str(w.trophies) + ", missing = " + lua_str(w.missing)) + " }\n";

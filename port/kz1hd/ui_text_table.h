@@ -6,6 +6,7 @@ inline constexpr const char* kUiCodes[kUiCols] = { "en" };
 inline constexpr const char* kUiText[][kUiCols] = {
     { "not built" },
     { "on restart" },
+    { "next level" },
     { "Quality" },
     { "Balanced" },
     { "Performance" },

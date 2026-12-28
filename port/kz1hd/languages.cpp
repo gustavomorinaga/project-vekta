@@ -6,6 +6,9 @@
  * The game's own Language screen (Options, for this session only) still changes the menus; voices and subtitles chosen
  * here stay.
  *
+ * The PC page changes all three while the game runs: the menus at once (pcoptions.cpp, SetLanguageName), the subtitles
+ * when the menu closes (native_ppu/subtitle.cpp), the voices at the next level load and the next movie.
+ *
  * KZ_VOICE_LANGUAGE, KZ_SUBTITLE_LANGUAGE (default none): the game's name of the language (English, French, Spanish,
  * German, Italian, Dutch); none, or one the copy lacks: the voices follow the menus, the subtitles follow the voices.
  */
@@ -40,22 +43,41 @@ static bool has(const std::string& prefix, const char* game)
 bool kz_language_menus(const char* game) { return has(std::string("Localized/") + game + "/", game); }
 bool kz_language_speech(const char* game) { return has(std::string("LocalCache.PS3/Lumps/Custom.") + game + ".", game); }
 
-static std::string chosen(const char* env)
+/* The choice, from the switches until the PC page changes it. Its own lock: the movie's worker asks too. */
+static std::mutex s_speech_lock;
+static std::string checked(const char* game, const char* what)
 {
-    const char* e = getenv(env);
-    if (!e || !*e) return "";
-    if (kz_language_speech(e)) return e;
-    fprintf(stderr, "[kz] languages: %s=%s: this copy has no such voices and subtitles\n", env, e);
+    if (!game || !*game) return "";
+    if (kz_language_speech(game)) return game;
+    fprintf(stderr, "[kz] languages: %s=%s: this copy has no such voices and subtitles\n", what, game);
     return "";
 }
-const std::string& kz_voice_language(void) { static const std::string v = chosen("KZ_VOICE_LANGUAGE"); return v; }
-const std::string& kz_subtitle_language(void)
+static lang::Speech& speech(void)
 {
-    /* "as the voices": a level's speech brings its own subtitles, but a movie's come with the menus' language */
-    static const std::string s = chosen("KZ_SUBTITLE_LANGUAGE"), v = s.empty() ? kz_voice_language() : s;
-    return v;
+    static lang::Speech s = { checked(getenv("KZ_VOICE_LANGUAGE"), "KZ_VOICE_LANGUAGE"),
+                              checked(getenv("KZ_SUBTITLE_LANGUAGE"), "KZ_SUBTITLE_LANGUAGE"), "" };
+    return s;
 }
-int kz_voice_movie_track(void) { return lang::movie_track(kz_voice_language()); }
+#define WITH_SPEECH std::lock_guard<std::mutex> l(s_speech_lock); lang::Speech& s = speech()
+
+std::string kz_voice_language(void) { WITH_SPEECH; return s.voice; }
+int kz_voice_movie_track(void) { WITH_SPEECH; return lang::movie_track(s.voice); }
+std::string kz_arriving_subtitles(void) { WITH_SPEECH; return s.arriving(); }
+std::string kz_level_subtitles(void) { WITH_SPEECH; return s.in_level(); }
+std::string kz_level_voices(void) { WITH_SPEECH; return s.level; }
+void kz_level_voices_set(const std::string& game) { WITH_SPEECH; s.level = game; }
+void kz_voice_language_set(const char* game)
+{
+    const std::string v = checked(game, "voice_language");
+    WITH_SPEECH;
+    s.voice = v;
+}
+void kz_subtitle_language_set(const char* game)
+{
+    const std::string v = checked(game, "subtitle_language");
+    WITH_SPEECH;
+    s.subtitle = v;
+}
 
 std::string kz_subtitle_rows(const std::string& game)
 {

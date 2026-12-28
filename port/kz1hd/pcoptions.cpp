@@ -59,6 +59,7 @@
 #include "route.h"
 #include "pc_deps.h"     /* which rows are in use */
 #include "trophies.h"    /* kz_notice_options, the Trophies page */
+#include "cellSysutil.h" /* ps3_sysutil_set_language (patch 5004) */
 #include "trophy_list.h" /* the Trophies page's words */
 #include "ui_text.h"     /* the PC page's texts by language */
 #include "languages.h"   /* the menu, voice and subtitle languages */
@@ -200,8 +201,9 @@ static void ini_save(void)
  *   voice_language    = menus | en | fr | es | de | it | nl   (ENHANCEMENT: the voices, in the
  *                             levels and the movies; menus: as language. KZ_VOICE_LANGUAGE)
  *   subtitle_language = voices | en | fr | es | de | it | nl   (ENHANCEMENT: the subtitles;
- *                             voices: as the voices. KZ_SUBTITLE_LANGUAGE. All three at the
- *                             next start; the page lists what the copy holds, languages.h)
+ *                             voices: as the voices. KZ_SUBTITLE_LANGUAGE. On the page the menus
+ *                             change at once, the subtitles when the menu closes, the voices with
+ *                             the next level or movie; it lists what the copy holds, languages.h)
  *   reflex     = off | on | boost   (NVIDIA Reflex, VK_NV_low_latency2: the game's thread
  *                             waits after each flip until the driver wants the next frame;
  *                             boost also keeps the GPU's clocks up. PS3RECOMP_VK_REFLEX,
@@ -708,7 +710,13 @@ static void get_speakers(ppu_context* c) { attr_log("get_speakers", c); int i = 
 static void set_speakers(ppu_context* c) { attr_log("set_speakers", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["speakers"] = kSpeakers[std::clamp((int)lroundf(in_f(c)), 0, 2)]; ini_write(); }
 /* The page's texts in the menus' language (ui_text.tsv), ready for the script's strings. */
-static int ui_column(void) { static const int c = ui::column(getenv("PS3_LANG")); return c; }
+static int ui_column(void)
+{
+    const char* env = getenv("PS3_LANG");   /* a user's own wins until the page changes the language */
+    static const std::string at_start = env ? env : "";
+    static const std::string ini_at_start = s_ini["language"];
+    return ui::column(s_ini["language"] == ini_at_start ? at_start.c_str() : s_ini["language"].c_str());
+}
 static std::string U(const char* en) { return ui::text(en, ui_column()); }
 static std::string UL(const char* en) { return ui::list(en, ui_column()); }
 /* The language rows (languages.h): made once, with what the file named at the start. */
@@ -720,10 +728,35 @@ static const lang::Row& language_row(const char* key)
     static const lang::Row subs = lang::row("voices", UI_NAME("Same as Voices"), false, s_ini["subtitle_language"], speech);
     return *key == 'l' ? menus : *key == 'v' ? voices : subs;
 }
+/* The menus in the language of the file, at once: KZLocalizer::SetLanguageName (func_00242D90: the localizer, a C
+ * text) reads every text table in memory again, as the game's own Language screen has it do. Texts already laid out
+ * (the page's title and lists, a tutorial on the screen) stay until they are made again. The console's language and
+ * the trophies' go along (patch 5004). */
+static void menu_language_apply(ppu_context* c)
+{
+    const std::string& ini = s_ini["language"];
+    const lang::Language* l = nullptr;
+    for (const lang::Language& e : lang::kLanguages) if (ini == e.ini) l = &e;
+    const char* code = l ? l->ini : "";   /* system: the trophies in English, as at a start with it */
+    const char* name = lang::system_name(ps3_sysutil_set_language(code));
+    if (!kz_language_menus(name)) name = "English";
+    kz_trophy_language(code);
+    const uint32_t game = rd32(0x00828734);
+    if (!game) return;
+    const uint32_t text = (uint32_t)((c->gpr[1] - 0x4000) & ~0xFull) + 0x400;   /* above the callee's frames (lua_run) */
+    memcpy(vm_base + text, name, strlen(name) + 1);
+    guest(c, func_00242D90, game + 0xC4, text);
+    fprintf(stderr, "[kz] menus: %s\n", name);
+}
 static void get_language_key(ppu_context* c, const char* key) { attr_log(key, c); wrf((uint32_t)c->gpr[4], (float)language_row(key).index(s_ini[key])); }
 static void set_language_key(ppu_context* c, const char* key) { attr_log(key, c); if ((int32_t)c->gpr[5] != 2) return;
     const lang::Row& r = language_row(key);
-    s_ini[key] = r.ini[std::clamp((int)lroundf(in_f(c)), 0, (int)r.ini.size() - 1)]; ini_write(); }
+    const std::string v = r.ini[std::clamp((int)lroundf(in_f(c)), 0, (int)r.ini.size() - 1)];
+    if (s_ini[key] == v) return;
+    s_ini[key] = v; ini_write();
+    if (*key == 'l') menu_language_apply(c);
+    else if (*key == 'v') kz_voice_language_set(lang::game_name(v));   /* the next level load, the next movie */
+    else kz_subtitle_language_set(lang::game_name(v)); }              /* when the menu closes (subtitle.cpp) */
 static void get_language(ppu_context* c) { get_language_key(c, "language"); }
 static void set_language(ppu_context* c) { set_language_key(c, "language"); }
 static void get_voice_language(ppu_context* c) { get_language_key(c, "voice_language"); }
@@ -1001,7 +1034,7 @@ static std::string kz_lua(void)
     /* the upscalers this build lacks are named so (their rows still store the choice), and one that applies only at
      * the next start (not the one the game started with; DLSS's device extensions are chosen then) */
     const int tb = rsx_vulkan_temporal_built();
-    const std::string nb = " (" + U("not built") + ")", rs = " (" + U("on restart") + ")";
+    const std::string nb = " (" + U("not built") + ")", rs = " (" + U("on restart") + ")", nl = " (" + U("next level") + ")";
     const std::string fs = "FSR 3.1" + (!(tb & 1) ? nb : rsx_vulkan_temporal_live(2) ? "" : rs) + " ";
     const std::string dl = "DLSS" + (!(tb & 2) ? nb : rsx_vulkan_temporal_live(1) ? "" : rs) + " ";
     const std::string qu = U("Quality") + ";", ba = U("Balanced") + ";", pe = U("Performance") + ";";
@@ -1073,9 +1106,9 @@ static std::string kz_lua(void)
     "  KZPCR(24, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
     "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
     "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
-    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + rs + "'))\n"
-    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + rs + "'))\n"
-    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + rs + "'))\n"
+    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
+    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
+    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
     "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
     "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
     "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
@@ -1184,7 +1217,7 @@ static std::string kz_lua(void)
     "  BASE_CLASS.Init(self)\n"
     "  KZTRMAKE(self, 30, 8)\n"
     "  self.ListBox:SetBackgroundImagesHD('Ingame_background', 'Ingame_background_selected', 'Ingame_background', B.B2.background_x_offset - 20, B.B2.background_y_offset)\n"
-    "  self.TITLE = " + tl::lua_str(tl::words().page) + "\n"
+    "  self.TITLE = KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + "\n"
     "  self.FOOTER = '$FrontEnd.UpDown$  $FrontEnd.Back$'\n"
     " end\n"
     " gScreenTrophies.Entry = function(self)\n"
@@ -1207,7 +1240,7 @@ static std::string kz_lua(void)
     "  b:AddTextItem('$PauseMenu.Audio') b:SetItemCookie(1, 2)\n"
     "  b:AddTextItem('$PauseMenu.Controls') b:SetItemCookie(2, 3)\n"
     "  b:AddTextItem('PC') b:SetItemCookie(3, 7)\n"
-    "  b:AddTextItem(" + tl::lua_str(tl::words().page) + ") b:SetItemCookie(4, 8)\n"
+    "  b:AddTextItem(KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + ") b:SetItemCookie(4, 8)\n"
     "  b:AddTextItem('$PauseMenu.Restart') b:SetItemCookie(5, 4)\n"
     "  b:AddTextItem('$PauseMenu.Quit') b:SetItemCookie(6, 5)\n"
     "  if not gGameSystem:IsSubmission() then b:AddTextItem('Debug Options') b:SetItemCookie(7, 6) end\n"
@@ -1342,7 +1375,7 @@ static std::string kz_lua(void)
     "  S.BotBattle = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.BotBattle', 2) y = y - V\n"
     "  S.Credits = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.Credits', 2) y = y - V\n"
     "  S.Intro = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.GameIntro', 2) y = y - V\n"
-    "  S.Trophies = gMenu:AddAlignedText(x, y, w, V, " + tl::lua_str(tl::words().page) + ", 2) y = y - V\n"
+    "  S.Trophies = gMenu:AddAlignedText(x, y, w, V, KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + ", 2) y = y - V\n"
     "  S.Movies2 = gMenu:AddAlignedText(x, y, w, V, 'Movies 2', 2) y = y - V\n"
     "  S.Movies1 = gMenu:AddAlignedText(x, y, w, V, 'Movies 1', 2)\n"
     "  local t = { S.Movies1, S.Movies2, S.Trophies, S.Intro, S.Credits, S.BotBattle }\n"
@@ -1774,7 +1807,10 @@ static void lua_binding(ppu_context* ctx)
             if (seen) lua_run(ctx, L, probe, "=kzpcq");
             if (!seen || s_lua_ready) {
                 /* in pieces of whole blocks (trophy_list.h): lua_run's room on the guest's stack is 15 KB */
-                static const std::vector<std::string> lua = tl::lua_blocks(kz_lua(), 12 * 1024);
+                /* shortcut: a state that has the page keeps its texts; matters once ui_text.tsv has a second language */
+                static std::map<int, std::vector<std::string>> pages;
+                std::vector<std::string>& lua = pages[ui_column()];
+                if (lua.empty()) lua = tl::lua_blocks(kz_lua(), 12 * 1024);
                 for (const std::string& piece : lua) lua_run(ctx, L, piece, "=kzpc");
                 static const bool tr = getenv("KZ_LUA_TRACE") != nullptr; static unsigned runs;
                 if (tr) fprintf(stderr, "[kz-lua] script %u in state %08X (%zu pieces)\n", ++runs, L, lua.size());

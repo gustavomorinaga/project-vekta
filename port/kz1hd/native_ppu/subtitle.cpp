@@ -20,12 +20,18 @@
  * KZ_SUBTITLE_LANGUAGE (../languages.cpp; subtitle_language in kz1hd_pc.ini) takes the texts from the player's own
  * archive. KZ_SUBTITLE_PACK=<file> (default none) takes them from a file instead. With neither the game's own
  * subtitles stay, and so does the game's line where the pack has none.
+ *
+ * A language chosen on the PC page during a level: when the menu closes (func_00270FB4) the lines in memory are found
+ * by their class (ObjectManager::CollectByClass func_000ABFA0) and rewritten the same way. A line reads its text when
+ * it starts, so the next one shows it; the one on the screen ends as it began.
  */
 #include "native_ppu.h"
 #include "../languages_api.h"
 #include "../subtitle_pack.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <map>
+#include <mutex>
 #include <string>
 
 extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
@@ -34,35 +40,44 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
 #define TALK_SUBTITLE 0x1Cu
 #define RADIO_SUBTITLE 0x18u
 #define RADIO_VTABLE KZ_GA(0x0056AB70u)   /* RadioMessage, which has no subclass */
+#define OBJECT_MANAGER 0x0130CF20u   /* gObjectManager */
+#define TALK_CLASS 0x013119CCu       /* AITalkState's RTTI */
+#define RADIO_CLASS 0x0131E910u      /* RadioMessage's */
 #define STR_LENGTH 0x08u
 #define STR_CHARS 0x10u
 
-/* The pack, read once; NULL without one. */
-static const struct subtitle_pack* load_pack(void)
+/* The pack of a language (or of the file `path`), read once each and kept; NULL without one. */
+static const struct subtitle_pack* pack_of(const std::string& from, bool file)
 {
-    static struct subtitle_pack pack;
-    const char* path = getenv("KZ_SUBTITLE_PACK");
-    std::string rows, from;
-    if (path && *path) {
-        from = path;
-        FILE* f = fopen(path, "rb");
-        if (!f) { fprintf(stderr, "[kz] subtitles: cannot open %s, the game's stay\n", path); return NULL; }
+    static std::mutex lock;
+    static std::map<std::string, const struct subtitle_pack*> packs;
+    std::lock_guard<std::mutex> l(lock);
+    const auto known = packs.find(from);
+    if (known != packs.end()) return known->second;
+    const struct subtitle_pack*& kept = packs[from];
+    kept = NULL;
+    std::string rows;
+    if (file) {
+        FILE* f = fopen(from.c_str(), "rb");
+        if (!f) { fprintf(stderr, "[kz] subtitles: cannot open %s, the game's stay\n", from.c_str()); return NULL; }
         char buf[1 << 14];
         for (size_t n; rows.size() < (16u << 20) && (n = fread(buf, 1, sizeof buf, f)) > 0;) rows.append(buf, n);
         fclose(f);
     } else {
-        from = kz_subtitle_language();
-        if (from.empty()) return NULL;
         rows = kz_subtitle_rows(from);
     }
-    if (!subtitle_pack_parse(&pack, rows.data(), rows.size()) || !pack.count) {
+    struct subtitle_pack* pack = new subtitle_pack();
+    if (!subtitle_pack_parse(pack, rows.data(), rows.size()) || !pack->count) {
         fprintf(stderr, "[kz] subtitles: no lines in %s, the game's stay\n", from.c_str());
+        subtitle_pack_free(pack);
+        delete pack;
         return NULL;
     }
     fprintf(stderr, "[kz] subtitles: %u lines from %s (%u rows skipped, %u letters the game cannot draw, %u cut)\n",
-            pack.count, from.c_str(), pack.bad_lines, pack.bad_letters, pack.cut);
-    return &pack;
+            pack->count, from.c_str(), pack->bad_lines, pack->bad_letters, pack->cut);
+    return kept = pack;
 }
+static const char* pack_file(void) { static const char* const p = getenv("KZ_SUBTITLE_PACK"); return p && *p ? p : NULL; }
 
 static bool is_talk_state(uint32_t vtable)
 {
@@ -96,9 +111,9 @@ static void set_string(ppu_context* ctx, uint32_t ea, const char* text)
     *ctx = saved;
 }
 
-static void swap_subtitles(ppu_context* ctx, const struct subtitle_pack* pack)
+static void swap_subtitles(ppu_context* ctx, uint32_t list, const struct subtitle_pack* pack)
 {
-    const uint32_t list = (uint32_t)ctx->gpr[4], count = vm_read32(list), objects = vm_read32(list + 8u);
+    const uint32_t count = vm_read32(list), objects = vm_read32(list + 8u);
     uint32_t swapped = 0, kept = 0;
     char first[SUBTITLE_NAME_MAX + 1] = "";
     for (uint32_t i = 0; i < count; i++) {
@@ -121,9 +136,63 @@ static void swap_subtitles(ppu_context* ctx, const struct subtitle_pack* pack)
         fprintf(stderr, "[kz] subtitles: %u lines replaced, %u kept (first: %s)\n", swapped, kept, first);
 }
 
+/* The language of the level's lines in memory, as far as they were read or rewritten here. */
+static std::mutex s_applied_lock;
+static std::string s_applied;
+
 void func_000AAE1C(ppu_context* ctx)
 {
-    static const struct subtitle_pack* const pack = load_pack();
-    if (pack) swap_subtitles(ctx, pack);
+    const std::string want = kz_arriving_subtitles();
+    const struct subtitle_pack* const pack = pack_file() ? pack_of(pack_file(), true) : want.empty() ? NULL : pack_of(want, false);
+    if (pack) swap_subtitles(ctx, (uint32_t)ctx->gpr[4], pack);
+    { std::lock_guard<std::mutex> l(s_applied_lock); s_applied = kz_level_subtitles(); }
     func_000AAE1C_lifted(ctx);
+}
+
+/* The level's lines in the language chosen while the menu was open. The menu has its own object manager, so this runs
+ * once the level's is back. The objects are asked for anew each time: a list kept here would outlive them. */
+static void rewrite_level(ppu_context* ctx)
+{
+    if (pack_file()) return;
+    const std::string want = kz_level_subtitles();
+    {
+        std::lock_guard<std::mutex> l(s_applied_lock);
+        if (want.empty() || want == s_applied) return;
+        s_applied = want;
+    }
+    const uint32_t manager = vm_read32(OBJECT_MANAGER);
+    const struct subtitle_pack* const pack = manager ? pack_of(want, false) : NULL;
+    if (!pack) return;
+    static const uint32_t classes[] = { TALK_CLASS, RADIO_CLASS };
+    const ppu_context saved = *ctx;
+    /* a list of the game's, { count, room, objects }: made once, so only its objects' room is ever allocated */
+    static uint32_t list;
+    if (!list) {
+        ctx->gpr[1] = saved.gpr[1] - 0x80u;
+        vm_write64((uint32_t)ctx->gpr[1], saved.gpr[1]);
+        call(ctx, func_00063C8C, 16u, 0);
+        list = (uint32_t)ctx->gpr[3];
+        *ctx = saved;
+        if (!list) return;
+        for (uint32_t i = 0; i < 16u; i += 4u) vm_write32(list + i, 0);
+    }
+    for (const uint32_t cls : classes) {
+        vm_write32(list, 0);
+        ctx->gpr[1] = saved.gpr[1] - 0x80u;
+        vm_write64((uint32_t)ctx->gpr[1], saved.gpr[1]);
+        ctx->gpr[5] = list;
+        call(ctx, func_000ABFA0, manager, cls);   /* ObjectManager::CollectByClass, subclasses too */
+        *ctx = saved;
+        swap_subtitles(ctx, list, pack);
+    }
+    vm_write32(list, 0);
+}
+
+/* func_00270FB4: a menu closes (the pause menu, the front end): the level's texts and objects are put back, in the
+ * language the menus have now. */
+void func_00270FB4(ppu_context* ctx)
+{
+    func_00270FB4_lifted(ctx);
+    while (g_trampoline_fn) { void (*t)(void*) = g_trampoline_fn; g_trampoline_fn = 0; t(ctx); }
+    rewrite_level(ctx);
 }

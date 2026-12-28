@@ -33,6 +33,17 @@ int main()
     is("a lump without a language", lang::speech_lump("Level.1.Trenches", "French"), "");
     is("no voices chosen", lang::speech_lump("$Language$.Story.Level_1_1", ""), "");
 
+    lang::Speech sp;
+    is("nothing chosen: lumps stay", sp.arriving(), "");
+    sp.level = "English";   /* loaded with the menus in English */
+    is("... and so do the level's lines", sp.in_level(), "English");
+    sp.subtitle = "French";
+    is("subtitles chosen in the pause menu", sp.arriving() + sp.in_level(), "FrenchFrench");
+    sp.subtitle = ""; sp.voice = "Spanish";
+    is("voices chosen in the pause menu: the next movie", sp.arriving(), "Spanish");
+    is("... the level's lines stay with the voices heard", sp.in_level(), "English");
+    is("the console's language", std::string(lang::system_name(2)) + lang::system_name(18) + lang::system_name(17), "FrenchEnglishEnglish");
+
     is("an English text", ui::text("Display Mode", 0), "Display Mode");
     is("a text without a row", ui::text("English (UK)", 0), "English (UK)");
     is("for the script: Latin-1, escaped", ui::text("Fran\xC3\xA7" "ais d'ici", 0), "Fran\xE7" "ais d\\'ici");
