@@ -33,7 +33,7 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
 #define TALK_NAME 0x0Cu
 #define TALK_SUBTITLE 0x1Cu
 #define RADIO_SUBTITLE 0x18u
-#define RADIO_VTABLE 0x00000000u   /* RadioMessage: to be filled in from the EBOOT */
+#define RADIO_VTABLE KZ_GA(0x0056AB70u)   /* RadioMessage, which has no subclass */
 #define STR_LENGTH 0x08u
 #define STR_CHARS 0x10u
 
@@ -105,7 +105,7 @@ static void swap_subtitles(ppu_context* ctx, const struct subtitle_pack* pack)
         const uint32_t obj = vm_read32(objects + i * 4u);
         if (!obj) continue;
         const uint32_t vtable = vm_read32(obj);
-        const uint32_t subtitle = is_talk_state(vtable) ? TALK_SUBTITLE : vtable == KZ_GA(RADIO_VTABLE) ? RADIO_SUBTITLE : 0;
+        const uint32_t subtitle = is_talk_state(vtable) ? TALK_SUBTITLE : vtable == RADIO_VTABLE ? RADIO_SUBTITLE : 0;
         if (!subtitle) continue;
         const uint32_t rep = vm_read32(obj + TALK_NAME), len = vm_read32(rep + STR_LENGTH);
         if (!len || len > SUBTITLE_NAME_MAX) { kept++; continue; }

@@ -97,8 +97,10 @@ def lump(t1, t2, t3):
         ('AITalkStateWaitForLine', ['General.Name is identifier?', 'General.Linear storage?', 'General.Name',
                                     'General.No streaming?', 'General.Parent', 'General.Subtitle'],
          [[1, 0, '01_c_3', 0, 0, t3]], 1, 0, 0),
-        ('RadioMessage', ['General.Name is identifier?', 'General.Name', 'General.Subtitle'],
-         [[1, '01_radio_1', t2 + t3]], 0, 0, 0)])
+        ('RadioMessage', ['General.Name', 'General.No streaming?', 'General.Parent', 'General.Name is identifier?',
+                          'General.Linear storage?', 'CoreTextFilename', 'General.ShowSubtitles?', 'General.Subtitle',
+                          'General.Soundname', 'General.Next State'],
+         [['01_radio_1', 0, 0, 1, 0, '', 1, t2 + t3, 'SENTENCE1', 0]], 0, 0, 0)])
 
 
 def main():
