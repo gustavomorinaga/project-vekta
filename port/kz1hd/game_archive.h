@@ -105,7 +105,7 @@ private:
     std::map<std::string, uint32_t> index_;
 };
 
-/* Calls line(name, subtitle), both Latin-1, for every AITalkState (and subclass) of the .core file d. False when it is
+/* Calls line(name, subtitle), both Latin-1, for every AITalkState (and subclass) and RadioMessage of the .core file d. False when it is
  * not one the game could read; what was found before the bad place has been given already. */
 template <class F>
 bool core_lines(const std::string& d, F&& line)
@@ -145,26 +145,28 @@ bool core_lines(const std::string& d, F&& line)
         size_t row = 8 + (guid ? 16 : 0) + (stream ? 8 : 0);
         if (!ok || h > o || count > (o - h) / row) return false;
         if (stream && o - h - count * row >= 16) row += 8;   /* a class with an extra start, end pair */
-        const bool talk = !cls.compare(0, 11, "AITalkState");
+        /* the classes with a spoken line, by how many list properties they have (AITalkState: General.Next States) */
+        const int lists = !cls.compare(0, 11, "AITalkState") ? 1 : cls == "RadioMessage" ? 0 : -1;
         for (uint32_t i = 0; i < count; i++) {
             o = up(o, 16);
             const uint32_t len = u32(h + i * row);
             if (!ok || o > size || len > size - o) return false;
-            if (talk) {
-                /* the length of the one list property (General.Next States), then the properties in the schema's order:
-                 * a BOOL is one byte, everything up to the subtitle a 4-aligned word (strings by index) */
-                size_t at = o + 4;
+            if (lists >= 0) {
+                /* the length of each list property, then the properties in the schema's order: a BOOL is one byte,
+                 * everything up to the subtitle a 4-aligned word (strings by index) */
+                size_t at = o + 4 * (size_t)lists;
                 std::string who, text;
+                bool found = false;
                 for (uint32_t k = 0; k < nprops; k++) {
                     const unsigned char* t = p + props + k * 16 + 4;
                     if ((t[0] & 0x7F) == 'B' && (t[1] & 0x7F) == 'O' && (t[2] & 0x7F) == 'O') { at++; continue; }
                     at = up(at, 4);
                     const std::string& prop = name(u32(props + k * 16));
                     if (prop == "General.Name") who = name(u32(at));
-                    else if (prop == "General.Subtitle") { text = name(u32(at)); break; }
+                    else if (prop == "General.Subtitle") { text = name(u32(at)); found = true; break; }
                     at += 4;
                 }
-                if (!ok) return false;
+                if (!ok || !found) return false;
                 if (!who.empty() && !text.empty()) line(who, text);
             }
             o = up(o + len, 16);

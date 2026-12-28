@@ -3,6 +3,9 @@
  * (game_archive.h), and what the hooks ask: the voices' language (native_ppu/voice.cpp, sail.cpp) and the subtitles'
  * text (native_ppu/subtitle.cpp). pcoptions.cpp turns kz1hd_pc.ini into the switches and shows the rows.
  *
+ * The game's own Language screen (Options, for this session only) still changes the menus; voices and subtitles chosen
+ * here stay.
+ *
  * KZ_VOICE_LANGUAGE, KZ_SUBTITLE_LANGUAGE (default none): the game's name of the language (English, French, Spanish,
  * German, Italian, Dutch); none, or one the copy lacks: the voices follow the menus, the subtitles follow the voices.
  */
@@ -46,7 +49,13 @@ static std::string chosen(const char* env)
     return "";
 }
 const std::string& kz_voice_language(void) { static const std::string v = chosen("KZ_VOICE_LANGUAGE"); return v; }
-const std::string& kz_subtitle_language(void) { static const std::string v = chosen("KZ_SUBTITLE_LANGUAGE"); return v; }
+const std::string& kz_subtitle_language(void)
+{
+    /* "as the voices": a level's speech brings its own subtitles, but a movie's come with the menus' language */
+    static const std::string s = chosen("KZ_SUBTITLE_LANGUAGE"), v = s.empty() ? kz_voice_language() : s;
+    return v;
+}
+int kz_voice_movie_track(void) { return lang::movie_track(kz_voice_language()); }
 
 std::string kz_subtitle_rows(const std::string& game)
 {

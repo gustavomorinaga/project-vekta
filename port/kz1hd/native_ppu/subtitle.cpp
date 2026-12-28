@@ -7,9 +7,11 @@
  * sound's name. Speech in the level, the radio and the movies all take their text from +0x1C (HumanoidActor
  * func_00229ED0, RadioChannel::Update func_002A5028, Subtitles_Parse func_002BC770).
  *
+ * A radio message is a RadioMessage instead, in the same lumps: its name at +0x0C too, the subtitle at +0x18.
+ *
  * func_000AAE1C(r3 object manager, r4 {count, capacity, objects}) registers the objects of one lump after all of them
- * were read (one caller, Core::ReadBody func_000BC77C). Before it runs, the +0x1C of each AITalkState the pack knows
- * gets the pack's text. The voices, the timing and everything else stay the game's.
+ * were read (one caller, Core::ReadBody func_000BC77C). Before it runs, the subtitle of each line the pack knows
+ * becomes the pack's text. The voices, the timing and everything else stay the game's.
  *
  * A String is a pointer to a counted block {u32 references, u32 hash, u32 length, u32, chars from +0x10} that other
  * objects may share, so the text is never written in place: String::Release func_00014150 lets go of the old block
@@ -30,6 +32,8 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
 
 #define TALK_NAME 0x0Cu
 #define TALK_SUBTITLE 0x1Cu
+#define RADIO_SUBTITLE 0x18u
+#define RADIO_VTABLE 0x00000000u   /* RadioMessage: to be filled in from the EBOOT */
 #define STR_LENGTH 0x08u
 #define STR_CHARS 0x10u
 
@@ -99,7 +103,10 @@ static void swap_subtitles(ppu_context* ctx, const struct subtitle_pack* pack)
     char first[SUBTITLE_NAME_MAX + 1] = "";
     for (uint32_t i = 0; i < count; i++) {
         const uint32_t obj = vm_read32(objects + i * 4u);
-        if (!obj || !is_talk_state(vm_read32(obj))) continue;
+        if (!obj) continue;
+        const uint32_t vtable = vm_read32(obj);
+        const uint32_t subtitle = is_talk_state(vtable) ? TALK_SUBTITLE : vtable == KZ_GA(RADIO_VTABLE) ? RADIO_SUBTITLE : 0;
+        if (!subtitle) continue;
         const uint32_t rep = vm_read32(obj + TALK_NAME), len = vm_read32(rep + STR_LENGTH);
         if (!len || len > SUBTITLE_NAME_MAX) { kept++; continue; }
         char name[SUBTITLE_NAME_MAX + 1];
@@ -107,7 +114,7 @@ static void swap_subtitles(ppu_context* ctx, const struct subtitle_pack* pack)
         name[len] = 0;
         const char* text = subtitle_pack_find(pack, name);
         if (!text) { kept++; continue; }
-        set_string(ctx, obj + TALK_SUBTITLE, text);
+        set_string(ctx, obj + subtitle, text);
         if (!swapped++) memcpy(first, name, len + 1u);
     }
     if (swapped || kept)

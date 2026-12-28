@@ -26,6 +26,13 @@ int main()
     is("game's name", lang::game_name("nl") ? lang::game_name("nl") : "", "Dutch");
     is("not a language", lang::game_name("menus") || lang::game_name("") || lang::game_name("FR") ? "a name" : "none", "none");
 
+    is("the movies' streams", std::to_string(lang::movie_track("English")) + std::to_string(lang::movie_track("French")) +
+       std::to_string(lang::movie_track("Dutch")) + std::to_string(lang::movie_track("")), "1210");
+    is("a level's speech", lang::speech_lump("$Language$.Story.Level_1_1", "French"), "French.Story.Level_1_1");
+    is("the shouts", lang::speech_lump("ISA.3rd.Luger.$Language$", "English"), "ISA.3rd.Luger.English");
+    is("a lump without a language", lang::speech_lump("Level.1.Trenches", "French"), "");
+    is("no voices chosen", lang::speech_lump("$Language$.Story.Level_1_1", ""), "");
+
     is("an English text", ui::text("Display Mode", 0), "Display Mode");
     is("a text without a row", ui::text("English (UK)", 0), "English (UK)");
     is("for the script: Latin-1, escaped", ui::text("Fran\xC3\xA7" "ais d'ici", 0), "Fran\xE7" "ais d\\'ici");

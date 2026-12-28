@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,26 @@ inline const char* game_name(const std::string& ini)
 {
     for (const Language& l : kLanguages) if (ini == l.ini) return l.game;
     return nullptr;
+}
+
+/* The audio stream of a story movie (stream 0 is the picture) for the game's name of a language; 0 for none. The
+ * movies are the same files in both editions; the Dutch hear English. 1 and 2 were seen in the game (2026-12-28);
+ * ASSUMPTION: 3 to 5, read from the code (MoviePlayer_PlayBlocking func_00278888). */
+inline int movie_track(const std::string& game)
+{
+    static const struct { const char* game; int track; } t[] = { { "English", 1 }, { "Dutch", 1 }, { "French", 2 },
+                                                                 { "Italian", 3 }, { "German", 4 }, { "Spanish", 5 } };
+    for (const auto& e : t) if (game == e.game) return e.track;
+    return 0;
+}
+
+/* $Language$ in a lump's name as the scripts write it ("$Language$.Story.Level_1_1"), replaced with the voices'
+ * language; empty when the name has none and the game's own text stands. */
+inline std::string speech_lump(const char* name, const std::string& game)
+{
+    static const char key[] = "$Language$";
+    const char* at = name ? std::strstr(name, key) : nullptr;
+    return at && !game.empty() ? std::string(name, (size_t)(at - name)) + game + (at + sizeof key - 1) : std::string();
 }
 
 /* A row of the PC page: the ini values, in the order shown. */

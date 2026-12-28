@@ -17,7 +17,7 @@ MAGIC = b'Core<1.79><PSX3>'
 
 
 def lines(d):
-    """(name, subtitle) of every AITalkState in the .core file d (docs/dev/formats.md, "Core container")."""
+    """(name, subtitle) of every AITalkState and RadioMessage in the .core file d (docs/dev/formats.md, "Core container")."""
     if d[:16] != MAGIC:
         raise ValueError('not a Core<1.79><PSX3> file')
 
@@ -43,12 +43,14 @@ def lines(d):
         row = 8 + 16 * bool(guid) + 8 * bool(stream)
         if stream and (o - h) - count * row >= 16:   # classes with an extra start, end pair
             row += 8
+        # the classes with a spoken line, by how many list properties they have (AITalkState: General.Next States)
+        lists = 1 if cls.startswith('AITalkState') else 0 if cls == 'RadioMessage' else None
         for i in range(count):
             o = (o + 15) & ~15
-            if cls.startswith('AITalkState'):
-                # The length of the one list property (General.Next States), then the properties in the schema's
-                # order: a BOOL is one byte, everything up to the subtitle a 4-aligned word (strings by index).
-                at, word = o + 4, {}
+            if lists is not None:
+                # The length of each list property, then the properties in the schema's order: a BOOL is one byte,
+                # everything up to the subtitle a 4-aligned word (strings by index).
+                at, word = o + 4 * lists, {}
                 for prop, tag in props:
                     if tag == b'BOOL':
                         at += 1

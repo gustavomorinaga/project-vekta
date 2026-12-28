@@ -44,7 +44,7 @@ def core(groups):
         head += u32(guid, stream)
         data = []
         for o in objects:
-            words = u32(1)
+            words = u32(1) if cls.startswith('AITalkState') else b''
             for p, v in zip(props, o, strict=True):
                 if p[-1] == '?':
                     words += bytes([v])
@@ -96,7 +96,9 @@ def lump(t1, t2, t3):
           [1, 0, '01_silent', 0, 0, 0, '', 1, 'SENTENCE2']], 0, 0, 0),
         ('AITalkStateWaitForLine', ['General.Name is identifier?', 'General.Linear storage?', 'General.Name',
                                     'General.No streaming?', 'General.Parent', 'General.Subtitle'],
-         [[1, 0, '01_c_3', 0, 0, t3]], 1, 0, 0)])
+         [[1, 0, '01_c_3', 0, 0, t3]], 1, 0, 0),
+        ('RadioMessage', ['General.Name is identifier?', 'General.Name', 'General.Subtitle'],
+         [[1, '01_radio_1', t2 + t3]], 0, 0, 0)])
 
 
 def main():
@@ -116,9 +118,10 @@ def main():
         subprocess.run([*tool, 'French', tsv], check=True)
         subprocess.run([os.environ.get('CC', 'cc'), '-std=c99', '-I', os.path.join(ROOT, 'port', 'kz1hd'),
                         os.path.join(ROOT, 'tools', 'tests', 'test_subtitle_pack.c'), '-o', exe], check=True)
-        got = subprocess.run([exe, tsv, '01_a_1', '01_b_2', '01_c_3', '01_intro_1', '01_silent', 'w1'], check=True,
+        got = subprocess.run([exe, tsv, '01_a_1', '01_b_2', '01_c_3', '01_intro_1', '01_silent', 'w1', '01_radio_1'], check=True,
                              capture_output=True).stdout.decode('latin1').splitlines()
-        want = ['4 0 0 0', 'Avancez !', '\xc0 terre', 'Attendez, \xe7a va', 'Un|deux', '(none)', '(none)']
+        want = ['5 0 0 0', 'Avancez !', '\xc0 terre', 'Attendez, \xe7a va', 'Un|deux', '(none)', '(none)',
+                '\xc0 terreAttendez, \xe7a va']
         assert got == want, got
         bad = subprocess.run([*tool, 'Klingon', tsv], capture_output=True, text=True)
         assert bad.returncode and 'no Custom.Klingon.*' in bad.stderr, bad
