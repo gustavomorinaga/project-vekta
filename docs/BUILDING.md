@@ -169,6 +169,37 @@ A window opens; `KZ_FULLSCREEN=1` starts borderless. Keyboard and mouse, control
 files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are described in
 [FEATURES.md](FEATURES.md). The log goes to `work/play.log`.
 
+**Options > PC > Effects Style** sets the four options below together, to PS3 Style or PS2 Style, and shows Custom when
+they differ. Foliage and Reflections follow at once, the other two from the next start. It has no key of its own in
+`kz1hd_pc.ini`.
+
+**Options > PC > Foliage** defaults to PS3 Style. PS2 Style samples the full-size texture for cut-outs with a strict
+alpha test, so distant bushes keep their leaves, at the cost of a little more shimmer in motion. It applies at once
+and is saved as `foliage = ps3` or `ps2`.
+
+**Options > PC > Muzzle Flash** defaults to PS3 Style. Choose PS2 Style here or in Pause > PC and it
+applies from the next start. The choice is saved in `kz1hd_pc.ini` as `muzzle_flash = ps3` or `ps2`.
+PS2 Style changes the flashes of all guns, those of the other characters and the vehicles included: they show the
+flames and not the thin streaks. Every weapon's flash pictures keep their 30 Hz time at any frame rate; the game
+otherwise shows each for one frame.
+Tracers also keep their 30 Hz length above 30 Hz; the game otherwise draws them shorter the higher the rate.
+Bullets that hit barbed wire make sparks again, as on other metal; the HD game has only the sound.
+
+The flashes are made from your own HD data as the game opens its archive (about half a second and 80 MB of memory);
+nothing is written to disk, and no PS2 disc is needed. It works however the game is started. Only the tested weapons
+file (`AllWeapons.Default.core`) is supported: with another one the log says so, and the flashes and the tracers stay
+PS3 Style.
+
+**Options > PC > Eye and Lamp Glow** (`eye_lamp_glow = ps3` or `ps2`) works the same way and on its own. PS2 Style lets
+the glow of the Helghast's eyes, of lamps and signs and the light beams in the mall fade as they turn away from the
+camera, as the PS2 game does. In PS3 Style half of the glow stays.
+
+**Options > PC > Reflections** (`reflections = ps3` or `ps2`) is about the shine of metal, plastic and glass on
+weapons, people, vehicles and in the levels. The game has two kinds, both a picture of a reflection, and PS2 Style looks
+both up as the PS2 game does. The first follows the view: the HD game has it upside down and mirrored, so the light falls
+on the sides of a gun and not on its top. The second follows the way a surface faces, as on shop signs, lamp posts and
+wet roads: the HD game takes the same spot of the picture for all of it, so it does not change. It applies at once.
+
 Headless runs for tests: `PS3RECOMP_VK_WINDOW=0 tools/run.sh SECONDS LOG`, with `PAD_SCRIPT="seconds:buttons,..."`
 for scripted input (see `tools/run.sh` and `docs/dev/testing.md`).
 
@@ -254,14 +285,14 @@ their usual places. It needs no `HOME`, `USER` or `XDG_RUNTIME_DIR`.
   exits 0 when built. `--timeout SECS` stops it cleanly; the next run resumes.
 - Before the game starts it checks that a Vulkan loader can be opened (`KZ_VULKAN_CHECK=0` skips that; default on).
 - `--dlss accept` (or `decline`): the answer to NVIDIA's DLSS SDK licence, passed to `firstrun.py`.
-- `recomplauncher.json` at the top of both folders tells a launcher such as RecompLauncher the same things: the game
-  folder to ask for (and an optional decrypted `EBOOT.elf`), the prepare step with its DLSS tick (the licence is the
+- `recomplauncher.json` at the top of both folders tells a launcher such as RecompLauncher the same things: the copy
+  of the game to ask for (and the optional `.rap` of a PlayStation Store package), the prepare step with its DLSS tick (the licence is the
   player's to accept), the program to start, the saves, the log folders and the exit codes below. It also lists the
   PC page's settings (`config` and `settings`: `kz1hd_pc.ini`, so the launcher's game page shows and edits the same
-  values, greyed out where the PC page greys them) and the size and CRC32 of the US PlayStation Store package and of
-  each edition's decrypted EBOOT (`dumps`: a copy that matches gets the launcher's "verified" badge). It is written by
-  `tools/release/recomplauncher.py` from `installer/recomplauncher.json`, with `prepare.version` set to `VERSION` and
-  the exit codes taken from `kz_exit.h`. The tests check it against `tools/release/recomplauncher.schema.json`, the
+  values, greyed out where the PC page greys them) and the size and CRC32 of the US PlayStation Store package
+  (`dumps`: a copy that matches gets the launcher's "verified" badge). It is written by
+  `tools/release/recomplauncher.py` from `installer/recomplauncher.json`, with the exit codes taken
+  from `kz_exit.h`. The tests check it against `tools/release/recomplauncher.schema.json`, the
   part of the format this project uses, written here.
 
 The exit codes, one table for the exe and the launcher (`port/kz1hd/kz_exit.h`; `launch.py` reads it):

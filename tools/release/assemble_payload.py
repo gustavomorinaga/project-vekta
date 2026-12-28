@@ -30,7 +30,7 @@ run in a clone (the player's files, the lift and the build go to its work/ like 
                   script's own folder on sys.path, and the lifters import their neighbours.
   VERSION, LICENSE, NOTICE.md, README.md, licenses/, assets/icon.svg, docs/GETTING-FILES.md, docs/BUILDING.md,
                   docs/LEGAL.md
-  recomplauncher.json for a launcher such as RecompLauncher (tools/release/recomplauncher.py, VERSION stamped)
+  recomplauncher.json for a launcher such as RecompLauncher (tools/release/recomplauncher.py)
   Project Vekta.exe   with --launcher EXE: the launcher tools/release/build_launcher.py builds, the one startable
                       file at the top (a launcher such as Quiver takes the one it finds there)
   scripts/        run.cmd (the first run with its questions), play.cmd (play in a console), prepare.cmd (check and
@@ -460,7 +460,7 @@ def plan(repo, cache, launcher=None, platform="windows"):
         pth = pth_name(files)
         gen[pth] = pth_text(files.pop(pth)).encode()
     gen[f"{CACHE}/fetched.json"] = (json.dumps(done, indent=1, sort_keys=True) + "\n").encode()
-    # what a launcher such as RecompLauncher reads at the folder's top (recomplauncher.py: one source, VERSION stamped)
+    # what a launcher such as RecompLauncher reads at the folder's top (recomplauncher.py: one source)
     gen["recomplauncher.json"] = recomplauncher.text(recomplauncher.build(repo)).encode()
     with open(os.path.join(repo, "VERSION"), encoding="utf-8") as f:
         version = f.read().strip()
