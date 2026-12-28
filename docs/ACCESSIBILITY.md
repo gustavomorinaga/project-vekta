@@ -34,8 +34,9 @@ PlayStation or Nintendo.
 
 ## Text and language
 
-- Voice, subtitles and menus in English, French or Spanish, chosen on the PC page. The European edition also has
-  German, Italian and Dutch, which follow your system's language.
+- The language of the menus, of the voices and of the subtitles, each chosen on the PC page: English, French or
+  Spanish, and in the European edition also German, Italian or Dutch. So you can hear one language and read another.
+  Changes apply on restart; subtitles are turned on in the game's own Options, Audio.
 - The trophy notice and the Trophies page are in the game's language; the notice and its sound can each be turned
   off on the PC page.
 - The game's subtitles and fonts are drawn as shipped; their size cannot be changed yet.

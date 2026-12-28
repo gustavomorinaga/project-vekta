@@ -459,6 +459,12 @@ Third-person animations used: `crouch_combat_zero_heading`, `stand_fire_zero`,
   `StartDialogue` finds the speaker (`gAIManager:FindIndividual`) and calls `AddTalkState`.
 - The names are the same in every language (2,229 lines in English, French and Spanish, US data, 2026-12-28), so a
   line's name is the key to swap its subtitle: `KZ_SUBTITLE_PACK` (`port/kz1hd/subtitle_pack.h`).
+- `RadioMessage` objects, in the same `Custom.<Language>.*` lumps, are the other lines with a subtitle: 149 per
+  language (US data, 2026-12-28), names again the same in every language. Unlike the talk states they start without a
+  list length; in memory the subtitle is at `+0x18` and the sound at `+0x1C` (vtable `0x56AB70`).
+- `$Language$` in a lump's name is replaced in one place, `GamePlayInfo::QueueLump` (`0x20B7BC`). The combat shouts
+  are the lumps `EntitySound.*.<Language>`, found by `EntityResource_FindSounds` (`0x1EFCE4`); `native_ppu/voice.cpp`
+  gives both the voices' language.
 - Movies: `Movies/<Level>/<movie>.tts` is one text file for all languages, `start,end,NTP <line name>|comment` per
   line; the text shown is the subtitle of that `AITalkState`, from the lump `Custom.<Language>.Cutscenes`
   (`Subtitles_Parse`, `0x2BC770`), where `|` breaks the line.

@@ -63,7 +63,9 @@ are off by default; display and input improvements may be on.
 | Controllers through SDL, with keyboard and mouse at the same time | merged | `controllers`; `PAD_MOUSE_STICK=1` puts the mouse on the right stick instead |
 | Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo) | auto | |
 | Sound output: stereo, 5.1, 7.1 | stereo | `speakers` |
-| Language: system, English (US, UK), French, Spanish | system | `language`; system follows the PC's language, also to the European edition's German, Italian and Dutch |
+| Menu language: system, or one your copy has | system | `language`; system follows the PC's language; English (US, UK), French, Spanish, and German, Italian and Dutch in the European edition |
+| Voice language: same as the menus, or one your copy has | same as the menus | `voice_language`; speech in the levels and the movies |
+| Subtitle language: same as the voices, or one your copy has | same as the voices | `subtitle_language`; levels, radio messages and movies |
 | Skip the opening movie (the logos stay) | off | `intro = off`, `KZ_SKIP_INTRO=1` |
 | Statistics overlay (MangoHUD, Linux) | off | `overlay = mangohud`, `KZ_MANGOHUD=1` |
 | Quit Game in the Options sub-menu; closing the window waits for a save in progress | on | |
