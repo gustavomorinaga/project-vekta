@@ -248,8 +248,9 @@ program and folder that build it. Until a release that calls itself playable
   corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
 - Linux: "Use my RPCS3 install" with the Flatpak RPCS3 now runs it with settings of its own in `work/`, with your
   licence in reach. Before, the Flatpak ignored that and used your own settings, so the install could fail with no
-  reason given, for example with RPCS3 open (#277). Checked with Flatpak itself and a stand-in RPCS3, not with a real
-  game yet. If it still fails, the message says how to use RPCS3's AppImage instead.
+  reason given, for example with RPCS3 open (#277). Tried with RPCS3 from Flathub and the US disc's package, up to the
+  decrypted EBOOT; not yet with a PlayStation Store copy. If it still fails, the message says how to use RPCS3's
+  AppImage instead.
 - A PlayStation Store copy whose licence (`.rap`) is not in your RPCS3 is now always reported as that.
 
 ## [0.8.2] - 2026-12-08 (pre-release)
