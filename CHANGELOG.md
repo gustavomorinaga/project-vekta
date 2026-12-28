@@ -130,6 +130,10 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Screens wider than 16:9: the blurred picture behind the pause menu, the status screen, Victory and Failed fills the
+  menu's whole background. It was blurred in the middle only (74 % of it at 3440x1440), with sharp strips of the game
+  and the HUD at both sides; on 4:3 and 16:10 the blurred picture was enlarged. The dialogs' and the credits' blur,
+  drawn by the same game code, is fixed too. 16:9 is unchanged. Not yet checked in the game.
 - Menus with the mouse: with a confirmation or a notice open ("Quit this game?", restart, the save, load and delete
   messages), the mouse only works on that window. Moving it, the wheel and dragging also moved the selection of the
   menu behind. The same goes for typing a profile name and for the button remap. Keyboard and controller are
