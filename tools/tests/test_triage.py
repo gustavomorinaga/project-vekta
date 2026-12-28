@@ -96,8 +96,9 @@ check("ended: hang report (no signature)" in lines, "#199 ending")
 check(ids({"play.log": HEADER + "[cellGcmSys] FIFO resync (park) 0x1 -> put 0x2\n"}) == ["fifo-resync"],
       "#199 a resync the game survived")
 
-# #246, #266, #272, #276: the main thread in CopyFrame's wait for the post-process queue, the vblank handler on its lock; the
-# names are in the support package's symbolized copy only. The wait alone (jm_gfx's, in another caller) is not it.
+# #246, #266, #272, #276, #281: the main thread in CopyFrame's wait for the post-process queue, the vblank handler on
+# its lock or not; the names are in the support package's symbolized copy only. The wait alone (jm_gfx's, in
+# another caller) is not it.
 hang246 = """begin
 no new frame for 5 s
 thread: 1 main
@@ -112,7 +113,7 @@ end
 hang_name = "crash/hang-20260101-000000.symbolized.txt"
 got = ids({"play.log": HEADER, hang_name: hang246})
 check(got == ["post-queue-hang"], f"#246 hang: {got}")
-# one of #276's two reports: the same wait, the vblank handler asleep and not on the lock
+# one of #276's two reports, and #281's: the same wait, the vblank handler not on the lock
 free = hang246.split("thread: 2")[0] + "thread: 2 unnamed\n#3 KZ1HD.exe+0x41e1b5c  gcm_isr_thread+0x3c\nend\n"
 got = ids({"play.log": HEADER, hang_name: free})
 check(got == ["post-queue-hang"], f"#276 hang without the vblank handler: {got}")
