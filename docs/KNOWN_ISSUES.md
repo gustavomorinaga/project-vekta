@@ -8,9 +8,13 @@ developers are linked.
 - **A few copies are not yet tried with real files (2026-12-23, not released).** Real installs passed with the US
   Trilogy disc's image (Windows and Linux), and on Windows with the European Store package and its `.rap`, the
   European disc and the game installed in RPCS3 (both editions). Not tried: a US Store package, a game folder copied
-  from a PS3, an original encrypted disc image (one made from a decrypted image was refused as it should be) and the
-  Flatpak RPCS3 on Linux. If a Store package fails, install it in your own RPCS3, then start again: it is found by
-  itself. If the data step stops with exit code 79, give the decrypted `data_ps3.psarc` yourself.
+  from a PS3, and an original encrypted disc image (one made from a decrypted image was refused as it should be). If a
+  Store package fails, install it in your own RPCS3, then start again: it is found by itself. If the data
+  step stops with exit code 79, give the decrypted `data_ps3.psarc` yourself.
+- **The Flatpak RPCS3 on Linux is only partly tried (2026-12-28).** With RPCS3 from Flathub and the US Trilogy disc's
+  package installed in it, the EBOOT is decrypted, also while RPCS3 is open (0.8.2 failed then, #277). Not tried: a
+  PlayStation Store copy with its licence, and an install from start to end. If it fails, put the official RPCS3
+  AppImage in your Downloads folder, allow it to run as a program and start again: it is used instead.
 - **The new install was not run on a Steam Deck (2026-12-23).** 0.9.0's install, with its one question, was run on
   Windows and on desktop Linux. No Steam Deck was at hand for this release, so neither Game Mode nor Desktop Mode was
   tried there. If it fails on yours, please send the newest `work/logs/firstrun-*.log`. Players did install and play

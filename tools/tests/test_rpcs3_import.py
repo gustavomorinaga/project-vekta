@@ -239,6 +239,69 @@ with tempfile.TemporaryDirectory() as tmp:
     check(ri.rpcs3_env("/c", {"PATH": "/usr/bin:/opt/x"}, windows=False)["PATH"] == "/usr/bin:/opt/x",
           "Linux: PATH unchanged")
 
+    # The Flatpak RPCS3 (#277): a stand-in flatpak that, like Flatpak, sets the two XDG folders to the app's own after
+    # --env and passes the rest of the environment on. RPCS3 must still get the settings folder and licence in work/prep.
+    fbin = tmp / "bin"
+    fbin.mkdir()
+    (fbin / "rpcs3").write_text(FAKE)
+    (fbin / "flatpak").write_text(r'''#!/usr/bin/env python3
+import os, subprocess, sys, time
+args, cmd = sys.argv[1:], "rpcs3"
+if args[0] == "info":
+    sys.exit(0)
+i = 1
+while args[i].startswith("--"):
+    k, _, v = args[i][2:].partition("=")
+    if k == "env":
+        os.environ[v.partition("=")[0]] = v.partition("=")[2]
+    elif k == "command":
+        cmd = v
+    i += 1
+assert args[i] == "net.rpcs3.RPCS3", args
+os.environ["XDG_CONFIG_HOME"], os.environ["XDG_CACHE_HOME"] = "/app-own/config", "/app-own/cache"
+if os.environ.get("FAKE_MODE") == "stubborn":   # an RPCS3 in the sandbox that outlives flatpak run and its SIGTERM
+    p = subprocess.Popen([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                          "print('ready', flush=True); time.sleep(60)"], stdout=subprocess.PIPE)
+    p.stdout.readline()
+    with open(os.environ["FAKE_PID"], "w") as f:
+        f.write(str(p.pid))
+    time.sleep(60)
+os.execvp(cmd, [cmd] + args[i + 1:])
+''')
+    for n in ("rpcs3", "flatpak"):
+        (fbin / n).chmod(0o755)
+    real_path = os.environ["PATH"]
+    os.environ["PATH"] = f"{fbin}{os.pathsep}{real_path}"
+    flat = ["flatpak", "run", ri.FLATPAK_ID]
+    fprep = tmp / "work-flatpak" / "prep"
+    fprep.mkdir(parents=True)
+    eboot_src = [(str(game / "USRDIR" / "EBOOT.BIN"), ri.EBOOT)]
+    d = ri.decrypt(flat, eboot_src, str(fprep), hdd0=str(rp / "dev_hdd0"))
+    call = flog.read_text().splitlines()[-1]
+    check(d["ok"] and call.startswith(f"{fprep}/rpcs3/config|{fprep}/rpcs3/cache|''|--decrypt {fprep}/in/EBOOT.BIN|")
+          and call.endswith("|UP9000-NPUA80856_00-NOTAREALLICENCE.rap"),
+          f"the Flatpak RPCS3 runs with its settings and the licence in work/prep: {d} {call}")
+    os.environ["FAKE_MODE"] = "none"
+    d = ri.decrypt(flat, eboot_src, str(fprep), hdd0=str(rp / "dev_hdd0"))
+    check([x["code"] for x in d["problems"]] == ["flatpak_failed"] and "AppImage" in d["problems"][0]["text"],
+          f"a Flatpak RPCS3 that makes nothing is named, with the AppImage as the way out: {d}")
+    os.environ.update(FAKE_MODE="stubborn", FAKE_PID=str(tmp / "pid"))
+    ri.decrypt(flat, eboot_src, str(fprep), watchdog=3)
+    pid = int((tmp / "pid").read_text())
+
+    def running(pid):
+        try:   # a killed orphan may stay as a zombie where nothing reaps it (a container)
+            return pathlib.Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        except OSError:
+            return False
+    for _ in range(50):
+        if not running(pid):
+            break
+        time.sleep(0.1)
+    check(not running(pid), "the watchdog also ends an RPCS3 left in the Flatpak's sandbox")
+    os.environ["PATH"] = real_path
+    os.environ["FAKE_MODE"] = "ok"
+
     # what resolve reports when a piece is missing
     (game / "USRDIR" / "data_ps3.psarc.edat").rename(tmp / "x.edat")
     r = ri.resolve(str(rp))
@@ -298,6 +361,14 @@ with tempfile.TemporaryDirectory() as tmp:
     p = ri.prepare(str(psn_work), str(rp))
     check(p["status"] == "failed" and [x["code"] for x in p["problems"]] == ["no_license"] and "psarc" not in p,
           f"no .rap for the PSN .edat: named as the missing licence: {p['problems']}")
+    # no licence in the player's RPCS3, and an RPCS3 that says nothing of it (as for an .edat): still named
+    rap = exdata / "UP9000-NPUA80856_00-NOTAREALLICENCE.rap"
+    rap.rename(tmp / "rap")
+    os.environ["FAKE_MODE"] = "none"
+    p = ri.prepare(str(psn_work), str(rp))
+    check([x["code"] for x in p["problems"]] == ["no_license"],
+          f"a Store copy with no .rap in RPCS3: the missing licence is named: {p['problems']}")
+    (tmp / "rap").rename(rap)
     os.environ["FAKE_MODE"] = "ok"
     edat.write_bytes(disc_edat)
 
