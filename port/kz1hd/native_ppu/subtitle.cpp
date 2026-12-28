@@ -1,5 +1,5 @@
 /*
- * ENHANCEMENT: subtitles in another language than the voices, from a file (../subtitle_pack.h). See native_ppu.h.
+ * ENHANCEMENT: subtitles in another language than the voices (../subtitle_pack.h). See native_ppu.h.
  *
  * The game keeps a spoken line's subtitle and sound in one object, so its one language setting changes both. The
  * line is an AITalkState (0x64 bytes; or its subclasses Immediate, WaitForLine, ProximityKin), read from the
@@ -15,12 +15,16 @@
  * objects may share, so the text is never written in place: String::Release func_00014150 lets go of the old block
  * and String::FromCStr func_0001479C makes a new one.
  *
- * KZ_SUBTITLE_PACK=<file> (default none: the game's own subtitles). A line the file does not have keeps the game's.
+ * KZ_SUBTITLE_LANGUAGE (../languages.cpp; subtitle_language in kz1hd_pc.ini) takes the texts from the player's own
+ * archive. KZ_SUBTITLE_PACK=<file> (default none) takes them from a file instead. With neither the game's own
+ * subtitles stay, and so does the game's line where the pack has none.
  */
 #include "native_ppu.h"
+#include "../languages_api.h"
 #include "../subtitle_pack.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string>
 
 extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
 
@@ -34,27 +38,25 @@ static const struct subtitle_pack* load_pack(void)
 {
     static struct subtitle_pack pack;
     const char* path = getenv("KZ_SUBTITLE_PACK");
-    if (!path || !*path) return NULL;
-    FILE* f = fopen(path, "rb");
-    if (!f) { fprintf(stderr, "[kz] subtitle pack: cannot open %s, the game's subtitles stay\n", path); return NULL; }
-    char* buf = NULL;
-    size_t n = 0, cap = 0;
-    for (;;) {
-        if (n == cap) {
-            char* more = cap < (16u << 20) ? (char*)realloc(buf, cap = cap ? cap * 2 : 1u << 16) : NULL;
-            if (!more) { n = 0; break; }
-            buf = more;
-        }
-        const size_t got = fread(buf + n, 1, cap - n, f);
-        if (!got) break;
-        n += got;
+    std::string rows, from;
+    if (path && *path) {
+        from = path;
+        FILE* f = fopen(path, "rb");
+        if (!f) { fprintf(stderr, "[kz] subtitles: cannot open %s, the game's stay\n", path); return NULL; }
+        char buf[1 << 14];
+        for (size_t n; rows.size() < (16u << 20) && (n = fread(buf, 1, sizeof buf, f)) > 0;) rows.append(buf, n);
+        fclose(f);
+    } else {
+        from = kz_subtitle_language();
+        if (from.empty()) return NULL;
+        rows = kz_subtitle_rows(from);
     }
-    fclose(f);
-    const int ok = n && subtitle_pack_parse(&pack, buf, n) && pack.count;
-    free(buf);
-    if (!ok) { fprintf(stderr, "[kz] subtitle pack: no lines in %s, the game's subtitles stay\n", path); return NULL; }
-    fprintf(stderr, "[kz] subtitle pack: %u lines from %s (%u rows skipped, %u letters the game cannot draw, %u cut)\n",
-            pack.count, path, pack.bad_lines, pack.bad_letters, pack.cut);
+    if (!subtitle_pack_parse(&pack, rows.data(), rows.size()) || !pack.count) {
+        fprintf(stderr, "[kz] subtitles: no lines in %s, the game's stay\n", from.c_str());
+        return NULL;
+    }
+    fprintf(stderr, "[kz] subtitles: %u lines from %s (%u rows skipped, %u letters the game cannot draw, %u cut)\n",
+            pack.count, from.c_str(), pack.bad_lines, pack.bad_letters, pack.cut);
     return &pack;
 }
 
@@ -109,7 +111,7 @@ static void swap_subtitles(ppu_context* ctx, const struct subtitle_pack* pack)
         if (!swapped++) memcpy(first, name, len + 1u);
     }
     if (swapped || kept)
-        fprintf(stderr, "[kz] subtitle pack: %u lines replaced, %u kept (first: %s)\n", swapped, kept, first);
+        fprintf(stderr, "[kz] subtitles: %u lines replaced, %u kept (first: %s)\n", swapped, kept, first);
 }
 
 void func_000AAE1C(ppu_context* ctx)

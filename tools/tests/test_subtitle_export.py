@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """tools/subtitle_export.py on a made-up archive: a lump with each AITalkState class, another class before it, a class
 with the extra stream pair, two languages. The exported file is read back through port/kz1hd/subtitle_pack.h, as the
-game reads it. No game data."""
+game reads it, and the archive through port/kz1hd/game_archive.h, which must find the same lines. Damaged archives
+and lumps must be refused without a read outside them (address sanitizer). No game data."""
 import os
+import random
 import struct
 import subprocess
 import sys
@@ -120,6 +122,39 @@ def main():
         assert got == want, got
         bad = subprocess.run([*tool, 'Klingon', tsv], capture_output=True, text=True)
         assert bad.returncode and 'no Custom.Klingon.*' in bad.stderr, bad
+
+        ga = os.path.join(tmp, 'ga')
+        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-O1', '-g', '-Wall', '-Werror',
+                        '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                        '-I', os.path.join(ROOT, 'port', 'kz1hd'),
+                        os.path.join(ROOT, 'tools', 'tests', 'test_game_archive.cpp'), '-o', ga, '-lz'], check=True)
+
+        def read(*args):
+            r = subprocess.run([ga, *args], capture_output=True, timeout=60)
+            assert r.returncode == 0, r.stderr.decode()
+            return r.stdout.decode('latin1').splitlines()
+
+        with open(tsv, encoding='utf-8') as f:
+            lines = [v for v in f.read().splitlines() if v[0] != '#']
+        got = read(arc, 'French')
+        assert got[-1] == 'ok' and sorted(got[:-1]) == lines, got
+        assert read(arc, 'Klingon') == ['ok']
+        # damage: every cut of a lump, then random bytes of a lump and of the archive
+        rng, broken = random.Random(1), os.path.join(tmp, 'broken')
+        lump_, whole = files[lumps + 'French.Story.Level_1_1.core'], psarc(files)
+
+        def damaged(data, *args):
+            with open(broken, 'wb') as f:
+                f.write(data)
+            return read(*args)[-1]
+        for n in range(0, len(lump_), 13):
+            assert damaged(lump_[:n], '--core', broken) == 'bad', n
+        for _ in range(150):
+            for data, args in ((lump_, ('--core', broken)), (whole, (broken, 'French'))):
+                d = bytearray(data)
+                for _ in range(3):
+                    d[rng.randrange(len(d))] = rng.choice((0, 1, 0x7F, 0xFF, rng.randrange(256)))
+                damaged(bytes(d), *args)
     print('subtitle export: all good')
 
 

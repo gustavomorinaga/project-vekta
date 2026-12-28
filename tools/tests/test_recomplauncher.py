@@ -113,8 +113,12 @@ def table(name, text=pc):
     return re.findall(r'"([^"]*)"', m.group(1)) if m else []
 
 
+languages = re.findall(r'\{ "([a-z-]+)", "\w+", "', (ROOT / "port" / "kz1hd" / "languages.h").read_text())
+check(len(languages) == 7, f"the languages were found in languages.h: {languages}")
 tables = {"display": table("kDisplays"), "vsync": table("kVsyncs"), "anisotropic": table("kAniso"),
-          "temporal": table("kTemporal"), "speakers": table("kSpeakers"), "language": table("kLanguages"),
+          "temporal": table("kTemporal"), "speakers": table("kSpeakers"), "language": ["system", *languages],
+          "voice_language": ["menus", *(v for v in languages if v != "en-gb")],
+          "subtitle_language": ["voices", *(v for v in languages if v != "en-gb")],
           "reflex": table("kReflex"), "aspect": table("kViewAspect", aspects),
           "scale": re.findall(r"\d+", re.search(r"kScales\[\] = \{([^}]*)\}", pc).group(1)),
           "fps_limit": re.findall(r"\d+", re.search(r"kFps\[\] = \{([^}]*)\}", pc).group(1)),

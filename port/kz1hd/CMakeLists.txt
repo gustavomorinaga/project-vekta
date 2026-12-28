@@ -277,6 +277,7 @@ add_executable(${PROJECT_NAME}
     sys_info.c      # the [kz-sys] session header
     stubs.cpp
     pcoptions.cpp
+    languages.cpp   # the menu, voice and subtitle languages
     route.cpp
     trophies.cpp    # the HLE's unlock notices, queued for the frame loop (docs/dev/trophies.md)
     trophy_notice.cpp   # the notice on screen and its sound

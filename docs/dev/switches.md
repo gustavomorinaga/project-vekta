@@ -214,7 +214,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3_EDAT_CACHE` | patch 4014 |  |
 | `PS3_GCM_MAX_QUEUED_FLIPS` | patch 2012 | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [patch-numbers.md](patch-numbers.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [windows-build.md](windows-build.md) |
 | `PS3_HDD1_ROOT` | [main.cpp](../../port/kz1hd/main.cpp) |  |
-| `PS3_LANG` | [trophy_list.h](../../port/kz1hd/trophy_list.h); patch 5002 | [editions.md](editions.md), [trophies.md](trophies.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |
+| `PS3_LANG` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); [trophy_list.h](../../port/kz1hd/trophy_list.h); patch 5002 | [editions.md](editions.md), [trophies.md](trophies.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |
 | `PS3_LFQ_TRACE` | patch 1022 | [libsre-removal.md](libsre-removal.md) |
 | `PS3_LWCOND_POLL_MS` | patch 3005 |  |
 | `PS3_SDK_VERSION` | patch 1022 |  |

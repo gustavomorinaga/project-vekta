@@ -238,13 +238,36 @@
         {"label": "5.1", "set": {"speakers": "6"}},
         {"label": "7.1", "set": {"speakers": "8"}}
       ] },
-    {"id": "language", "label": "Language", "help": "Voices, subtitles and menus.", "group": "Sound and language", "defaults": {"language": "system"},
+    {"id": "language", "label": "Menu Language", "help": "Menus, objectives and tutorials.", "group": "Sound and language", "defaults": {"language": "system"},
       "choices": [
         {"label": "System", "set": {"language": "system"}},
         {"label": "English (US)", "set": {"language": "en"}},
         {"label": "English (UK)", "set": {"language": "en-gb"}},
         {"label": "French", "set": {"language": "fr"}},
-        {"label": "Spanish", "set": {"language": "es"}}
+        {"label": "Spanish", "set": {"language": "es"}},
+        {"label": "German (European edition)", "set": {"language": "de"}},
+        {"label": "Italian (European edition)", "set": {"language": "it"}},
+        {"label": "Dutch (European edition)", "set": {"language": "nl"}}
+      ] },
+    {"id": "voice_language", "label": "Voice Language", "help": "Speech in the levels and the movies.", "group": "Sound and language", "defaults": {"voice_language": "menus"},
+      "choices": [
+        {"label": "Same as Menus", "set": {"voice_language": "menus"}},
+        {"label": "English", "set": {"voice_language": "en"}},
+        {"label": "French", "set": {"voice_language": "fr"}},
+        {"label": "Spanish", "set": {"voice_language": "es"}},
+        {"label": "German (European edition)", "set": {"voice_language": "de"}},
+        {"label": "Italian (European edition)", "set": {"voice_language": "it"}},
+        {"label": "Dutch (European edition)", "set": {"voice_language": "nl"}}
+      ] },
+    {"id": "subtitle_language", "label": "Subtitle Language", "help": "Turn subtitles on in the game: Options, Audio.", "group": "Sound and language", "defaults": {"subtitle_language": "voices"},
+      "choices": [
+        {"label": "Same as Voices", "set": {"subtitle_language": "voices"}},
+        {"label": "English", "set": {"subtitle_language": "en"}},
+        {"label": "French", "set": {"subtitle_language": "fr"}},
+        {"label": "Spanish", "set": {"subtitle_language": "es"}},
+        {"label": "German (European edition)", "set": {"subtitle_language": "de"}},
+        {"label": "Italian (European edition)", "set": {"subtitle_language": "it"}},
+        {"label": "Dutch (European edition)", "set": {"subtitle_language": "nl"}}
       ] },
     {"id": "intro", "label": "Opening Movie", "group": "Sound and language", "defaults": {"intro": "on"},
       "choices": [
