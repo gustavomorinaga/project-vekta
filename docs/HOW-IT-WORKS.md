@@ -37,7 +37,9 @@ version can fall back to it.
 
 The PS3 game runs its logic at 30 Hz, paced by the console's vertical blank. The port drives the game's clock
 itself and its vblank: the frame-rate limit on the PC page (30, 60, 120, 144, 165, 240 or Unlimited, a 1000 Hz clock) sets both, 60 being the default play
-setting, and `KZ_TICK_HZ`, `KZ_VBLANK_HZ` and `KZ_GUEST_VBLANK_HZ` override them (`port/kz1hd/main.cpp`). The game runs
+setting. From 100 up the clock counts several finer ticks a frame (144: 864 Hz, six a frame at the limit), so a PC that
+does not reach the limit still gives the game the time each frame really took, within about 1 ms (`pc_clock_hz` in
+`port/kz1hd/pc_rates.h`; `KZ_TICK_FINE=0` counts one tick a frame at the limit). `KZ_TICK_HZ`, `KZ_VBLANK_HZ` and `KZ_GUEST_VBLANK_HZ` override these rates (`port/kz1hd/main.cpp`). The game runs
 at most one frame ahead of the screen. At the 60 limit a frame is shown on the next 1/60 s tick, and one that missed
 its tick is shown as soon as it is done, the ticks going on from there (`port/kz1hd/flip_late.h`; `KZ_FLIP_LATE=0`
 waits for the next tick instead). At the 30 limit the ticks come at twice the game clock, 60.000 Hz, so a frame is
