@@ -130,6 +130,10 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Menus with the mouse: with a confirmation or a notice open ("Quit this game?", restart, the save, load and delete
+  messages), the mouse only works on that window. Moving it, the wheel and dragging also moved the selection of the
+  menu behind. The same goes for typing a profile name and for the button remap. Keyboard and controller are
+  unchanged.
 - From the 120 limit up, a PC that does not reach the frame-rate limit no longer gives the game uneven time steps (one
   or two 1/144 s ticks a frame at about 100 fps), which made the first-person weapon stutter against the view when
   turning with the mouse. The game clock counts finer ticks there; 30, 60, Unlimited and a limit the PC holds are as
