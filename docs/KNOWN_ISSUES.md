@@ -54,12 +54,12 @@ developers are linked.
   not reproduced in the replay; logs from players who see it are wanted
   ([dev/weapon-skin-sync.md](dev/weapon-skin-sync.md), `KZ_FPW_LOG`).
 - **First-person weapon stuttering against the view when the PC does not reach the frame-rate limit (2026-12-23).**
-  Seen by the maintainer on Windows in the same yard while turning with the mouse, at the 144 limit and about 100 fps:
-  a frame advanced the game by one or two 1/144 s ticks while the view turned evenly. Smooth where the PC held 144,
-  and at 60. From the 120 limit up the game clock now counts finer ticks, so a frame advances the time it took;
-  checked with host tests only, not yet in the game (`KZ_TICK_FINE=0` goes back). Workaround before the fix: a limit
-  the PC holds. Details: [dev/weapon-skin-sync.md](dev/weapon-skin-sync.md). At the 60 limit nothing changes, also for
-  a PC that does not hold 60.
+  Seen by the maintainer on Windows in the same yard while turning with the mouse, at the 144 limit and about 100 fps: a
+  frame advanced the game by one or two 1/144 s ticks while the view turned evenly. Smooth where the PC held 144, and at
+  60. From the 120 limit up the game clock now counts finer ticks, so a frame advances the time it took; the maintainer
+  played the same yard on Windows on 2026-12-28 and saw no stutter (`KZ_TICK_FINE=0` goes back). Workaround before the
+  fix: a limit the PC holds. Details: [dev/weapon-skin-sync.md](dev/weapon-skin-sync.md). At the 60 limit nothing
+  changes, also for a PC that does not hold 60.
 - **First-person weapon shaking at 60 fps on a slower PC (reported 2026-12-03).** A player with a Xeon E5-2690 v3
   and a GTX 1660 SUPER on Windows sees the first-person weapon shake and jump while walking at the 30 and 60 fps
   limits; turning in place is smooth ([#121](https://github.com/gustavomorinaga/project-vekta/issues/121), Report 9).
@@ -159,9 +159,10 @@ developers are linked.
   on 4:3 less far; on 4:3 that is what the PS3 showed in its own 4:3 mode on a 4:3 TV. Off with `motion_blur = off`.
 - **A sound device that goes away (2026-12-23, #270).** The sound returns by itself since patch 3052. Checked in the game
   on Windows 11, in the menu and in Level 1: the default output changed, disabled and enabled, and every output disabled
-  for 15 s. On Linux checked without the game only, with PulseAudio and PipeWire restarted, a device removed and the
-  default changed. Not yet tried: real headphones or a controller plugged and unplugged, the Windows Audio service
-  restarted, sleep, and a laptop's power cord.
+  for 15 s; and on 2026-12-28 with USB and Bluetooth headphones and a DualSense connected and disconnected, the Windows
+  Audio service restarted, and the PC put to sleep. On Linux checked in Level 1 with PipeWire restarted and the default
+  output changed, and without the game with PulseAudio restarted and a device removed. Not yet tried: a laptop's power
+  cord.
 - **Surround sound** (5.1, 7.1) was checked channel by channel, not yet heard on a real surround system.
 - **KDE Plasma on Wayland: holding A, S or D opens the accent popup and the key stays held
   ([#240](https://github.com/gustavomorinaga/project-vekta/issues/240), reported 2026-12-17 on Fedora with Plasma
@@ -214,16 +215,19 @@ developers are linked.
 - **The post-process freeze of 0.8.2
   ([#246](https://github.com/gustavomorinaga/project-vekta/issues/246),
   [#266](https://github.com/gustavomorinaga/project-vekta/issues/266),
-  [#272](https://github.com/gustavomorinaga/project-vekta/issues/272)) has not come back in tests of 0.9.0's code; its
-  cause is not known.** The picture stops for good while the main thread waits for the post-process job queue. It was reported on four Windows 11 PCs (NVIDIA and
-  AMD): in "Vekta Evacuates" with the limit at Unlimited (#246, #266), and at the first ladder of Chapter 4-1 at 60
-  (#272, 2026-12-24), so a lower limit does not rule it out. One player froze there in six starts in a row and got past
-  in a 1920x1080 window at 30 fps; another got past on the next try. The maintainer never reproduced it (Linux, three
-  15-minute runs at Unlimited in "Vekta Evacuates", 2026-12-19). 0.9.0 no longer hands the post-process jobs to the
-  queue that was stuck (`KZ_POST_QUEUE=1` hands them over as before). A reporter of each issue then played a test
-  build of 0.9.0's code where 0.8.2 had frozen, with no freeze: #246 the whole game, #266 "Vekta Evacuates" again at
-  Unlimited, #272 Chapter 4-1 with two characters (2026-12-25; 0.8.2 still froze there that day with a new graphics
-  driver).
+  [#272](https://github.com/gustavomorinaga/project-vekta/issues/272),
+  [#276](https://github.com/gustavomorinaga/project-vekta/issues/276),
+  [#281](https://github.com/gustavomorinaga/project-vekta/issues/281)) has not come back in tests of 0.9.0's code; its
+  cause is not known.** The picture stops for good while the main thread waits for the post-process job queue. It was
+  reported on seven Windows PCs (Windows 10 and 11, NVIDIA and AMD): with the limit at Unlimited in "Vekta Evacuates"
+  (#246, #266), in the last mission (#276, 2026-12-26) and on a ladder (#281, 2026-12-27), and at the first ladder of
+  Chapter 4-1 at 60 (#272, 2026-12-24), so a lower limit does not rule it out. One player froze there in six starts in a
+  row and got past in a 1920x1080 window at 30 fps; another got past on the next try. The maintainer never reproduced it
+  (Linux, three 15-minute runs at Unlimited in "Vekta Evacuates", 2026-12-19). 0.9.0 no longer hands the post-process
+  jobs to the queue that was stuck (`KZ_POST_QUEUE=1` hands them over as before). A reporter of #246, #266 and #272 each
+  then played a test build of 0.9.0's code where 0.8.2 had frozen, with no freeze: #246 the whole game, #266 "Vekta
+  Evacuates" again at Unlimited, #272 Chapter 4-1 with two characters (2026-12-25; 0.8.2 still froze there that day with
+  a new graphics driver).
 - **Slower under Wine and Proton:** about 100 fps in Level 7 against about 134 for the Linux build (144 Hz mode,
   2026-10-28). On a real Windows, a 7-minute session held 140 to 144 fps most of the time with drops to 100 to 120.
 - **No MangoHUD row** on the PC page of the Windows exe (MangoHUD is a Linux Vulkan layer; under Proton use it from

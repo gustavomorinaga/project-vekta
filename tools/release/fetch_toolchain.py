@@ -44,6 +44,9 @@ import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import https_open  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MANIFEST = os.path.join(HERE, "toolchain.json")
 TO_FILL, TO_CONFIRM = "TO-FILL", "TO-CONFIRM"
@@ -185,8 +188,7 @@ def place(src, dst):
 
 
 def open_url(url):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "project-vekta-fetch"}),
-                                  timeout=60)
+    return https_open.urlopen(urllib.request.Request(url, headers={"User-Agent": "project-vekta-fetch"}), timeout=60)
 
 
 def download(url, dest, opener=open_url):
