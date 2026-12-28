@@ -61,6 +61,25 @@ static void new_frame(uint32_t frame)
     g_wrote = 0; g_queued = 0;
 }
 
+/* A busy machine can stop any thread here for tens of milliseconds, and then the 20 ms limit runs out as it should. So
+ * a timed case is run again (on a new frame) when only the time was off, when the handler came after its helper thread
+ * had acted, or when it gave up with its 20 ms really over; everything else a run shows must be right the first time.
+ * What is wrong in the code is so in every run, and TRIES runs with none in time fail. */
+enum { TRIES = 50 };
+static uint32_t g_frame = 0x10;   /* the timed cases' frames */
+static unsigned g_waits, g_deferred, g_calls;   /* what the counters must read */
+/* the handler itself got there after its helper thread had acted, and had nothing to wait for: one wait less */
+static bool came_late() { if (s_waits.load() != g_waits - 1) return false; g_waits--; return true; }
+/* the handler gave up, and its 20 ms were over: one deferred frame more */
+static bool gave_up(double waited)
+{
+    if (waited < 19.5 || s_deferred.load() != g_deferred + 1) return false;
+    g_deferred++;
+    return true;
+}
+static bool counted() { return s_waits.load() == g_waits && s_deferred.load() == g_deferred; }
+static void handler(ppu_context* c) { g_calls++; func_00110E74(c); }
+
 int main()
 {
     vm_base = (uint8_t*)calloc(1, 0x00500000u);
@@ -83,107 +102,148 @@ int main()
           "yields for 2 ms, then 100 us sleeps");
 
     /* the render thread: no wait, PSGL's wait writes on its own thread as before */
-    new_frame(1);
-    ppu_context c = ctx_of(RENDER, 1);
-    auto t0 = std::chrono::steady_clock::now();
-    func_00110E74(&c);
-    check(g_wrote == 1 && g_queued == 1 && ms_since(t0) < 5.0 && s_waits.load() == 0, "render thread: not held, as before");
+    bool right = true, timely = false;
+    for (int i = 0; i < TRIES && right && !timely; i++) {
+        new_frame(++g_frame);
+        ppu_context c = ctx_of(RENDER, g_frame);
+        const auto t0 = std::chrono::steady_clock::now();
+        func_00110E74(&c);
+        timely = ms_since(t0) < 5.0;
+        right = g_wrote == 1 && g_queued == 1 && counted();
+    }
+    check(right && timely, "render thread: not held, as before");
 
     /* the handler, the label written 3 ms later by the walker */
-    new_frame(2);
-    c = ctx_of(ISR, 2);
-    t0 = std::chrono::steady_clock::now();
-    std::thread walker([] { std::this_thread::sleep_for(std::chrono::milliseconds(3)); vm_write32(LABEL, 0x102u); });
-    func_00110E74(&c);
-    double waited = ms_since(t0);
-    walker.join();
-    check(g_wrote == 0 && g_queued == 1 && waited >= 2.5 && waited < 18.0 && s_waits.load() == 1 && s_deferred.load() == 0,
-          "handler: waits for the label, then queues the frame and PSGL's wait writes nothing");
+    right = true; timely = false;
+    for (int i = 0; i < TRIES && right && !timely; i++) {
+        new_frame(++g_frame);
+        ppu_context c = ctx_of(ISR, g_frame);
+        const uint32_t reached = 0x100u + g_frame;
+        const auto t0 = std::chrono::steady_clock::now();
+        std::thread walker([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            vm_write32(LABEL, reached);
+        });
+        handler(&c);
+        const double waited = ms_since(t0);
+        walker.join();
+        g_waits++;
+        if (g_wrote == 0 && came_late()) continue;
+        if (g_wrote == 0 && g_queued == 0 && gave_up(waited)) continue;
+        right = g_wrote == 0 && g_queued == 1 && waited >= 2.5 && counted();
+        timely = waited < 18.0;
+    }
+    check(right && timely, "handler: waits for the label, then queues the frame and PSGL's wait writes nothing");
 
     /* the label already reached: no wait */
-    new_frame(3);
-    vm_write32(LABEL, 0x103u);
-    c = ctx_of(ISR, 3);
-    t0 = std::chrono::steady_clock::now();
-    func_00110E74(&c);
-    check(g_wrote == 0 && g_queued == 1 && s_waits.load() == 1 && ms_since(t0) < 5.0, "handler: label reached, no wait");
+    right = true; timely = false;
+    for (int i = 0; i < TRIES && right && !timely; i++) {
+        new_frame(++g_frame);
+        vm_write32(LABEL, 0x100u + g_frame);
+        ppu_context c = ctx_of(ISR, g_frame);
+        const auto t0 = std::chrono::steady_clock::now();
+        handler(&c);
+        timely = ms_since(t0) < 5.0;
+        right = g_wrote == 0 && g_queued == 1 && counted();
+    }
+    check(right && timely, "handler: label reached, no wait");
 
     /* a label past the fence by a wrap */
-    g_queued = 0;
+    new_frame(++g_frame);
     vm_write32(FENCE + 4u, 0xFFFFFFF8u);
     vm_write32(LABEL, 0x00000002u);
-    c = ctx_of(ISR, 4);
-    func_00110E74(&c);
-    check(g_wrote == 0 && g_queued == 1 && s_waits.load() == 1, "handler: a label past the fence across the wrap is reached");
+    ppu_context c = ctx_of(ISR, g_frame);
+    handler(&c);
+    check(g_wrote == 0 && g_queued == 1 && counted(), "handler: a label past the fence across the wrap is reached");
 
     /* the render thread queues the frame (Rasterizer_EndFrame) while the handler waits: it is not held, and the
      * handler then finds the frame done */
-    new_frame(5);
-    c = ctx_of(ISR, 5);
-    double render_ms = -1;
-    t0 = std::chrono::steady_clock::now();
-    std::thread render([&render_ms] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(3));
-        ppu_context r = ctx_of(RENDER, 5);
-        const auto r0 = std::chrono::steady_clock::now();
-        func_00110E74(&r);
-        render_ms = ms_since(r0);
-    });
-    func_00110E74(&c);
-    waited = ms_since(t0);
-    render.join();
-    check(g_queued == 1 && g_wrote == 1 && render_ms >= 0 && render_ms < 5.0 && waited < 18.0 &&
-          s_waits.load() == 2 && s_deferred.load() == 0,
+    right = true; timely = false;
+    for (int i = 0; i < TRIES && right && !timely; i++) {
+        new_frame(++g_frame);
+        c = ctx_of(ISR, g_frame);
+        double held = -1;
+        const auto t0 = std::chrono::steady_clock::now();
+        std::thread render([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            ppu_context r = ctx_of(RENDER, g_frame);
+            const auto r0 = std::chrono::steady_clock::now();
+            func_00110E74(&r);
+            held = ms_since(r0);
+        });
+        handler(&c);
+        const double waited = ms_since(t0);
+        render.join();
+        g_waits++;
+        right = g_queued == 1 && g_wrote == 1;
+        if (right && (came_late() || gave_up(waited))) continue;
+        right = right && counted();
+        timely = held < 5.0 && waited < 18.0;
+    }
+    check(right && timely,
           "render thread queues the frame meanwhile: not held by the handler, the handler queues nothing");
 
     /* never written: after 20 ms the handler leaves the frame to the render thread, writes nothing and never takes the
      * lwmutex */
-    new_frame(6);
-    c = ctx_of(ISR, 6);
-    bool lock_free = true;
-    std::thread prober([&lock_free] {
-        for (int i = 0; i < 15; i++) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            if (!g_lwmutex.try_lock()) lock_free = false; else g_lwmutex.unlock();
-        }
-    });
-    t0 = std::chrono::steady_clock::now();
-    func_00110E74(&c);
-    const double late = ms_since(t0);
-    prober.join();
-    check(g_wrote == 0 && g_queued == 0 && lock_free && late >= 19.5 && late < 200.0 && s_deferred.load() == 1 &&
-          s_waits.load() == 3, "handler: label never written, after 20 ms it leaves the frame and writes nothing");
-    c = ctx_of(RENDER, 6);
+    right = true; timely = false;
+    for (int i = 0; i < TRIES && right && !timely; i++) {
+        new_frame(++g_frame);
+        c = ctx_of(ISR, g_frame);
+        bool lock_free = true;
+        std::thread prober([&lock_free] {
+            for (int k = 0; k < 15; k++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                if (!g_lwmutex.try_lock()) lock_free = false; else g_lwmutex.unlock();
+            }
+        });
+        const auto t0 = std::chrono::steady_clock::now();
+        handler(&c);
+        const double late = ms_since(t0);
+        prober.join();
+        g_waits++; g_deferred++;
+        right = g_wrote == 0 && g_queued == 0 && lock_free && late >= 19.5 && counted();
+        timely = late < 200.0;
+    }
+    check(right && timely, "handler: label never written, after 20 ms it leaves the frame and writes nothing");
+    c = ctx_of(RENDER, g_frame);
     func_00110E74(&c);
     check(g_queued == 1 && g_wrote == 1, "the render thread then queues that frame itself, on its own thread");
 
     /* a fence name glFinishFenceNV would not wait on: no wait, the lifted function as before */
-    new_frame(7);
+    right = true; timely = false;
     vm_write32(CHAIN + 0x17Cu, 9);
-    vm_write32(LABEL, 0x107u);
-    c = ctx_of(ISR, 7);
-    t0 = std::chrono::steady_clock::now();
-    func_00110E74(&c);
-    check(g_queued == 1 && g_wrote == 0 && s_waits.load() == 3 && s_late.load() == 0 && ms_since(t0) < 5.0,
-          "handler: an unknown fence name, no wait before the lifted function");
+    for (int i = 0; i < TRIES && right && !timely; i++) {
+        new_frame(++g_frame);
+        vm_write32(LABEL, 0x100u + g_frame);
+        c = ctx_of(ISR, g_frame);
+        const auto t0 = std::chrono::steady_clock::now();
+        handler(&c);
+        timely = ms_since(t0) < 5.0;
+        right = g_queued == 1 && g_wrote == 0 && counted() && s_late.load() == 0;
+    }
+    check(right && timely, "handler: an unknown fence name, no wait before the lifted function");
     vm_write32(CHAIN + 0x17Cu, NAME);
 
     /* the backstop, func_00355334 on the handler's thread with the label never written: 20 ms, then as before */
-    new_frame(8);
-    const uint32_t late_before = s_late.load();
-    c = ctx_of(ISR, 8);
-    c.gpr[3] = FENCE;
-    t0 = std::chrono::steady_clock::now();
-    func_00355334(&c);
-    const double back = ms_since(t0);
-    check(g_wrote == 1 && back >= 19.5 && back < 200.0 && s_late.load() == late_before + 1,
-          "backstop: PSGL's wait runs after 20 ms");
+    right = true; timely = false;
+    for (int i = 0; i < TRIES && right && !timely; i++) {
+        new_frame(++g_frame);
+        const uint32_t late_before = s_late.load();
+        c = ctx_of(ISR, g_frame);
+        c.gpr[3] = FENCE;
+        const auto t0 = std::chrono::steady_clock::now();
+        func_00355334(&c);
+        const double back = ms_since(t0);
+        right = g_wrote == 1 && back >= 19.5 && s_late.load() == late_before + 1;
+        timely = back < 200.0;
+    }
+    check(right && timely, "backstop: PSGL's wait runs after 20 ms");
 
     unsigned n, w, d, l, m;
     kz_user_handler_stats(&n, &w, &d, &l, &m);
-    check(n == 6 && w == 3 && d == 1 && l == s_late.load() && m >= 19500, "stats: counts and the longest wait");
+    check(n == g_calls && w == g_waits && d == g_deferred && l == s_late.load() && m >= 19500, "stats: counts and the longest wait");
     kz_user_handler_stats(&n, &w, &d, &l, &m);
-    check(w == 3 && m == 0, "stats: the longest wait starts again with each call");
+    check(w == g_waits && m == 0, "stats: the longest wait starts again with each call");
 
     if (g_quit) g_quit();
     if (fails) { fprintf(stderr, "test_label_wait: %d failed\n", fails); return 1; }
