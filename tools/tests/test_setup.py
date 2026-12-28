@@ -152,6 +152,12 @@ check(r'Type: files; Name: "{app}\work\vfs\dev_flash\sys\external\flashMP3.pic"'
       "uninstall removes the game's flashMP3.pic stand-in and the build's empty work\\vfs folders (#132)")
 check(all(f'Type: filesandordirs; Name: "{{app}}\\work\\{d}"' in undel for d in ("prep", "crash")),
       "uninstall removes the install's copies of the game (work\\prep) and the crash reports (work\\crash)")
+import rpcs3_disc  # noqa: E402
+import version_check  # noqa: E402
+own = [rpcs3_disc.rpcs3_dir("work").split(os.sep)[:3], ["work", "toolchain-cache", "7zr"]]
+check(all('Type: filesandordirs; Name: "{app}\\%s"' % "\\".join(d) in undel for d in own)
+      and f'Type: files; Name: "{{app}}\\work\\{version_check.STATE}"' in undel,
+      "uninstall removes the RPCS3 and the 7zr.exe an install downloaded, and the new-version check's file")
 gone = [n for _t, n in re.findall(r'(?m)^Type: (files|filesandordirs); Name: "([^"]+)"', undel)]
 saves = ["{app}\\work\\vfs\\" + n for n in ("gamedata", "kz1hd_pc.ini", "kz1hd_keys.ini")]
 check(gone and all(n.startswith("{app}\\") and "*" not in n and ".." not in n for n in gone)
