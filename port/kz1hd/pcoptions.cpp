@@ -1846,6 +1846,13 @@ static const OptRow* option_at(float vx, float vy)
     return nullptr;
 }
 
+/* The option under the pointer: with a list in front, only inside its box (a
+ * row scrolled out of sight keeps its place above or below it). */
+static const OptRow* option_under(uint32_t box, float vx, float vy)
+{
+    return box && box_row_at(box, vy) < 0 ? nullptr : option_at(vx, vy);
+}
+
 /* The arrow of a cycling value at vx: -1 left, 1 right, 0 none, or none drawn
  * (EnableToggle(FALSE): +0x250). The sides are the ones it is drawn from
  * (+0x60, +0x68, moved by +0x98); +0x148 is the title, its length at +0x08. */
@@ -1982,7 +1989,7 @@ hovered:
      * button after such a click stepped the selected row once more (seen
      * 2026-11-13: a click on the greyed Aspect Ratio row turned Widescreen). */
     if (pressed & 1) { drag_x = x; drag_on = false; }
-    if ((pressed & 1) && (opt = option_at(vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
+    if ((pressed & 1) && (opt = option_under(box, vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
     else if ((pressed & 1) && box && box_row_at(box, vy) >= 0 && !menu_box_row_enabled(vm_base, box, box_row_at(box, vy))) s_goal = {};   /* a greyed list row: nothing */
     else if ((pressed & 1) && opt && !opt->slider) {
         /* only its arrows change it; the row first, at once: the press goes to the selected row */
@@ -2001,10 +2008,11 @@ hovered:
     }
     else if (pressed & 4)   { pad_inject(0x2000, 2); s_goal = {}; }               /* SDL_BUTTON_RMASK: O */
     else if (wheel) {
-        static long long list_ms;   /* when the wheel last scrolled a list */
-        opt = option_at(vx, vy);
-        switch (menu_wheel_moves(opt && opt->slider && option_enabled(opt), opt != nullptr, box && box_scroll_max(box) > 0.0f, t - list_ms)) {
-        case MENU_WHEEL_LIST: box_wheel(box, vy, wheel); list_ms = t; break;
+        static long long list_ms; static float list_x, list_y;   /* when and where the wheel last scrolled a list */
+        opt = option_under(box, vx, vy);
+        switch (menu_wheel_moves(opt && opt->slider && option_enabled(opt), opt != nullptr, box && box_scroll_max(box) > 0.0f, t - list_ms,
+                                 std::max(std::fabs(vx - list_x), std::fabs(vy - list_y)))) {
+        case MENU_WHEEL_LIST: box_wheel(box, vy, wheel); list_ms = t; list_x = vx; list_y = vy; break;
         case MENU_WHEEL_SLIDER:
             if (box) { const int r = box_row_at(box, vy); if (r >= 0) box_pick(box, r, box_scroll(box)); }
             pad_inject(wheel > 0 ? 0x0020 : 0x0080, 2);
