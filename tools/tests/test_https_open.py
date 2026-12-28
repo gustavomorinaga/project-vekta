@@ -58,6 +58,19 @@ subjectAltName=DNS:localhost
 subjectKeyIdentifier=hash
 authorityKeyIdentifier=keyid
 """
+# "openssl ca" is the one command that takes a start and an end date in every OpenSSL (x509's -not_before is from 3.4,
+# and its -days refuses an end before the start on some versions)
+CA_CNF = """[ca]
+default_ca=dates
+[dates]
+database=index.txt
+new_certs_dir=.
+rand_serial=yes
+default_md=sha256
+policy=names
+[names]
+commonName=supplied
+"""
 RELEASES = json.dumps([{"tag_name": "v9.9.9", "html_url": "u", "draft": False}]).encode()
 
 
@@ -92,6 +105,8 @@ def refused(url):
 with tempfile.TemporaryDirectory() as tmp:
     d = pathlib.Path(tmp)
     (d / "ext.cnf").write_text(EXT)
+    (d / "ca.cnf").write_text(CA_CNF)
+    (d / "index.txt").write_text("")
     (d / "req.cnf").write_text("[req]\ndistinguished_name=dn\n[dn]\n")
 
     def openssl(*args):
@@ -99,15 +114,21 @@ with tempfile.TemporaryDirectory() as tmp:
         if r.returncode:
             sys.exit(f"test_https_open: FAIL: openssl {' '.join(args)}: {r.stderr}")
 
-    def cert(name, subject, issuer=None, days=30, section="ca"):
-        """name.pem for the key of subject, signed by issuer (a certificate's name; its key is its subject's)."""
+    def cert(name, subject, issuer=None, dates=None, section="ca"):
+        """name.pem for the key of subject, signed by issuer (a certificate's name; its key is its subject's);
+        dates: (start, end) as YYYYMMDDHHMMSSZ, else 30 days from now."""
         key = subject.replace(" ", "")
         if not (d / f"{key}.key").exists():
             openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", f"{key}.key")
         openssl("req", "-new", "-config", "req.cnf", "-key", f"{key}.key", "-subj", f"/CN={subject}", "-out", "csr")
+        if dates:
+            openssl("ca", "-batch", "-notext", "-config", "ca.cnf", "-in", "csr", "-cert", f"{issuer}.pem", "-keyfile",
+                    f"{issuer}.key", "-startdate", dates[0], "-enddate", dates[1], "-extfile", "ext.cnf",
+                    "-extensions", section, "-out", f"{name}.pem")
+            return
         by = ["-CA", f"{issuer}.pem", "-CAkey", f"{issuer}.key"] if issuer else ["-signkey", f"{key}.key"]
         serial = str(len(list(d.glob("*.pem"))) + 1)
-        openssl("x509", "-req", "-in", "csr", *by, "-set_serial", serial, "-days", str(days), "-extfile", "ext.cnf",
+        openssl("x509", "-req", "-in", "csr", *by, "-set_serial", serial, "-days", "30", "-extfile", "ext.cnf",
                 "-extensions", section, "-out", f"{name}.pem")
 
     def der(name):
@@ -115,7 +136,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     cert("RootX1", "Root X1")
     cert("RootX2", "Root X2")
-    cert("X2-old", "Root X2", "RootX1", days=-1)   # expired: what Windows' CA store kept
+    cert("X2-old", "Root X2", "RootX1", ("20200904000000Z", "20250915160000Z"))   # expired: what Windows' CA store kept
     cert("X2-new", "Root X2", "RootX1")            # what the server sends
     cert("RootYE", "Root YE", "RootX2")
     cert("YE2", "YE2", "RootYE")
@@ -125,6 +146,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     srv = Server(("127.0.0.1", 0), Handler)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(d / "chain.pem", d / "localhost.key")
     srv.socket = tls.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -143,6 +165,7 @@ with tempfile.TemporaryDirectory() as tmp:
         except urllib.error.URLError as e:
             check(getattr(e.reason, "verify_code", 0) == 10, f"refused because a certificate has expired: {e}")
 
+        check(https_open.windows_context().minimum_version >= ssl.TLSVersion.TLSv1_2, "TLS 1.2 or newer only")
         try:
             with ft.open_url(url) as r:
                 check(r.read() == RELEASES, "fetch_toolchain.py downloads")

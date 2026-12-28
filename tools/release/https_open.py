@@ -31,6 +31,7 @@ NO_ROOT = (2, 19, 20, 21)
 def windows_context():
     """A client context (certificate and host name checked) that trusts Windows' ROOT store and not its CA store."""
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)   # CERT_REQUIRED and check_hostname
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN | ssl.VERIFY_X509_STRICT   # as ssl.create_default_context
     for der, encoding, trust in ssl.enum_certificates("ROOT"):
         # trust: True (any use), or the uses this root is trusted for
