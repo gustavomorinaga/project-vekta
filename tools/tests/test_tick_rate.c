@@ -26,7 +26,8 @@ static long misses(int hz, double f, int64_t from, int64_t n, int64_t* first)
 
 int main(void)
 {
-    static const int rates[] = {30, 60, 120, 144, 165, 240, 1000};   /* every Frame Rate Limit (pc_rates.h; 0 = 1000) */
+    static const int rates[] = {30, 60, 120, 144, 165, 240, 1000,   /* every Frame Rate Limit (pc_rates.h; 0 = 1000) */
+                                864, 960, 990};   /* and the finer clocks from 100 up (pc_clock_hz) */
     char what[160];
     int64_t first;
     for (unsigned i = 0; i < sizeof rates / sizeof rates[0]; i++) {

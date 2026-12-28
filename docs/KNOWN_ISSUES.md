@@ -46,7 +46,19 @@ developers are linked.
   and then 0.04 units in two frames that follow each other) with every part moving together and no frame repeating the
   previous pose, so it is not the ghosting above; with motion blur a large step looks doubled. Seen with the main
   branch's build too, and the same with `PS3_SPURS_WANTED=0` and with `KZ_FRAME_WAIT_SPIN=1`: not caused by the SPURS
-  default or the frame clock wait. Cause not known yet.
+  default or the frame clock wait. Cause not known yet. Measured again on 2026-12-20 (replays of the yard at 144 and
+  60 Hz, the weapon's bones logged against the view each frame): the weapon moves as smoothly at 144 as at 60, a frame
+  moves it in proportion to the game ticks it takes (an F12 capture's frames take more, which explains the uneven
+  steps above), and neither the weapon lag and sway nor the view's shake nor stale skinning showed up. The shake was
+  not reproduced in the replay; logs from players who see it are wanted
+  ([dev/weapon-skin-sync.md](dev/weapon-skin-sync.md), `KZ_FPW_LOG`).
+- **First-person weapon stuttering against the view when the PC does not reach the frame-rate limit (2026-12-23).**
+  Seen by the maintainer on Windows in the same yard while turning with the mouse, at the 144 limit and about 100 fps:
+  a frame advanced the game by one or two 1/144 s ticks while the view turned evenly. Smooth where the PC held 144,
+  and at 60. From the 120 limit up the game clock now counts finer ticks, so a frame advances the time it took;
+  checked with host tests only, not yet in the game (`KZ_TICK_FINE=0` goes back). Workaround before the fix: a limit
+  the PC holds. Details: [dev/weapon-skin-sync.md](dev/weapon-skin-sync.md). At the 60 limit nothing changes, also for
+  a PC that does not hold 60.
 - **First-person weapon shaking at 60 fps on a slower PC (reported 2026-12-03).** A player with a Xeon E5-2690 v3
   and a GTX 1660 SUPER on Windows sees the first-person weapon shake and jump while walking at the 30 and 60 fps
   limits; turning in place is smooth ([#121](https://github.com/gustavomorinaga/project-vekta/issues/121), Report 9).

@@ -162,8 +162,8 @@ is Linux with Proton.
   gaps of 50 and 100 ms or more in those windows, hangs (`[kz-hang] begin`), crashes (`[kz-crash] begin`), the
   `[launcher] session ended` line (without it, the game's own `[kz] quitting (...)` line is a normal end too:
   "no launcher line, quit"), the frame limit, V-Sync, display refresh and present mode at start, and the limits the
-  gameplay windows ran under. The game clock runs at the limit (`pc_tick_hz` in `port/kz1hd/pc_rates.h`; 60 below
-  100), so a window whose ticks per second are within 2 of 30, 60, 120, 144, 165 or 240 ran under that limit, also
+  gameplay windows ran under. `ticks=` advances at the limit (`pc_tick_hz` in `port/kz1hd/pc_rates.h`; 60 below
+  100; the finer clock from 100 up is printed divided down to it), so a window whose ticks per second are within 2 of 30, 60, 120, 144, 165 or 240 ran under that limit, also
   after the player changed it in the menu (the game prints only its first 8 `game clock at N Hz` lines); a limit
   counts when it held 5% of the windows, two at least, and the one with the most windows is the report's limit.
   Unlimited (a 1000 Hz clock) is above the gameplay bound, so its windows are not counted. Flags:
