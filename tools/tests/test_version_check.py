@@ -53,6 +53,9 @@ with tempfile.TemporaryDirectory() as tmp:
     vc.check(str(root), work, {"KZ_VERSION_CHECK": "1"}, "2026-11-17", fetch_of(None))
     check(len(calls) == 4, "and is tried again (the day is not recorded)")
 
+    check(vc.check(str(root), work, {"KZ_VERSION_CHECK": "1", "RECOMPLAUNCHER": "1"}, "2026-11-18", new) == ""
+          and len(calls) == 4, "started by RecompLauncher, which updates the port itself: no request")
+
     vc.set_enabled(str(root), True)
     check(vc.enabled(str(root), {}) and not vc.enabled(str(root), {"KZ_VERSION_CHECK": "0"}),
           "--enable writes vekta-install.ini; KZ_VERSION_CHECK=0 wins over it")

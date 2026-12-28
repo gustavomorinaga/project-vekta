@@ -231,6 +231,8 @@ Type: files; Name: "{app}\work\win-deps.log"
 Type: files; Name: "{app}\work\toolchain-cache\zlib\zconf.h.included"
 Type: files; Name: "{app}\work\build-stamp.json"
 Type: files; Name: "{app}\work\paths.env"
+; the record of how each install went (tools/release/install_record.py)
+Type: files; Name: "{app}\work\install-record.jsonl"
 Type: files; Name: "{app}\work\play.log"
 Type: files; Name: "{app}\launcher-dry-run.txt"
 Type: files; Name: "{app}\work\vfs\PS3_GAME\USRDIR\EBOOT.elf"
