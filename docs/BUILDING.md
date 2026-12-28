@@ -169,6 +169,37 @@ A window opens; `KZ_FULLSCREEN=1` starts borderless. Keyboard and mouse, control
 files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are described in
 [FEATURES.md](FEATURES.md). The log goes to `work/play.log`.
 
+**Options > PC > Effects Style** sets the four options below together, to PS3 Style or PS2 Style, and shows Custom when
+they differ. Foliage and Reflections follow at once, the other two from the next start. It has no key of its own in
+`kz1hd_pc.ini`.
+
+**Options > PC > Foliage** defaults to PS3 Style. PS2 Style samples the full-size texture for cut-outs with a strict
+alpha test, so distant bushes keep their leaves, at the cost of a little more shimmer in motion. It applies at once
+and is saved as `foliage = ps3` or `ps2`.
+
+**Options > PC > Muzzle Flash** defaults to PS3 Style. Choose PS2 Style here or in Pause > PC and it
+applies from the next start. The choice is saved in `kz1hd_pc.ini` as `muzzle_flash = ps3` or `ps2`.
+PS2 Style changes the flashes of all guns, those of the other characters and the vehicles included: they show the
+flames and not the thin streaks. Every weapon's flash pictures keep their 30 Hz time at any frame rate; the game
+otherwise shows each for one frame.
+Tracers also keep their 30 Hz length above 30 Hz; the game otherwise draws them shorter the higher the rate.
+Bullets that hit barbed wire make sparks again, as on other metal; the HD game has only the sound.
+
+The flashes are made from your own HD data as the game opens its archive (about half a second and 80 MB of memory);
+nothing is written to disk, and no PS2 disc is needed. It works however the game is started. Only the tested weapons
+file (`AllWeapons.Default.core`) is supported: with another one the log says so, and the flashes and the tracers stay
+PS3 Style.
+
+**Options > PC > Eye and Lamp Glow** (`eye_lamp_glow = ps3` or `ps2`) works the same way and on its own. PS2 Style lets
+the glow of the Helghast's eyes, of lamps and signs and the light beams in the mall fade as they turn away from the
+camera, as the PS2 game does. In PS3 Style half of the glow stays.
+
+**Options > PC > Reflections** (`reflections = ps3` or `ps2`) is about the shine of metal, plastic and glass on
+weapons, people, vehicles and in the levels. The game has two kinds, both a picture of a reflection, and PS2 Style looks
+both up as the PS2 game does. The first follows the view: the HD game has it upside down and mirrored, so the light falls
+on the sides of a gun and not on its top. The second follows the way a surface faces, as on shop signs, lamp posts and
+wet roads: the HD game takes the same spot of the picture for all of it, so it does not change. It applies at once.
+
 Headless runs for tests: `PS3RECOMP_VK_WINDOW=0 tools/run.sh SECONDS LOG`, with `PAD_SCRIPT="seconds:buttons,..."`
 for scripted input (see `tools/run.sh` and `docs/dev/testing.md`).
 

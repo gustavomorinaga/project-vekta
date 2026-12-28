@@ -44,6 +44,22 @@ int main(void)
                pc_clock_group(30, 1) == 1 && pc_clock_group(60, 1) == 1 && pc_clock_group(0, 1) == 1 && pc_clock_group(600, 1) == 1,
                "30, 60 and Unlimited: the clock as before, one tick a frame");
     }
+    {   /* a PS2 Style flash of three pictures: 100 ms from its first frame at any rate, each picture 33.3 ms */
+        int good = 1, whole = 1;
+        for (int fps = 30; fps <= 1000; fps++) {
+            const double dt = 1.0 / fps;
+            int n[3] = { 1, 0, 0 };   /* the first frame shows the first picture */
+            unsigned p = 0;
+            for (int i = 1; p < 3; i++) { p = pc_flash_picture(p, i * dt, dt); if (p < 3) n[p]++; }
+            for (int i = 0; i < 3; i++) good &= fabs(n[i] * dt - 1 / 30.0) <= dt + 1e-9;
+            good &= fabs((n[0] + n[1] + n[2]) * dt - 0.1) <= dt / 2 + 1e-9;
+            if (fps % 30 == 0) whole &= n[0] == fps / 30 && n[1] == fps / 30 && n[2] == fps / 30;
+        }
+        EXPECT(good, "PS2 Style flash: 100 ms to half a frame at every rate from 30 to 1000 fps");
+        EXPECT(whole, "PS2 Style flash: the pictures are equally long at multiples of 30");
+        EXPECT(pc_flash_picture(0, 0.05, 0.05) == 1 && pc_flash_picture(1, 0.15, 0.05) == 2,
+               "PS2 Style flash: at 20 fps no picture is skipped");
+    }
 
     const double pitch = KZ_LOOK_PITCH_DEG_PER_COUNT * KZ_LOOK_PITCH_SCALE;
     char what[96];
