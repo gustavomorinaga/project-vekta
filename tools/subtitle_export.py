@@ -17,7 +17,7 @@ MAGIC = b'Core<1.79><PSX3>'
 
 
 def lines(d):
-    """(name, subtitle) of every AITalkState and RadioMessage in the .core file d (docs/dev/formats.md, "Core container")."""
+    """(name, subtitle) of every AITalkState and RadioMessage in the .core file d (docs/dev/formats.md, ".core")."""
     if d[:16] != MAGIC:
         raise ValueError('not a Core<1.79><PSX3> file')
 
