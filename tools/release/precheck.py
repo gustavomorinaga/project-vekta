@@ -218,9 +218,12 @@ class Facts:
     def github(self):
         """None when GitHub answered, else the error's name."""
         import urllib.request
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import https_open
         try:
             req = urllib.request.Request(GITHUB_URL, method="HEAD", headers={"User-Agent": "project-vekta-precheck"})
-            with urllib.request.urlopen(req, timeout=GITHUB_TIMEOUT):
+            with https_open.urlopen(req, timeout=GITHUB_TIMEOUT):
                 return None
         except Exception as e:   # noqa: BLE001  (any failure is the answer)
             return type(e).__name__
