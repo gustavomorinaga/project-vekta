@@ -23,8 +23,6 @@
     "program": ["scripts/prepare.cmd", "scripts/prepare.sh"],
     "args": ["--game={input:game}", "--rap={input:rap}"],
     "label": "Getting your game ready and building the port on this PC (5 to 30 minutes). Nothing of the game is downloaded; only the official RPCS3, when your copy needs it.",
-    "timeout": 7200,
-    "version": "stamped by tools/release/recomplauncher.py: the release's VERSION",
     "done": ["{install}/work/build-stamp.json"],
     "options": [
       {
@@ -39,7 +37,19 @@
     ]
   },
   "start": {
-    "program": ["Project Vekta.exe", "project-vekta"]
+    "program": ["Project Vekta.exe", "project-vekta"],
+    "opens": "game"
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "vulkan": "1.1" }, "minimum": { "os": "Windows 10 or 11, 64-bit" } },
+    "linux": { "glibc": "2.31", "graphics": { "vulkan": "1.1" }, "minimum": { "os": "64-bit Linux" } },
+    "minimum": {
+      "cpu": "Intel Haswell, AMD Excavator or newer, with AVX2, FMA and BMI2",
+      "cpu_features": ["avx2"],
+      "gpu": "A graphics card with a Vulkan driver",
+      "storage": "About 4 GB for your game files, and 6 to 10 GB free for the port, depending on your copy"
+    },
+    "notes": "Developed and tested on an NVIDIA GeForce RTX 3070 Ti. NVIDIA DLSS needs an RTX card; AMD FSR 3.1 does not."
   },
   "saves": ["{install}/work/vfs/gamedata", "{install}/work/vfs/kz1hd_pc.ini", "{install}/work/vfs/kz1hd_keys.ini"],
   "config": [
@@ -181,6 +191,26 @@
         {"label": "80%", "set": {"glow": "80"}},
         {"label": "90%", "set": {"glow": "90"}},
         {"label": "100% (Original)", "set": {"glow": "100"}}
+      ] },
+    {"id": "foliage", "label": "Foliage", "help": "PS2 Style keeps distant bushes full.", "group": "Picture", "defaults": {"foliage": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"foliage": "ps3"}},
+        {"label": "PS2 Style", "set": {"foliage": "ps2"}}
+      ] },
+    {"id": "muzzle_flash", "label": "Muzzle Flash", "group": "Picture", "defaults": {"muzzle_flash": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"muzzle_flash": "ps3"}},
+        {"label": "PS2 Style", "set": {"muzzle_flash": "ps2"}}
+      ] },
+    {"id": "eye_lamp_glow", "label": "Eye and Lamp Glow", "group": "Picture", "defaults": {"eye_lamp_glow": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"eye_lamp_glow": "ps3"}},
+        {"label": "PS2 Style", "set": {"eye_lamp_glow": "ps2"}}
+      ] },
+    {"id": "reflections", "label": "Reflections", "help": "PS2 Style puts the shine of metal, plastic and glass where the PS2 game has it.", "group": "Picture", "defaults": {"reflections": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"reflections": "ps3"}},
+        {"label": "PS2 Style", "set": {"reflections": "ps2"}}
       ] },
     {"id": "anisotropic", "label": "Anisotropic Filtering", "group": "Picture", "defaults": {"anisotropic": "game"},
       "choices": [

@@ -42,19 +42,24 @@
 #include <algorithm>
 #include <vector>
 #include <atomic>
+#include <filesystem>
 
 #include "ppu_recomp.h"
 #include "view.h"
 #include "fov.h"
 #include "pc_rates.h"   /* the game clock and flip cadence, the look scale */
+#include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
 #include "view_flat.h"   /* when the picture goes 16:9 */
 #include "view_aspect.h" /* the aspect setting */
 #include "lua_states.h"  /* the Lua states given the PC script */
 #include "debug_give.h"  /* KZ_DEBUG_GIVE */
+#include "flash_view.h"  /* PS2 Style muzzle flashes and glows */
+#include "shine.h"       /* PS2 Style reflections */
 #include "edition.h"     /* KZ_GA: guest addresses in this build's edition */
 #include "menu_box.h"    /* the list box the mouse drives */
+#include "menu_front.h"  /* a dialog over the menu: the mouse drives only what is in front */
 #include "menu_hover.h"  /* when the pointer picks a row */
 #include "route.h"
 #include "pc_deps.h"     /* which rows are in use */
@@ -68,17 +73,21 @@
 #include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
 #include "sys_info.h"    /* kz_sys_pair: the session header's settings line */
 #include "display_seq.h" /* KZ_TEST_DISPLAY_SEQ */
+#include "weapon_keys.h" /* 1, 2 and 3 take a weapon in hand; the key map's update */
 
 extern "C" {
 extern uint8_t* vm_base;
 extern volatile int g_pad_mouse_direct;
 extern volatile int g_pad_mouse_ui;
 extern volatile int g_kz_tick_hz;           /* main.cpp: the game clock's rate */
+extern volatile int g_kz_tick_group;        /* main.cpp: its ticks per frame at the limit */
 extern volatile double g_kz_guest_vblank_hz;
 extern volatile double g_kz_flip_hz;
 void pad_mouse_take(int* dx, int* dy);
 void pad_mouse_ui_state(int* x, int* y, int* w, int* h, unsigned* buttons, int* wheel);
 void pad_inject(unsigned mask, int reads);
+void pad_keymap_actions(const char* const* names, int n);
+unsigned pad_actions_take(void);
 void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
 extern PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
 extern PPU_THREAD_LOCAL ppu_context* g_active_ctx;
@@ -98,6 +107,8 @@ static int   s_invert;
 
 /* kz1hd_pc.ini holds key=value lines; every key is kept, whoever owns it. */
 static std::map<std::string, std::string> s_ini;
+static std::atomic<bool> s_ps2_flash{false};   /* the style this session started with; PS3 Style when the flashes failed */
+static std::atomic<bool> s_ps2_glow{false};    /* the same for the glow of eyes and lamps */
 static void ini_read(void)
 {
     s_ini.clear();
@@ -176,6 +187,12 @@ static void ini_save(void)
  *                    HUD Size leaves the crosshair alone)
  *   overlay    = off | mangohud   (MangoHUD's statistics over the game; at the next
  *                                  start: the layer loads with the Vulkan instance)
+ *   foliage    = ps3 | ps2   (ps2: distant leaves keep their full texture; at once)
+ *   muzzle_flash = ps3 | ps2   (at the next start: the game loads its flashes once;
+ *                              flash_view.h)
+ *   eye_lamp_glow = ps3 | ps2  (the glow of the Helghast's eyes, lamps and signs; at the
+ *                              next start: glow_patches.h)
+ *   reflections = ps3 | ps2   (where the shine of metal, plastic and glass is; at once: shine.h)
  *   intro      = on | off   (the opening movie at start-up; off: skipped, KZ_SKIP_INTRO)
  *   anisotropic = game | off | 2 | 4 | 8 | 16   (game: what each texture asks for, as on
  *                                             the PS3; a number raises mipmapped textures
@@ -225,6 +242,10 @@ static const char* present_mode(const std::string& v);   /* below, with the PC s
 static const struct { const char* key; const char* def; } kVideo[] = {
     { "display", "window" }, { "resolution", "1280x720" }, { "refresh", "0" },
     { "vsync", "on" }, { "fps_limit", "60" }, { "controllers", "merged" }, { "scale", "100" },
+    { "foliage", "ps3" },
+    { "muzzle_flash", "ps3" },
+    { "eye_lamp_glow", "ps3" },
+    { "reflections", "ps3" },
     { "overlay", "off" }, { "widescreen", "on" }, { "aspect", "auto" }, { "field_of_view", "87" }, { "weapon_fov", "87" },
     { "hud_size", "1" }, { "hud_position", "1" }, { "crosshair_size", "1" }, { "intro", "on" }, { "anisotropic", "game" },
     { "upscaler", "linear" }, { "sharpness", "0.2" }, { "temporal", "off" }, { "speakers", "2" }, { "language", "system" },
@@ -263,6 +284,9 @@ int  rsx_vulkan_reflex_available(void);
 int  rsx_vulkan_temporal_built(void);
 int  rsx_vulkan_temporal_active(void);   /* ps3recomp patch 2079 */
 int  rsx_vulkan_mlaa_available(void);    /* ps3recomp patch 2086 */
+void rsx_draw_engine_set_cutout_mip0(int on);   /* ps3recomp patch 2121 */
+struct rsx_dsp_vp_hooks { int (*upload)(uint32_t*); uint32_t (*draw)(const uint32_t*, uint32_t, uint32_t*, uint32_t); };
+void rsx_dispatch_set_vp_hooks(const struct rsx_dsp_vp_hooks* hooks);   /* patch 2123 */
 void rsx_vulkan_set_motion_blur(int on);
 void rsx_vulkan_set_mlaa(int on);
 void rsx_vulkan_set_glow_strength(int strength256);
@@ -328,12 +352,36 @@ extern "C" void kz_view_update(void)
     }
 }
 
+/* ENHANCEMENT: Effects Style sets the PS3 or PS2 Style rows together. Its value is theirs, so it has no key of its own:
+ * 1 all PS3 Style, 2 all PS2 Style, 0 Custom: they differ. */
+static const char* const kStyleKeys[] = { "foliage", "muzzle_flash", "eye_lamp_glow", "reflections" };
+static int effects_style(void)
+{
+    size_t ps2 = 0;
+    for (const char* k : kStyleKeys) ps2 += s_ini[k] == "ps2";
+    return ps2 == 0 ? 1 : ps2 == std::size(kStyleKeys) ? 2 : 0;
+}
+
 /* The session header's settings line (main.cpp, "[kz-sys] settings: ..."): kz1hd_pc.ini as read at start, with the
  * defaults kz_pc_settings_env filled in, as space-separated name=value pairs. */
 extern "C" void kz_pc_settings_line(char* out, unsigned long cap)
 {
     if (cap) out[0] = 0;
     for (auto& kv : s_ini) kz_sys_pair(out, cap, kv.first.c_str(), kv.second.c_str());
+}
+
+/* KZ_TICK_FINE=0: the game clock at the frame limit itself from 100 up, as before 2026-12-23, instead of a multiple of it
+ * (default 1; pc_clock_hz in pc_rates.h). */
+static int tick_fine(void)
+{
+    static const char* e = getenv("KZ_TICK_FINE");
+    return !e || atoi(e) != 0;
+}
+
+static void shine_apply(void)   /* PS2 Style reflections: at once */
+{
+    static const rsx_dsp_vp_hooks hooks = { kz_shine_upload, kz_shine_draw };
+    rsx_dispatch_set_vp_hooks(s_ini["reflections"] == "ps2" ? &hooks : nullptr);
 }
 
 extern "C" void kz_pc_settings_env(void)
@@ -365,7 +413,9 @@ extern "C" void kz_pc_settings_env(void)
      * the PS3's 59.94 in every V-Sync mode (pc_rates.h, #121); at 30 main.cpp
      * runs it at 60.000 instead (KZ_FLIP_LOCK30, flip_lock30.h). */
     { char b[32];
-      snprintf(b, sizeof b, "%d", pc_tick_hz(fps)); setenv("KZ_TICK_HZ", b, 0);
+      snprintf(b, sizeof b, "%d", pc_clock_hz(fps, tick_fine())); setenv("KZ_TICK_HZ", b, 0);
+      /* a KZ_TICK_HZ from outside is a clock of its own, one tick a frame */
+      g_kz_tick_group = atoi(getenv("KZ_TICK_HZ")) == pc_clock_hz(fps, tick_fine()) ? pc_clock_group(fps, tick_fine()) : 1;
       snprintf(b, sizeof b, "%g", pc_guest_vblank_hz(fps)); setenv("KZ_GUEST_VBLANK_HZ", b, 0);
       snprintf(b, sizeof b, "%g", pc_flip_hz(fps)); setenv("KZ_VBLANK_HZ", b, 0); }
     setenv("PAD_MERGE", s_ini["controllers"] == "separate" ? "0" : "1", 0);
@@ -377,6 +427,11 @@ extern "C" void kz_pc_settings_env(void)
         setenv("PS3RECOMP_VK_ASPECT", s_ini["aspect"].c_str(), 0);   /* patch 2068: the frame in that box */
     { const char* fa = getenv("PS3RECOMP_VK_ASPECT");   /* the one the runtime reads, set here or before */
       s_aspect_forced = s_ini["widescreen"] != "off" && fa ? view_aspect_value(fa) : 0.0f; }
+    rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2");
+    shine_apply();
+    s_ps2_flash = s_ini["muzzle_flash"] == "ps2";
+    s_ps2_glow = s_ini["eye_lamp_glow"] == "ps2";
+    kz_flash_view_install(s_ps2_flash ? &s_ps2_flash : nullptr, s_ps2_glow ? &s_ps2_glow : nullptr);
     if (s_ini["intro"] == "off") setenv("KZ_SKIP_INTRO", "1", 0);   /* sail.cpp */
     notice_apply();
     { const std::string& a = s_ini["anisotropic"];
@@ -418,8 +473,35 @@ static long long now_ms(void)
 }
 static long long s_last_play_ms;   /* the last player tick: the mouse looks while recent */
 
+/* The number keys (weapon_keys.h), after the game's own controller tick; `fresh` = the tick before this one was just
+ * now (a press made while no tick ran, in a cutscene or a load, is dropped). Off while a route records or replays:
+ * routes hold the pad and the mouse, not these keys. */
+static void weapon_keys(uint32_t obj, bool fresh)
+{
+    const unsigned keys = pad_actions_take();
+    static const bool route = getenv("KZ_ROUTE_REC") || getenv("KZ_ROUTE_PLAY");
+    if (!keys || !fresh || route) return;
+    const uint32_t player = rd32(obj + 0x18), actor = player ? rd32(player + 0x31C) : 0;
+    if (!actor) return;
+    const int count = (int)rd32(actor + 0x194), in_hand = (int)rd32(actor + 0x1AC);
+    bool grenade = false;   /* func_001B2178, func_002D9448: the first weapon's resource, its first function's type */
+    if (count > 0) {
+        const uint32_t res = rd32(rd32(rd32(actor + 0x19C)) + 0xC);
+        grenade = rd32(res + 0x14) != 0 && rd32(rd32(rd32(res + 0x1C)) + 0x14) == 0xD;
+    }
+    for (int slot = 0; slot < 3; slot++) {
+        if (!(keys >> slot & 1)) continue;
+        const int i = weapon_key_index(slot, count, grenade, in_hand, rd32(actor + 0x248), rd32(actor + 0x45C));
+        if (i >= 0) wr32(obj + 0x58, (uint32_t)i);
+        if (g_look_log) fprintf(stderr, "[kz-weapon] key %d: weapon %d in hand of %d%s -> %d\n", slot + 1, in_hand, count,
+                                grenade ? " (0 = grenade)" : "", i);
+        break;
+    }
+}
+
 static void player_look(ppu_context* ctx)
 {
+    const long long before = s_last_play_ms;
     s_last_play_ms = now_ms();
     kz_pc_inject_attrs(ctx);
     const uint32_t obj = (uint32_t)ctx->gpr[3];
@@ -429,6 +511,7 @@ static void player_look(ppu_context* ctx)
     if (rd32(obj + 0x1C) != 0) { func_00291FA8(ctx); return; }
     kz_route_tick_begin();
     func_00291FA8(ctx);
+    weapon_keys(obj, s_last_play_ms - before < 250);
     int dx, dy;
     pad_mouse_take(&dx, &dy);
     kz_route_mouse(&dx, &dy);
@@ -588,7 +671,8 @@ static void apply_display(void)
 }
 static void apply_fps(int fps)
 {
-    g_kz_tick_hz = pc_tick_hz(fps);
+    g_kz_tick_group = pc_clock_group(fps, tick_fine());
+    g_kz_tick_hz = pc_clock_hz(fps, tick_fine());
     g_kz_guest_vblank_hz = pc_guest_vblank_hz(fps);
     g_kz_flip_hz = pc_flip_hz(fps);   /* menu_mouse raises it in play from 120 up */
 }
@@ -785,14 +869,17 @@ static void set_reflex(ppu_context* c) { attr_log("set_reflex", c); if ((int32_t
  * upscaler at the next start, the rest at once;
  * the screen's rows follow at once). Custom: whatever does not match one.
  * Original is the PS3's: 30 fps, 16:9 with bars, its FOV and weapon FOV, HUD
- * and crosshair, its post-processing, no upscaler; the others keep the
- * picture widescreen. */
+ * and crosshair, its post-processing, foliage, muzzle flashes and glows (the last
+ * two at the next start), no upscaler; the others keep the picture widescreen. */
 static void post_apply(void);   /* below, with the post rows */
-static const int kPresetKeys = 15;
+static void foliage_apply(void) { rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2"); }
+static const int kPresetKeys = 19;
 static const struct { const char* name; const char* kv[kPresetKeys][2]; } kPresets[] = {
     { "original",    { { "fps_limit", "30" }, { "widescreen", "off" }, { "field_of_view", "87" }, { "weapon_fov", "87" }, { "hud_size", "1" },
                        { "crosshair_size", "1" }, { "scale", "100" }, { "anisotropic", "game" }, { "upscaler", "linear" }, { "temporal", "off" },
-                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { nullptr, nullptr } } },
+                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { "foliage", "ps3" },
+                       { "muzzle_flash", "ps3" }, { "eye_lamp_glow", "ps3" }, { "reflections", "ps3" },
+                       { nullptr, nullptr } } },
     { "performance", { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "75" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
                        { "anisotropic", "game" }, { nullptr, nullptr } } },
     { "balanced",    { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "100" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
@@ -820,6 +907,8 @@ static void set_preset(ppu_context* c) { attr_log("set_preset", c); if ((int32_t
     aspect_apply();
     aniso_apply();
     temporal_apply();
+    foliage_apply();
+    shine_apply();
     s_deps_dirty = true; }
 /* The trophy notice's rows (trophy_notice.cpp): the card, and its sound while the card is on. */
 static void get_tnotice(ppu_context* c) { attr_log("get_tnotice", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_notices"] != "off"; }
@@ -828,6 +917,93 @@ static void set_tnotice(ppu_context* c) { attr_log("set_tnotice", c); if ((int32
 static void get_tsound(ppu_context* c) { attr_log("get_tsound", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_sound"] != "off"; }
 static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_TROPHY_SOUND)) return;
     s_ini["trophy_sound"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); }
+/* ENHANCEMENT: PS2 Style keeps the bushes full. Their alpha test is strict
+ * (0xCC) and the smaller mips lose most leaves to it (patch 2121). */
+static void get_foliage(ppu_context* c) { attr_log("get_foliage", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["foliage"] == "ps2"; }
+static void set_foliage(ppu_context* c) { attr_log("set_foliage", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["foliage"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); foliage_apply(); }
+
+/* ENHANCEMENT: PS2 Style shows each picture of a muzzle flash for its 30 Hz
+ * time at any frame rate (pc_flash_picture). The game steps to the next one
+ * each time it draws the flash; this sets the one due after the flash's own
+ * update, func_0027E078, which gets the frame's time at +0x1C of its argument.
+ * The game calls that twice a frame, so the clock object's ticks tell a new
+ * frame. A MuzzleFlash: +0xA8 the picture, +0xAC on, +0xB4 its light's phase
+ * (0 rising, 1 falling, 2 off), +0x108 the pictures (+0x24 their count),
+ * +0x10C the phase's time, which a shot sets to 0. */
+struct flash_clock { double age; unsigned shown, tick; bool drawn, turned, done; };
+static void flash_update(ppu_context* c)
+{
+    static std::map<uint32_t, flash_clock> clocks;
+    const uint32_t flash = (uint32_t)c->gpr[3], phase = rd32(flash + 0xb4);
+    const double dt = rdf((uint32_t)c->gpr[4] + 0x1c);
+    const uint32_t clk = rd32(0x828734), tick = clk && clk < 0xF0000000u ? rd32(clk + 0x6c) : 0;
+    auto it = clocks.find(flash);
+    if (s_ps2_flash) {
+        const bool on = vm_base[flash + 0xac], first = rd32(flash + 0xa8) == 0;
+        const bool timer = rd32(flash + 0x10c) == 0 && phase != 2 && !(it != clocks.end() && it->second.turned);
+        if (timer || (it != clocks.end() && it->second.shown && on && first))
+            it = clocks.insert_or_assign(flash, flash_clock{ 0.0, 0, tick - 1, false, false, false }).first;
+    }
+    func_0027E078(c);
+    if (it == clocks.end()) return;
+    flash_clock& f = it->second;
+    f.turned = phase == 0 && rd32(flash + 0xb4) == 1;   /* the light's fall sets the time to 0 too */
+    if (f.done) return;
+    if (!f.drawn) f.drawn = !vm_base[flash + 0xac] || rd32(flash + 0xa8);   /* the time starts at the first picture */
+    if (!f.drawn) return;
+    if (tick != f.tick || !tick) {
+        f.tick = tick;
+        f.age += dt;
+        f.shown = pc_flash_picture(f.shown, f.age, dt);
+    }
+    const uint32_t pictures = rd32(flash + 0x108);
+    const bool on = pictures && f.shown < rd32(pictures + 0x24);
+    wr32(flash + 0xa8, on ? f.shown : 0);
+    vm_base[flash + 0xac] = on;
+    f.done = !on;
+}
+
+/* ENHANCEMENT: PS2 Style gives the tracers their 30 Hz length at higher
+ * rates (tracer_tail.h); width, colour, speed and frequency stay the game's.
+ * A bullet is 0xD8 bytes: +0x2C age and +0x30 life in seconds, +0x38 drawn,
+ * +0x40 the tail. func_001D44F0 is the entry taking the object at +0x10. */
+template<void (*draw)(ppu_context*), uint32_t offset>
+static void draw_tracers(ppu_context* c)
+{
+    const uint32_t owner = (uint32_t)c->gpr[3] - offset;
+    if (s_ps2_flash && g_kz_tick_hz > 30 && vm_base[owner + 0x40]) {
+        const uint32_t list = rd32(owner + 0x84);
+        const uint32_t count = list ? rd32(list) : 0;
+        const uint32_t base = count ? rd32(list + 8) : 0;
+        for (uint32_t i = 0; base && i < count; ++i) {
+            const uint32_t bullet = base + i * 0xd8;
+            if (vm_base[bullet + 0x38])
+                wrf(bullet + 0x40, kz_tracer_tail(rdf(bullet + 0x2c), rdf(bullet + 0x30), rdf(bullet + 0x40)));
+        }
+    }
+    draw(c);
+}
+
+static void get_flash(ppu_context* c) { attr_log("get_flash", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["muzzle_flash"] == "ps2"; }
+static void set_flash(ppu_context* c) { attr_log("set_flash", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["muzzle_flash"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); }
+static void get_eyes(ppu_context* c) { attr_log("get_eyes", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["eye_lamp_glow"] == "ps2"; }
+static void set_eyes(ppu_context* c) { attr_log("set_eyes", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["eye_lamp_glow"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); }
+
+/* ENHANCEMENT: PS2 Style reflections are where the PS2 game has them (shine.h). */
+static void get_shine(ppu_context* c) { attr_log("get_shine", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["reflections"] == "ps2"; }
+static void set_shine(ppu_context* c) { attr_log("set_shine", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["reflections"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); shine_apply(); }
+
+static void get_style(ppu_context* c) { attr_log("get_style", c); wrf((uint32_t)c->gpr[4], (float)effects_style()); }
+static void set_style(ppu_context* c) { attr_log("set_style", c); if ((int32_t)c->gpr[5] != 2) return;
+    const int k = std::clamp((int)lroundf(in_f(c)), 0, 2);
+    if (k == 0) return;
+    for (const char* key : kStyleKeys) s_ini[key] = k == 2 ? "ps2" : "ps3";
+    ini_write(); foliage_apply(); shine_apply(); }
+
 static void get_intro(ppu_context* c) { attr_log("get_intro", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["intro"] != "off"; }
 static void set_intro(ppu_context* c) { attr_log("set_intro", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["intro"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); }
@@ -972,6 +1148,11 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "HUDSize",               kFloatVtbl, get_hud_size, set_hud_size },
         { kSysClass, "HUDPosition",           kFloatVtbl, get_hud_pos, set_hud_pos },
         { kSysClass, "CrosshairSize",         kFloatVtbl, get_xhair,   set_xhair },
+        { kSysClass, "EffectsStyle",          kFloatVtbl, get_style,   set_style },
+        { kSysClass, "Foliage",               kBoolVtbl,  get_foliage, set_foliage },
+        { kSysClass, "MuzzleFlash",           kBoolVtbl,  get_flash,   set_flash },
+        { kSysClass, "EyeLampGlow",           kBoolVtbl,  get_eyes,    set_eyes },
+        { kSysClass, "Reflections",           kBoolVtbl,  get_shine,   set_shine },
         { kSysClass, "IntroMovie",            kBoolVtbl,  get_intro,   set_intro },
         { kSysClass, "TrophyNotices",         kBoolVtbl,  get_tnotice, set_tnotice },
         { kSysClass, "TrophySound",           kBoolVtbl,  get_tsound,  set_tsound },
@@ -1048,6 +1229,7 @@ static std::string kz_lua(void)
     }
     kPct += "|" + kPctL;
     const std::string og = "87 (" + U("Original") + ")";
+    const std::string st = UL("PS3 Style;PS2 Style");
     /* the rows that depend on another (pc_deps.h), by PC_DEP_* bit, highest first */
     std::string dep_bits, dep_rows;
     for (int k = PC_DEP_COUNT - 1; k >= 0; k--) {
@@ -1112,8 +1294,13 @@ static std::string kz_lua(void)
     "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
     "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
     "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"
@@ -1590,13 +1777,18 @@ static int box_row_at(uint32_t box, float vy, bool hover = false)
     return r >= 0 && r < n ? r : -1;
 }
 
-/* gMenu:DialogBox (native func_00272670) runs its own loop until a button is
- * pressed, so menu_mouse runs on a thread of its own. The dialog is at menu
- * +0x19C: its button labels at +0x128 (count +0x12C, 0x64 each: +0x08 width,
- * +0x58 x, +0x60 the code a click gives: 200, 201...), and +0x58 the answer
- * the loop waits for (-2 until there is one). The row of buttons is at
- * y 300..355. */
-static volatile uint32_t s_dialog_menu;
+/* The menu object's natives that block the script behind a dialog or a wait
+ * (menu_front.h lists them) run a loop of their own, so menu_mouse runs on a
+ * thread of its own, and counts them here: while one runs, the menu behind is
+ * not the mouse's. Calls between them (DialogBox closes itself through
+ * func_002722F0) are direct and inside the count. */
+static std::atomic<int> s_blocking{0};
+template <void (*F)(ppu_context*)> static void blocking(ppu_context* ctx)
+{
+    s_blocking++;
+    F(ctx);
+    s_blocking--;
+}
 
 /* Option rows: gMenu:AddAttributeEdit(HD) (a value that cycles) and
  * AddAttributeSlider(HD), natives func_002750D8 / func_00275200 and
@@ -1618,23 +1810,19 @@ static const OptRow* option_at(float vx, float vy)
     return nullptr;
 }
 
-static void dialog_box(ppu_context* ctx)
+/* A click on a dialog's button (menu +0x19C): its labels are at +0x128 (count
+ * +0x12C, 0x64 each: +0x08 width, +0x58 x, +0x60 the code a click gives: 200,
+ * 201...), in a row at y 300..355, and the answer the loop waits for at +0x58. */
+static bool dialog_click(uint32_t menu, float vx, float vy)
 {
-    s_dialog_menu = (uint32_t)ctx->gpr[3];
-    func_00272670(ctx);
-    s_dialog_menu = 0;
-}
-
-static bool dialog_click(float vx, float vy)
-{
-    const uint32_t menu = s_dialog_menu, dlg = menu ? rd32(menu + 0x19C) : 0;
+    const uint32_t dlg = menu ? rd32(menu + MENU_DIALOG) : 0;
     if (!dlg || vy < 295 || vy > 355) return false;
     const uint32_t labels = rd32(dlg + 0x128);
     const int n = (int)rd32(dlg + 0x12C);
     for (int i = 0; i < n && i < 8; i++) {
         const uint32_t l = labels + 0x64u * i;
         const float x = rdf(l + 0x58), w = rdf(l + 0x08);
-        if (vx >= x - 4 && vx < x + w + 28) { wr32(dlg + 0x58, rd32(l + 0x60)); return true; }
+        if (vx >= x - 4 && vx < x + w + 28) { wr32(dlg + DIALOG_ANSWER, rd32(l + 0x60)); return true; }
     }
     return false;
 }
@@ -1668,6 +1856,27 @@ static void menu_mouse(void)
     else if (w * 9 > h * 16) { fw = h * 16.0f / 9.0f; fx0 = ((float)w - fw) * 0.5f; }
     else { fh = w * 9.0f / 16.0f; fy0 = ((float)h - fh) * 0.5f; }
     const float vx = (x - fx0) * 512.0f / fw, vy = (y - fy0) * 450.0f / fh;
+    static const bool fake_pos = kz_switch_on(getenv("PAD_MOUSE_POS"));   /* tests: hover every tick */
+    /* Moved by hand: not the window changing under a pointer standing still
+     * (menu_hover.h). Asked in every poll, also under a dialog: a move made
+     * there must not pick a row once it closes. */
+    const bool moved = menu_hover_moved(&hover, x, y, w, h, t, s_display_changed_ms.load(std::memory_order_relaxed)) != 0;
+    /* Only what is in front takes the mouse (menu_front.h): under a dialog the
+     * menu stays shown, and hover, the wheel and dragging had moved it. */
+    const uint32_t menu_obj = rd32(MENU_CURRENT);
+    const enum menu_front front = menu_front_now(vm_base, menu_obj, s_blocking.load());
+    if (front != MENU_FRONT_MENU) {
+        s_goal = {}; drag_on = false;
+        if (front == MENU_FRONT_DIALOG) {
+            if (pressed & 1) dialog_click(menu_obj, vx, vy);   /* a button, or nothing */
+            else if (pressed & 4) pad_inject(0x2000, 2);   /* O */
+        } else if (front == MENU_FRONT_WIDGET) {   /* the presses go to it */
+            if (pressed & 1) pad_inject(0x4000, 2);
+            else if (pressed & 4) pad_inject(0x2000, 2);
+            else if (wheel) pad_inject(wheel > 0 ? 0x0010 : 0x0040, 2);
+        }
+        return;
+    }
     /* The box shown most recently made is the one in front, if the game
      * drives it (active: menu_box.h); an inactive one (VICTORY's statistics)
      * leaves the pointer to the selections. */
@@ -1676,9 +1885,6 @@ static void menu_mouse(void)
         const uint32_t lb = s_boxes[(s_nboxes - 1 - i) % 64];
         if (lb && menu_box_drivable(rd32(lb), rdf(lb + 0x38), vm_base[lb + 0x41])) { box = lb; break; }
     }
-    static const bool fake_pos = kz_switch_on(getenv("PAD_MOUSE_POS"));   /* tests: hover every tick */
-    /* Moved by hand: not the window changing under a pointer standing still (menu_hover.h). */
-    const bool moved = menu_hover_moved(&hover, x, y, w, h, t, s_display_changed_ms.load(std::memory_order_relaxed)) != 0;
     if (moved || fake_pos) {
         Goal g = {};
         if (box) {
@@ -1702,8 +1908,7 @@ hovered:
      * button after such a click stepped the selected row once more (seen
      * 2026-11-13: a click on the greyed Aspect Ratio row turned Widescreen). */
     if (pressed & 1) { drag_x = x; drag_on = false; }
-    if ((pressed & 1) && s_dialog_menu) { dialog_click(vx, vy); s_goal = {}; }  /* a dialog's button, or nothing */
-    else if ((pressed & 1) && (opt = option_at(vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
+    if ((pressed & 1) && (opt = option_at(vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
     else if ((pressed & 1) && box && box_row_at(box, vy) >= 0 && !menu_box_row_enabled(vm_base, box, box_row_at(box, vy))) s_goal = {};   /* a greyed list row: nothing */
     else if ((pressed & 1) && opt && !opt->slider) {
         /* the row first, at once: the press goes to the selected row */
@@ -1831,12 +2036,13 @@ static void lua_binding(ppu_context* ctx)
  * kz1hd_keys.ini (VFS directory) is the key map cellPad reads (PAD_KEYMAP):
  * written with this layout the first time, then the player's to edit. The
  * targets are the PS3 pad's buttons, so the game's own button layout (Pause >
- * Controls) still applies on top. */
+ * Controls) still applies on top, and WEAPON1 to 3 (weapon_keys.h). Space is
+ * left free. A file from before 0.9.0 gets both changes (keys_ini_update). */
 static const char kKeysIni[] = "kz1hd_keys.ini";
 static const char kKeysDefault[] =
     "# Killzone HD keyboard and mouse. TARGET = input, input\n"
     "# Targets: the PS3 pad (CROSS CIRCLE SQUARE TRIANGLE L1 R1 L2 R2 L3 R3 START SELECT\n"
-    "#   UP DOWN LEFT RIGHT, LS_/RS_ UP DOWN LEFT RIGHT for the sticks).\n"
+    "#   UP DOWN LEFT RIGHT, LS_/RS_ UP DOWN LEFT RIGHT for the sticks), WEAPON1 WEAPON2 WEAPON3.\n"
     "# Inputs: key names (E, Space, Return, Escape, Tab, Backspace, Left Ctrl, Ctrl, Shift, Alt,\n"
     "#   F1...), MouseLeft, MouseRight, MouseMiddle, Mouse4, Mouse5, WheelUp, WheelDown.\n"
     "# Delete this file to get the defaults back. The mouse turns the view (options in\n"
@@ -1845,8 +2051,9 @@ static const char kKeysDefault[] =
     "LS_DOWN  = S\n"
     "LS_LEFT  = A\n"
     "LS_RIGHT = D\n"
-    "CROSS    = E, Space, Return   # action: climb, melee, vault (menus: select)\n"
+    "CROSS    = E, Return    # action: climb, melee, vault (menus: select)\n"
     "TRIANGLE = Q            # cycle weapons; hold to pick up a weapon\n"
+    KZ_WEAPON_KEY_LINES
     "CIRCLE   = X, Backspace # heat vision (Luger) (menus: back)\n"
     "SQUARE   = R            # reload\n"
     "L2       = Ctrl         # crouch\n"
@@ -1866,14 +2073,35 @@ static const char kKeysDefault[] =
     "RS_LEFT  = J\n"
     "RS_RIGHT = L\n";
 
+/* An older key map, brought to the new defaults once. Written beside it first, so a failed write loses nothing. */
+static void keys_ini_migrate(FILE* f)
+{
+    std::string old;
+    char buf[1024];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) old.append(buf, n);
+    fclose(f);
+    const std::string now = keys_ini_update(old);
+    if (now == old) return;
+    const std::string tmp = std::string(kKeysIni) + ".new";
+    FILE* w = fopen(tmp.c_str(), "w");
+    if (!w) return;
+    const bool put = fwrite(now.data(), 1, now.size(), w) == now.size();
+    std::error_code ec;
+    if ((fclose(w) == 0) && put) std::filesystem::rename(tmp, kKeysIni, ec);
+    if (!put || ec) { std::filesystem::remove(tmp, ec); return; }
+    fprintf(stderr, "[kz-keys] %s: the keys 1, 2 and 3 take a weapon in hand, and Space is free\n", kKeysIni);
+}
+
 void kz_glyphs_register(void);
 
 void kz_pc_options_register(void)
 {
     kz_glyphs_register();
-    if (FILE* f = fopen(kKeysIni, "r")) fclose(f);
+    if (FILE* f = fopen(kKeysIni, "r")) keys_ini_migrate(f);
     else if (FILE* w = fopen(kKeysIni, "w")) { fputs(kKeysDefault, w); fclose(w); }
     setenv("PAD_KEYMAP", kKeysIni, 0);
+    static const char* const weapons[] = { "WEAPON1", "WEAPON2", "WEAPON3" };
+    pad_keymap_actions(weapons, 3);
     setenv("PS3RECOMP_ESC_QUITS", "0", 0);   /* Esc pauses; closing the window quits */
     if (getenv("PAD_MOUSE_STICK")) return;
     ini_load();
@@ -1881,9 +2109,16 @@ void kz_pc_options_register(void)
     g_look_k   = (e ? (float)atof(e) : 1.0f) * KZ_LOOK_K;
     g_look_log = getenv("KZ_LOOKLOG") != nullptr;
     g_pad_mouse_direct = 1;
+    ppu_register_function(KZ_GA(0x001D39C0), draw_tracers<func_001D39C0, 0>);
+    ppu_register_function(KZ_GA(0x001D44F0), draw_tracers<func_001D44F0, 0x10>);
+    ppu_register_function(KZ_GA(0x0027E078), flash_update);
     ppu_register_function(KZ_GA(0x00291FA8), player_look);
     ppu_register_function(KZ_GA(0x00185100), lua_binding);
-    ppu_register_function(KZ_GA(0x00272670), dialog_box);
+    ppu_register_function(KZ_GA(0x00272670), blocking<func_00272670>);   /* DialogBox */
+    ppu_register_function(KZ_GA(0x00273114), blocking<func_00273114>);   /* DialogBoxOnTimer */
+    ppu_register_function(KZ_GA(0x00273140), blocking<func_00273140>);   /* DialogBoxOnHold */
+    ppu_register_function(KZ_GA(0x00273588), blocking<func_00273588>);   /* InvisibleDialogBoxOnHold */
+    ppu_register_function(KZ_GA(0x002722F0), blocking<func_002722F0>);   /* EndDialogBoxScope */
     ppu_register_function(KZ_GA(0x002750D8), add_option<func_002750D8, false>);
     ppu_register_function(KZ_GA(0x00275200), add_option<func_00275200, false>);
     ppu_register_function(KZ_GA(0x00275330), add_option<func_00275330, true>);

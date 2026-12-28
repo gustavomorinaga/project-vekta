@@ -13,6 +13,8 @@ program and folder that build it. Until a release that calls itself playable
   languages your copy has, now also German, Italian and Dutch in the European edition. If you had chosen a language,
   it stays the language of all three until you change one. No restart is needed: the menus change at once, the
   subtitles when you close the menu, and the voices with the next level (or Restart) and the next movie.
+- The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them.
+  They are `WEAPON1`, `WEAPON2` and `WEAPON3` in `kz1hd_keys.ini`.
 - One option for any copy of the game: `--copy PATH [--rap FILE]` (`firstrun.py`, the launchers) says what you
   pointed at (the game in your RPCS3, an installed folder, the Trilogy or European disc's folder or package, a
   PlayStation Store `.pkg` with its `.rap`, a decrypted disc image `.iso`, decrypted files) and prepares it. Store
@@ -52,8 +54,31 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)). `tools/perf/frametimes.py heap` makes a table of them per level, and
   `tools/perf/soak.sh` samples them, with the CPU temperature and an optional thermal stop (`SOAK_TMAX`)
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
+- Options > PC > Effects Style sets Foliage, Muzzle Flash, Eye and Lamp Glow and Reflections to PS3 Style or PS2 Style
+  together, and shows Custom when they differ.
+- Options > PC > Foliage: PS2 Style keeps distant bushes as full as the PS2 game's. PS3 Style (default) is the PS3
+  game's own look, where most of their leaves disappear at a distance. It applies at once.
+- Options > PC > Muzzle Flash offers PS3 Style (default) and PS2 Style, from the next start. The latter gives the
+  weapons of the player, the other characters and the vehicles the PS2 game's flashes, made in memory from the player's
+  own HD data (#93).
+- Options > PC > Eye and Lamp Glow offers PS3 Style (default) and PS2 Style, from the next start. In PS2 Style the glow
+  of the Helghast's eyes, of lamps and signs and the mall's light beams fade as they turn away from the camera, as in
+  the PS2 game; in PS3 Style half of the glow stays.
+- PS2 Style also draws tracers at their 30 Hz length at any frame rate; at 60 fps the game draws them half as
+  long (#93).
+- Options > PC > Reflections: PS2 Style puts the shine of metal, plastic and glass where the PS2 game has it, on weapons,
+  people, vehicles and in the levels. The HD game has one kind upside down and mirrored, and the other kind the same all
+  over a surface. PS3 Style is the default. It applies at once.
+- Muzzle Flash in PS2 Style also brings back the sparks of bullets on barbed wire, which the HD game lost.
 
 ### Changed
+- Space no longer does the same as E: it is left free, and can be given to anything in `kz1hd_keys.ini`. In menus,
+  Enter and E still select. An existing `kz1hd_keys.ini` gets this and the number keys once, at the next start; keys
+  you changed yourself stay as you set them.
+- RecompLauncher: `recomplauncher.json` follows the launcher's current format (0.95 Beta 3). The game's page now says
+  that Play goes straight into the game ("Straight to Game") and lists the system requirements, and two fields the
+  launcher no longer reads are gone. Started by RecompLauncher, which updates the port itself, the port's own
+  new-version check (off by default) no longer runs ([docs/dev/launchers.md](docs/dev/launchers.md)).
 - Installing asks one question: "Where is your game?" (its folder, its `.pkg` or its `.iso`). It replaces the setup's
   four choices and the first run's numbered answers ("Use my RPCS3 install", "From my disc", "I have the files
   ready"), so a disc's folder given where RPCS3's was asked (report 209259) is simply taken. A copy found by itself
@@ -135,6 +160,34 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Windows: the install's downloads (the official RPCS3, 7-Zip's `7zr.exe`, the DLSS SDK) no longer stop with
+  `CERTIFICATE_VERIFY_FAILED` on a PC whose certificate store keeps an expired intermediate certificate. Since
+  2026-12-26 GitHub's certificate comes from another authority, and Python preferred an old copy of one of its
+  certificates, expired in September 2025, to the current one GitHub sends. The port now trusts Windows' root
+  certificates only and takes the rest from the server; the certificate and the site's name are checked as before. When
+  the root itself is not on the PC yet, Windows is asked for the same address once, so that it can add it
+  (`tools/release/https_open.py`). The new-version check had the same problem and said nothing. 0.8.2 and earlier have
+  it too.
+- Windows: uninstalling also removes the copies of the game the install made (`work\prep`, several GB), the crash
+  reports (`work\crash`) and the RPCS3 the install downloaded for itself, which stayed behind. Your own copy of the
+  game and your own RPCS3 are not touched, and the question about your saves and settings is the same as before.
+- The sound comes back by itself when the sound device goes away: headphones unplugged, a device reset or disabled,
+  the system's sound service restarted (#270, patch 3052). The game opened the device once and stayed silent until it
+  was started again. It now goes on without sound at the right speed, and opens the default device as soon as there is
+  one. On Windows the sound also moves when another device becomes the default. `play.log` names each loss and each
+  recovery.
+- Screens wider than 16:9: the blurred picture behind the pause menu, the status screen, Victory and Failed fills the
+  menu's whole background. It was blurred in the middle only (74 % of it at 3440x1440), with sharp strips of the game
+  and the HUD at both sides; on 4:3 and 16:10 the blurred picture was enlarged. The dialogs' and the credits' blur,
+  drawn by the same game code, is fixed too. 16:9 is unchanged. Checked in the game on Windows (2026-12-28).
+- Menus with the mouse: with a confirmation or a notice open ("Quit this game?", restart, the save, load and delete
+  messages), the mouse only works on that window. Moving it, the wheel and dragging also moved the selection of the
+  menu behind. The same goes for typing a profile name and for the button remap. Keyboard and controller are
+  unchanged.
+- From the 120 limit up, a PC that does not reach the frame-rate limit no longer gives the game uneven time steps (one
+  or two 1/144 s ticks a frame at about 100 fps), which made the first-person weapon stutter against the view when
+  turning with the mouse. The game clock counts finer ticks there; 30, 60, Unlimited and a limit the PC holds are as
+  before. Checked in the game on Windows (2026-12-28); `KZ_TICK_FINE=0` goes back.
 - Windows setup: "Build now" no longer stops at "Preparing the game's data" with "no game folder at work\vfs yet" when
   the game folder is made of symbolic links. The setup passed Windows' RedirectionGuard on to the build, which then
   could not open them. A game file that is there but cannot be opened is now reported as that, with the system's error.
@@ -206,6 +259,12 @@ program and folder that build it. Until a release that calls itself playable
   `KZ_STATS=1` counts the waits on its line).
 - Linux (Wayland, KDE Plasma): holding A, S or D no longer opens a small box of accented letters in the window's
   corner and stops the player for a second. The port now turns SDL's text input off; it only ever reads keys (#240).
+- Linux: "Use my RPCS3 install" with the Flatpak RPCS3 now runs it with settings of its own in `work/`, with your
+  licence in reach. Before, the Flatpak ignored that and used your own settings, so the install could fail with no
+  reason given, for example with RPCS3 open (#277). Tried with RPCS3 from Flathub and the US disc's package, up to the
+  decrypted EBOOT; not yet with a PlayStation Store copy. If it still fails, the message says how to use RPCS3's
+  AppImage instead.
+- A PlayStation Store copy whose licence (`.rap`) is not in your RPCS3 is now always reported as that.
 
 ## [0.8.2] - 2026-12-08 (pre-release)
 

@@ -173,7 +173,8 @@ improvements after parity); DLSS Frame Generation and XeSS postponed; FSR Frame 
 - [x] Voice and subtitle language: System, English (US/UK), French, Spanish (the game uses one language for voice,
       subtitles and menus; System follows the PC's language, with English for languages the game lacks; the
       European edition also has German, Italian and Dutch)
-- [ ] A language each for the menus, the voices and the subtitles (written; not yet checked in the game)
+- [x] A language each for the menus, the voices and the subtitles, changed without a restart (the US edition on Linux,
+      2026-12-28; the European edition and Windows not yet run with them)
 - [x] Skip the opening movie (the logos at start stay)
 - [ ] ~~Colour precision (16-bit render targets, experimental)~~ investigated, no visible gain (2026-11-11): the game
       draws its whole scene straight into the display buffers and its own film grain already hides banding; 16-bit

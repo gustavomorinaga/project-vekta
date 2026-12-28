@@ -10,7 +10,7 @@ run in a clone (the player's files, the lift and the build go to its work/ like 
 
   tools/          kzbuild.py, check-game-files.py, edition_map.py, psarc_ls.py, extract_spu_modules.py and, in tools/release/,
                   firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, intake.py, oneq.py, console_feed.py, version_check.py, support.py, sessions.py,
-                  symbols.py, precheck.py, install_record.py, fetch_toolchain.py, build_ffmpeg.py,
+                  symbols.py, precheck.py, install_record.py, fetch_toolchain.py, https_open.py, build_ffmpeg.py,
                   build_win_deps.py, toolchain.json
   re/             function_seeds.txt (the lift's seeds), eu/address_map.tsv (the EU edition's addresses)
   port/           port/kz1hd (its sources, no tests) and port/cmake/*.cmake
@@ -30,7 +30,7 @@ run in a clone (the player's files, the lift and the build go to its work/ like 
                   script's own folder on sys.path, and the lifters import their neighbours.
   VERSION, LICENSE, NOTICE.md, README.md, licenses/, assets/icon.svg, docs/GETTING-FILES.md, docs/BUILDING.md,
                   docs/LEGAL.md
-  recomplauncher.json for a launcher such as RecompLauncher (tools/release/recomplauncher.py, VERSION stamped)
+  recomplauncher.json for a launcher such as RecompLauncher (tools/release/recomplauncher.py)
   Project Vekta.exe   with --launcher EXE: the launcher tools/release/build_launcher.py builds, the one startable
                       file at the top (a launcher such as Quiver takes the one it finds there)
   scripts/        run.cmd (the first run with its questions), play.cmd (play in a console), prepare.cmd (check and
@@ -106,6 +106,7 @@ RULES = [
     ("tools/release/precheck.py", "tools/release/precheck.py", "file", {}),
     ("tools/release/install_record.py", "tools/release/install_record.py", "file", {}),
     ("tools/release/fetch_toolchain.py", "tools/release/fetch_toolchain.py", "file", {}),
+    ("tools/release/https_open.py", "tools/release/https_open.py", "file", {}),   # their HTTPS requests
     # toolchain.json's FFmpeg entries name it ("build"): fetch_toolchain.py refuses them without it
     ("tools/release/build_ffmpeg.py", "tools/release/build_ffmpeg.py", "file", {}),
     ("tools/release/build_win_deps.py", "tools/release/build_win_deps.py", "file", {}),
@@ -459,7 +460,7 @@ def plan(repo, cache, launcher=None, platform="windows"):
         pth = pth_name(files)
         gen[pth] = pth_text(files.pop(pth)).encode()
     gen[f"{CACHE}/fetched.json"] = (json.dumps(done, indent=1, sort_keys=True) + "\n").encode()
-    # what a launcher such as RecompLauncher reads at the folder's top (recomplauncher.py: one source, VERSION stamped)
+    # what a launcher such as RecompLauncher reads at the folder's top (recomplauncher.py: one source)
     gen["recomplauncher.json"] = recomplauncher.text(recomplauncher.build(repo)).encode()
     with open(os.path.join(repo, "VERSION"), encoding="utf-8") as f:
         version = f.read().strip()

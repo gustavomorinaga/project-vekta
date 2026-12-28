@@ -2,13 +2,13 @@
 """recomplauncher.json for the release folders: what a launcher such as RecompLauncher needs to set the port up and
 start it (the inputs it asks for, the prepare step, the program to start, the saves, folders and exit codes).
 
-    tools/release/recomplauncher.py [--out FILE]     write it for this tree's VERSION (default: standard output)
+    tools/release/recomplauncher.py [--out FILE]     write it (default: standard output)
     tools/release/recomplauncher.py --check          check installer/recomplauncher.json, and the file it makes
 
-One source, installer/recomplauncher.json; build() stamps prepare.version with VERSION (a new release asks the
-launcher to build again, as stale_build does in tools/release/launch.py) and fills exit_codes from port/kz1hd/
-kz_exit.h, the one exit-code table, with "ok" for 0. assemble_payload.py puts the result at the top of the Windows
-and the Linux folder (the one file serves both: start.program and prepare.program are tried in order). It is checked
+One source, installer/recomplauncher.json; build() fills exit_codes from port/kz1hd/kz_exit.h, the one exit-code
+table, with "ok" for 0. No version in it: the launcher runs the prepare step again after every new release by itself.
+assemble_payload.py puts the result at the top of the Windows and the Linux folder (the one file serves both:
+start.program and prepare.program are tried in order). It is checked
 against tools/release/recomplauncher.schema.json, the part of RecompLauncher's format 1 this project uses, written
 here from its developer guide (RecompLauncher's own schema is GPL-3.0 and is not copied); check() covers the
 draft-07 keywords that schema uses. Standard library only.
@@ -32,14 +32,10 @@ def exit_codes(root=ROOT):
     return {"0": "ok", **{code: text for code, text in rows}}
 
 
-def build(root=ROOT, version=None):
+def build(root=ROOT):
     """The recomplauncher.json document for this tree."""
     with open(os.path.join(root, SOURCE), encoding="utf-8") as f:
         doc = json.load(f)
-    if version is None:
-        with open(os.path.join(root, "VERSION"), encoding="utf-8") as f:
-            version = f.read().strip()
-    doc["prepare"]["version"] = version
     doc["exit_codes"] = exit_codes(root)
     return doc
 

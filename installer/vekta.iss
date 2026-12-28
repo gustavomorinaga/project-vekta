@@ -175,6 +175,7 @@ Source: "{#Payload}\tools\release\rpcs3_locate.py"; DestDir: "{tmp}\rp\tools\rel
 Source: "{#Payload}\tools\release\install_record.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\console_feed.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\fetch_toolchain.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\https_open.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\sessions.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\support.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\symbols.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
@@ -230,6 +231,17 @@ Type: files; Name: "{app}\work\win-deps.log"
 Type: files; Name: "{app}\work\toolchain-cache\zlib\zconf.h.included"
 Type: files; Name: "{app}\work\build-stamp.json"
 Type: files; Name: "{app}\work\paths.env"
+; the record of how each install went (tools/release/install_record.py)
+Type: files; Name: "{app}\work\install-record.jsonl"
+; The copies of the game an install made here (tools/release/intake.py, rpcs3_disc.py, rpcs3_import.py) and the
+; game's crash and hang reports. A link in them goes, never what it points to: a file kept elsewhere stays
+Type: filesandordirs; Name: "{app}\work\prep"
+Type: filesandordirs; Name: "{app}\work\crash"
+; The official RPCS3 an install downloads for itself, and the 7zr.exe that unpacks it (rpcs3_disc.py); never yours
+Type: filesandordirs; Name: "{app}\work\toolchain-cache\rpcs3"
+Type: filesandordirs; Name: "{app}\work\toolchain-cache\7zr"
+; the day and answer of the last new-version check (version_check.py)
+Type: files; Name: "{app}\work\version-check.json"
 Type: files; Name: "{app}\work\play.log"
 Type: files; Name: "{app}\launcher-dry-run.txt"
 Type: files; Name: "{app}\work\vfs\PS3_GAME\USRDIR\EBOOT.elf"

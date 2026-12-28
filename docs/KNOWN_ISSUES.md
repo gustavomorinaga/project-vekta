@@ -8,15 +8,23 @@ developers are linked.
 - **A few copies are not yet tried with real files (2026-12-23, not released).** Real installs passed with the US
   Trilogy disc's image (Windows and Linux), and on Windows with the European Store package and its `.rap`, the
   European disc and the game installed in RPCS3 (both editions). Not tried: a US Store package, a game folder copied
-  from a PS3, an original encrypted disc image (one made from a decrypted image was refused as it should be) and the
-  Flatpak RPCS3 on Linux. If a Store package fails, install it in your own RPCS3, then start again: it is found by
-  itself. If the data step stops with exit code 79, give the decrypted `data_ps3.psarc` yourself.
+  from a PS3, and an original encrypted disc image (one made from a decrypted image was refused as it should be). If a
+  Store package fails, install it in your own RPCS3, then start again: it is found by itself. If the data
+  step stops with exit code 79, give the decrypted `data_ps3.psarc` yourself.
+- **The Flatpak RPCS3 on Linux is only partly tried (2026-12-28).** With RPCS3 from Flathub and the US Trilogy disc's
+  package installed in it, the EBOOT is decrypted, also while RPCS3 is open (0.8.2 failed then, #277). Not tried: a
+  PlayStation Store copy with its licence, and an install from start to end. If it fails, put the official RPCS3
+  AppImage in your Downloads folder, allow it to run as a program and start again: it is used instead.
 - **The new install was not run on a Steam Deck (2026-12-23).** 0.9.0's install, with its one question, was run on
   Windows and on desktop Linux. No Steam Deck was at hand for this release, so neither Game Mode nor Desktop Mode was
-  tried there. If it fails on yours, please send the newest `work/logs/firstrun-*.log`.
+  tried there. If it fails on yours, please send the newest `work/logs/firstrun-*.log`. Players did install and play
+  the fixes that became 0.8.2 on a Deck ([INSTALL.md](INSTALL.md#steam-deck)).
 
 ## Game
 
+- **The Steam Deck drops below 60 fps in Level 3 (reported 2026-12-05, #209).** A player saw 40 to 50 fps in the
+  park, and 45 to 50 with an external monitor where the Deck's own screen holds 60. Not looked into on a Deck yet.
+  The Performance preset on the PC page lowers the resolution the game draws at; whether it is enough is not known.
 - **Frame-rate limits of 120, 165, 240 and Unlimited are experimental (2026-11-26).** They run the game clock at the
   limit (Unlimited: 1000 Hz, the finest the game's millisecond timer allows), as the 144 Hz mode does, so they share
   its weapon ghosting and shaking below. Above the limit the frame rate is the PC's, mostly the speed of one
@@ -46,7 +54,19 @@ developers are linked.
   and then 0.04 units in two frames that follow each other) with every part moving together and no frame repeating the
   previous pose, so it is not the ghosting above; with motion blur a large step looks doubled. Seen with the main
   branch's build too, and the same with `PS3_SPURS_WANTED=0` and with `KZ_FRAME_WAIT_SPIN=1`: not caused by the SPURS
-  default or the frame clock wait. Cause not known yet.
+  default or the frame clock wait. Cause not known yet. Measured again on 2026-12-20 (replays of the yard at 144 and
+  60 Hz, the weapon's bones logged against the view each frame): the weapon moves as smoothly at 144 as at 60, a frame
+  moves it in proportion to the game ticks it takes (an F12 capture's frames take more, which explains the uneven
+  steps above), and neither the weapon lag and sway nor the view's shake nor stale skinning showed up. The shake was
+  not reproduced in the replay; logs from players who see it are wanted
+  ([dev/weapon-skin-sync.md](dev/weapon-skin-sync.md), `KZ_FPW_LOG`).
+- **First-person weapon stuttering against the view when the PC does not reach the frame-rate limit (2026-12-23).**
+  Seen by the maintainer on Windows in the same yard while turning with the mouse, at the 144 limit and about 100 fps: a
+  frame advanced the game by one or two 1/144 s ticks while the view turned evenly. Smooth where the PC held 144, and at
+  60. From the 120 limit up the game clock now counts finer ticks, so a frame advances the time it took; the maintainer
+  played the same yard on Windows on 2026-12-28 and saw no stutter (`KZ_TICK_FINE=0` goes back). Workaround before the
+  fix: a limit the PC holds. Details: [dev/weapon-skin-sync.md](dev/weapon-skin-sync.md). At the 60 limit nothing
+  changes, also for a PC that does not hold 60.
 - **First-person weapon shaking at 60 fps on a slower PC (reported 2026-12-03).** A player with a Xeon E5-2690 v3
   and a GTX 1660 SUPER on Windows sees the first-person weapon shake and jump while walking at the 30 and 60 fps
   limits; turning in place is smooth ([#121](https://github.com/gustavomorinaga/project-vekta/issues/121), Report 9).
@@ -144,6 +164,12 @@ developers are linked.
 - **The sprint motion blur is stretched outside 16:9** (2026-11-12): the game draws it for a 16:9 screen (its taps
   across are 16/9 of those down, `mb_ref.c`) on the anamorphic frame, so on 21:9 it reaches further at the sides and
   on 4:3 less far; on 4:3 that is what the PS3 showed in its own 4:3 mode on a 4:3 TV. Off with `motion_blur = off`.
+- **A sound device that goes away (2026-12-23, #270).** The sound returns by itself since patch 3052. Checked in the game
+  on Windows 11, in the menu and in Level 1: the default output changed, disabled and enabled, and every output disabled
+  for 15 s; and on 2026-12-28 with USB and Bluetooth headphones and a DualSense connected and disconnected, the Windows
+  Audio service restarted, and the PC put to sleep. On Linux checked in Level 1 with PipeWire restarted and the default
+  output changed, and without the game with PulseAudio restarted and a device removed. Not yet tried: a laptop's power
+  cord.
 - **Surround sound** (5.1, 7.1) was checked channel by channel, not yet heard on a real surround system.
 - **KDE Plasma on Wayland: holding A, S or D opens the accent popup and the key stays held
   ([#240](https://github.com/gustavomorinaga/project-vekta/issues/240), reported 2026-12-17 on Fedora with Plasma
@@ -196,16 +222,19 @@ developers are linked.
 - **The post-process freeze of 0.8.2
   ([#246](https://github.com/gustavomorinaga/project-vekta/issues/246),
   [#266](https://github.com/gustavomorinaga/project-vekta/issues/266),
-  [#272](https://github.com/gustavomorinaga/project-vekta/issues/272)) has not come back in tests of 0.9.0's code; its
-  cause is not known.** The picture stops for good while the main thread waits for the post-process job queue. It was reported on four Windows 11 PCs (NVIDIA and
-  AMD): in "Vekta Evacuates" with the limit at Unlimited (#246, #266), and at the first ladder of Chapter 4-1 at 60
-  (#272, 2026-12-24), so a lower limit does not rule it out. One player froze there in six starts in a row and got past
-  in a 1920x1080 window at 30 fps; another got past on the next try. The maintainer never reproduced it (Linux, three
-  15-minute runs at Unlimited in "Vekta Evacuates", 2026-12-19). 0.9.0 no longer hands the post-process jobs to the
-  queue that was stuck (`KZ_POST_QUEUE=1` hands them over as before). A reporter of each issue then played a test
-  build of 0.9.0's code where 0.8.2 had frozen, with no freeze: #246 the whole game, #266 "Vekta Evacuates" again at
-  Unlimited, #272 Chapter 4-1 with two characters (2026-12-25; 0.8.2 still froze there that day with a new graphics
-  driver).
+  [#272](https://github.com/gustavomorinaga/project-vekta/issues/272),
+  [#276](https://github.com/gustavomorinaga/project-vekta/issues/276),
+  [#281](https://github.com/gustavomorinaga/project-vekta/issues/281)) has not come back in tests of 0.9.0's code; its
+  cause is not known.** The picture stops for good while the main thread waits for the post-process job queue. It was
+  reported on seven Windows PCs (Windows 10 and 11, NVIDIA and AMD): with the limit at Unlimited in "Vekta Evacuates"
+  (#246, #266), in the last mission (#276, 2026-12-26) and on a ladder (#281, 2026-12-27), and at the first ladder of
+  Chapter 4-1 at 60 (#272, 2026-12-24), so a lower limit does not rule it out. One player froze there in six starts in a
+  row and got past in a 1920x1080 window at 30 fps; another got past on the next try. The maintainer never reproduced it
+  (Linux, three 15-minute runs at Unlimited in "Vekta Evacuates", 2026-12-19). 0.9.0 no longer hands the post-process
+  jobs to the queue that was stuck (`KZ_POST_QUEUE=1` hands them over as before). A reporter of #246, #266 and #272 each
+  then played a test build of 0.9.0's code where 0.8.2 had frozen, with no freeze: #246 the whole game, #266 "Vekta
+  Evacuates" again at Unlimited, #272 Chapter 4-1 with two characters (2026-12-25; 0.8.2 still froze there that day with
+  a new graphics driver).
 - **Slower under Wine and Proton:** about 100 fps in Level 7 against about 134 for the Linux build (144 Hz mode,
   2026-10-28). On a real Windows, a 7-minute session held 140 to 144 fps most of the time with drops to 100 to 120.
 - **No MangoHUD row** on the PC page of the Windows exe (MangoHUD is a Linux Vulkan layer; under Proton use it from

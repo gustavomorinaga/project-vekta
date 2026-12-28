@@ -41,6 +41,8 @@ tools/tests/test_upstream_suite.sh
 tools/tests/test_spu_put_recheck.sh
 tools/tests/test_pad_rawinput.sh
 tools/tests/test_pad_mouse_drop.sh
+tools/tests/test_pad_actions.sh
+tools/tests/test_weapon_keys.sh
 tools/tests/test_wall_clock.sh
 tools/tests/test_present_steps.sh
 tools/tests/test_gcm_flip_wait.sh
@@ -51,6 +53,7 @@ tools/tests/test_wine_test.sh
 tools/tests/test_zig_wrappers.sh
 tools/tests/test_nv0039_route.sh
 tools/tests/test_audio_notify.sh
+tools/tests/test_audio_device.sh
 tools/tests/test_trophy_notify.sh
 tools/tests/test_trophy_notice.sh
 tools/tests/test_trophy_list.sh
@@ -77,8 +80,10 @@ tools/tests/test_movie_uv.sh
 tools/tests/test_pad_inject.sh
 tools/tests/test_fov.sh
 tools/tests/test_hud_sites.sh
+tools/tests/test_full_screen.sh
 tools/tests/test_crosshair.sh
 tools/tests/test_menu_box.sh
+tools/tests/test_menu_front.sh
 tools/tests/test_edition_map.py
 tools/tests/test_pgo_write.sh
 tools/tests/test_blend_state.sh
@@ -91,6 +96,10 @@ tools/tests/test_fit_scale.sh
 tools/tests/test_text_input_off.sh
 tools/tests/test_hud_layout.sh
 tools/tests/test_pc_rates.sh
+tools/tests/test_tracer_tail.sh
+tools/tests/test_flash_archive.sh
+tools/tests/test_fs_view.sh
+tools/tests/test_shine.sh
 tools/tests/test_flip_phase.sh
 tools/tests/test_flip_late.sh
 tools/tests/test_flip_lock30.sh
@@ -105,6 +114,7 @@ tools/tests/test_rpcs3_import.py
 tools/tests/test_rpcs3_disc.py
 tools/tests/test_place_checks.py
 tools/tests/test_version_check.py
+tools/tests/test_https_open.py
 tools/tests/test_window_icon.py
 tools/tests/test_cpu_check.sh
 tools/tests/test_exe_resources.py
@@ -148,3 +158,5 @@ tools/tests/test_subtitle_export.py
 tools/tests/test_languages.sh
 tools/tests/test_usleep_nap_default.sh
 tools/tests/test_frame_clock_wait.sh
+tools/tests/test_fpw_steps.py
+tools/tests/test_tick_fine.sh

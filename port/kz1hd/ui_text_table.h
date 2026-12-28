@@ -61,6 +61,13 @@ inline constexpr const char* kUiText[][kUiCols] = {
     { "Opening Movie" },
     { "Trophy Notices" },
     { "Trophy Sound" },
+    { "PS3 Style" },
+    { "PS2 Style" },
+    { "Effects Style" },
+    { "Foliage" },
+    { "Muzzle Flash" },
+    { "Eye and Lamp Glow" },
+    { "Reflections" },
     { "Performance Overlay" },
     { "Quit Game" },
 };

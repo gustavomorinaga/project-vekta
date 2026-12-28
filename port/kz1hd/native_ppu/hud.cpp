@@ -12,10 +12,11 @@
  * middle of the screen: menus, movies, loading screens. On a window narrower
  * than 16:9 the same narrows them: the middle of the layout fills the window
  * at its own shape (hud_layout.h). The screen effects
- * (func_0029BDC8, func_0029C030: the blend of the previous frame, film grain)
- * and the HUD's damage overlays (one per side, drawn from 0x4CD830, 0x4CD908,
- * 0x4CD9D0 and 0x4CE4B8) keep theirs and cover
- * the whole screen; they are found up the guest stack.
+ * (func_0029BDC8, func_0029C030: the blend of the previous frame, film grain),
+ * the HUD's damage overlays (one per side, drawn from 0x4CD830, 0x4CD908,
+ * 0x4CD9D0 and 0x4CE4B8) and the menus' blur of the picture behind them keep
+ * theirs and cover the whole screen; they are found up the guest stack
+ * (full_screen.h).
  *
  * The HUD is then moved to the screen's sides:
  *  - its quads go through func_00227A1C(batch r3, uv r4, rect r5 = x0 y0 x1
@@ -35,6 +36,7 @@
 #include "../view.h"
 #include "hud_sites.h"
 #include "hud_layout.h"
+#include "full_screen.h"
 #include "crosshair.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,18 +75,14 @@ int guest_chain(const ppu_context* ctx, uint32_t* out, int max)
     return n;
 }
 
-/* The screen effects (func_0029BDC8 and func_0029C030: the blend of the
- * previous frame, film grain) cover the whole screen: they keep the ortho
- * the frame stretches. Drawing is deferred, so the drawing object's caller
- * is found up the stack, a few frames above the ortho. */
+/* Whether this covers the whole screen (full_screen.h: the screen effects, the
+ * damage overlays, the menus' blur): it keeps the ortho the frame stretches.
+ * Drawing is deferred, so the drawing object's caller is found up the stack, a
+ * few frames above the ortho. */
 bool full_screen_effect(const ppu_context* ctx)
 {
-    uint32_t ch[8];
-    const int n = guest_chain(ctx, ch, 8);
-    for (int i = 0; i < n; i++)
-        if ((ch[i] >= KZ_GA(0x0029BDC8) && ch[i] < KZ_GA(0x0029C444)) || ch[i] == KZ_GA(0x004CD834) || ch[i] == KZ_GA(0x004CD90C) || ch[i] == KZ_GA(0x004CD9D4) ||
-            ch[i] == KZ_GA(0x004CE4BC)) return true;
-    return false;
+    uint32_t ch[FULL_SCREEN_CHAIN];
+    return full_screen_chain(ch, guest_chain(ctx, ch, FULL_SCREEN_CHAIN)) != 0;
 }
 
 bool in_hud(uint32_t a) { return a >= KZ_GA(0x004C6B78) && a < KZ_GA(0x004CEC70); }

@@ -138,6 +138,10 @@ with tempfile.TemporaryDirectory() as t:
     open(blocker, "w").close()
     check(ir.note(firstrun.Ctx(root=root, paths={}, work=os.path.join(blocker, "work")), "start", step="x") is None,
           "note() into a work folder that cannot be made returns None")
+# the silent uninstall leaves only work/vfs (tools/release/check_install.py --after-uninstall in release.yml)
+with open(os.path.join(ROOT, "installer", "vekta.iss"), encoding="utf-8-sig") as f:
+    undel = f.read().split("\n[UninstallDelete]\n", 1)[1].split("\n[", 1)[0]
+check(f'Type: files; Name: "{{app}}\\work\\{ir.NAME}"' in undel, "the uninstaller removes the install record")
 os.environ.pop("KZ_STARTED_BY", None)
 print("test_install_record: " + ("ok" if not fails else f"{fails} failed"))
 sys.exit(1 if fails else 0)

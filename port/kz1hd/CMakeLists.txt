@@ -280,6 +280,7 @@ add_executable(${PROJECT_NAME}
     stubs.cpp
     pcoptions.cpp
     languages.cpp   # the menu, voice and subtitle languages
+    flash_view.cpp  # PS2 Style muzzle flashes and glows
     route.cpp
     trophies.cpp    # the HLE's unlock notices, queued for the frame loop (docs/dev/trophies.md)
     trophy_notice.cpp   # the notice on screen and its sound

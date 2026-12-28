@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-258 switches: 114 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+261 switches: 117 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -40,6 +40,8 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_FLIP_PHASE_US` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_FLIP_PLAY_HZ` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_FONT_LEAK_FIX` | [native_ppu/font.cpp](../../port/kz1hd/native_ppu/font.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) |
+| `KZ_FPW_BONES` | [native_ppu/fp_camera.cpp](../../port/kz1hd/native_ppu/fp_camera.cpp) | [weapon-skin-sync.md](weapon-skin-sync.md) |
+| `KZ_FPW_LOG` | [native_ppu/fp_camera.cpp](../../port/kz1hd/native_ppu/fp_camera.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_FRAME_CLOCK_WAIT` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_FRAME_WAIT_SPIN` | [native_ppu/clock.cpp](../../port/kz1hd/native_ppu/clock.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [performance.md](performance.md) |
 | `KZ_GLOW` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
@@ -96,9 +98,9 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_ROUTE_LOOP` | [route.cpp](../../port/kz1hd/route.cpp) | [measuring.md](measuring.md) |
 | `KZ_ROUTE_LOOSE` | [route.cpp](../../port/kz1hd/route.cpp) | [measuring.md](measuring.md), [perf-bench.md](perf-bench.md), [ps3recomp-v019-migration.md](ps3recomp-v019-migration.md), [testing.md](testing.md) |
 | `KZ_ROUTE_PACE` | [route.cpp](../../port/kz1hd/route.cpp) | [weapon-skin-sync.md](weapon-skin-sync.md) |
-| `KZ_ROUTE_PLAY` | [perf.cpp](../../port/kz1hd/perf.cpp); [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [measuring.md](measuring.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [tooling.md](tooling.md), [trophies.md](trophies.md) |
+| `KZ_ROUTE_PLAY` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); [perf.cpp](../../port/kz1hd/perf.cpp); [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [measuring.md](measuring.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [tooling.md](tooling.md), [trophies.md](trophies.md) |
 | `KZ_ROUTE_REBASE` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md) |
-| `KZ_ROUTE_REC` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md) |
+| `KZ_ROUTE_REC` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md) |
 | `KZ_ROUTE_SHOTS` | [route.cpp](../../port/kz1hd/route.cpp) | [perf-bench.md](perf-bench.md) |
 | `KZ_RSX_POLL_US` | [main.cpp](../../port/kz1hd/main.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_SAIL_DBG` | [sail.cpp](../../port/kz1hd/sail.cpp) | [port-journal.md](port-journal.md) |
@@ -117,8 +119,9 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_SUBTITLE_LANGUAGE` | [languages.cpp](../../port/kz1hd/languages.cpp) |  |
 | `KZ_SUBTITLE_PACK` | [native_ppu/subtitle.cpp](../../port/kz1hd/native_ppu/subtitle.cpp) | [formats.md](formats.md) |
 | `KZ_TEST_DISPLAY_SEQ` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |
-| `KZ_TICK_HZ` | [main.cpp](../../port/kz1hd/main.cpp) | [GLOSSARY.md](../GLOSSARY.md), [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [perf-bench.md](perf-bench.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [testing.md](testing.md), [trophies.md](trophies.md) |
-| `KZ_UNLOCK_LEVELS` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [trophies.md](trophies.md) |
+| `KZ_TICK_FINE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
+| `KZ_TICK_HZ` | [main.cpp](../../port/kz1hd/main.cpp); [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [GLOSSARY.md](../GLOSSARY.md), [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [perf-bench.md](perf-bench.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [testing.md](testing.md), [trophies.md](trophies.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
+| `KZ_UNLOCK_LEVELS` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [trophies.md](trophies.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_USER_HANDLER_WAIT` | [native_ppu/psgl_label_wait.cpp](../../port/kz1hd/native_ppu/psgl_label_wait.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_VBLANK_HZ` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [port-journal.md](port-journal.md) |
 | `KZ_VOICE_LANGUAGE` | [languages.cpp](../../port/kz1hd/languages.cpp) |  |

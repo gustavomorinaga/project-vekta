@@ -344,12 +344,25 @@ jobs:
             Write-Error "work\paths.env does not hold the game folder"; exit 1 }
           if (-not (Select-String -Path "$app\vekta-install.ini" -SimpleMatch "portable=1" -Quiet)) {
             Write-Error "the portable task did not reach vekta-install.ini"; exit 1 }
+          # The copies of the game and the crash reports go with it; a link's target and the settings do not
+          $mine = "$env:RUNNER_TEMP\mine"
+          New-Item -ItemType Directory -Force $mine, "$app\work\prep\disc\NPUA80856", "$app\work\crash", "$app\work\vfs", `
+            "$app\work\toolchain-cache\rpcs3\1", "$app\work\toolchain-cache\7zr\1" | Out-Null
+          Set-Content "$mine\game.pkg" "x"
+          Set-Content "$app\work\prep\disc\NPUA80856\PARAM.SFO", "$app\work\crash\crash-20260101-000000.txt", `
+            "$app\work\toolchain-cache\rpcs3\1\rpcs3.exe", "$app\work\toolchain-cache\7zr\1\7zr.exe", "$app\work\version-check.json" "x"
+          Set-Content "$app\work\vfs\kz1hd_pc.ini" "fov=90"
+          New-Item -ItemType Junction "$app\work\prep\junction" -Target $mine | Out-Null
+          New-Item -ItemType Junction "$app\work\toolchain-cache\rpcs3\junction" -Target $mine | Out-Null
+          New-Item -ItemType HardLink "$app\work\prep\game.pkg" -Target "$mine\game.pkg" | Out-Null
           $p = Start-Process "$app\unins000.exe" -Wait -PassThru -ArgumentList `
             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
           if ($p.ExitCode) { Write-Error "uninstall exit $($p.ExitCode)"; exit 1 }
           for ($i = 0; $i -lt 30 -and (Test-Path "$app\unins000.exe"); $i++) { Start-Sleep 1 }
           python tools/release/check_install.py $app --after-uninstall
           if ($LASTEXITCODE) { exit 1 }
+          if ((Get-Content "$mine\game.pkg") -ne "x") { Write-Error "the uninstall followed a link out of the install"; exit 1 }
+          if (-not (Test-Path "$app\work\vfs\kz1hd_pc.ini")) { Write-Error "the silent uninstall removed a setting"; exit 1 }
           Remove-Item -Recurse -Force "$env:RUNNER_TEMP\fake"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

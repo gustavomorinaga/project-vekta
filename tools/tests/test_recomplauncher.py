@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Host test for recomplauncher.json (installer/recomplauncher.json, tools/release/recomplauncher.py and its schema):
-the source and the document it makes pass the schema and its own references; prepare.version is VERSION and the exit
+the source and the document it makes pass the schema and its own references; the exit
 codes are port/kz1hd/kz_exit.h's, 0 being "ok"; the prepare and DLSS arguments are ones tools/release/launch.py takes
 and pass on (any copy in the game field goes to firstrun.py --copy, with the optional .rap); the game field asks the
 one question in two short lines; the DLSS licence is firstrun.py's; nothing in it asks for firmware; and the checker refuses what the schema does not allow. The programs it names are in each release
@@ -33,9 +33,8 @@ r = subprocess.run([sys.executable, str(ROOT / "tools" / "release" / "recomplaun
                    capture_output=True, text=True)
 check(r.returncode == 0 and "recomplauncher.json: ok" in r.stdout, f"--check passes: {r.stdout}{r.stderr}")
 doc = rl.build()
-version = (ROOT / "VERSION").read_text().strip()
-check(doc["prepare"]["version"] == version and rl.build(version="9.9.9")["prepare"]["version"] == "9.9.9",
-      "prepare.version is the release's VERSION")
+check(not {"version", "timeout"} & set(doc["prepare"]),
+      "prepare has neither version nor timeout: RecompLauncher's schema has dropped both")
 check(doc["exit_codes"] == {"0": "ok", **{str(c): t for c, t in launch.EXIT.values()}},
       "exit_codes are kz_exit.h's table (launch.py's), and 0 is a normal quit")
 args = doc["prepare"]["args"] + doc["prepare"]["options"][0]["args"]
@@ -91,6 +90,19 @@ check(doc["prepare"]["done"] == ["{install}/work/build-stamp.json"] and firstrun
       "prepare.done is work/build-stamp.json, which firstrun.py's last step (stamp) writes after a good build")
 check(doc["start"]["program"] == [launch_name for launch_name in ("Project Vekta.exe", "project-vekta")] and
       "args" not in doc["start"], "start: the folders' one program each, with no arguments (it plays)")
+# Straight to Game: with a build there, launch.py goes to the game with no window of its own to press Play in
+check(doc["start"]["opens"] == "game", "start.opens: Play goes straight into the game")
+# system: the same needs as the release's own files name
+zig = (ROOT / "port" / "cmake" / "zig-linux.cmake").read_text()
+glibc = re.search(r"x86_64-linux-gnu\.(\d+\.\d+)", zig).group(1)
+winmin = re.search(r"^MinVersion=(\d+)", (ROOT / "installer" / "vekta.iss").read_text(encoding="utf-8-sig"), re.M).group(1)
+needs = doc["system"]
+check(needs["linux"]["glibc"] == glibc and needs["windows"]["version"] == winmin and
+      needs["minimum"]["cpu_features"] == ["avx2"],
+      f"system: the Linux build's glibc ({glibc}), the setup's oldest Windows ({winmin}) and AVX2")
+check(all(len(v) <= 200 for lv in (needs["minimum"], needs["windows"]["minimum"], needs["linux"]["minimum"])
+          for v in lv.values() if isinstance(v, str)) and len(needs["notes"]) <= 600,
+      "system: no line is longer than RecompLauncher shows")
 
 # dumps: the launcher reads a file input whole only when it has dumps, to show "matches the verified copy"; the
 # EBOOT's is the one docs/GETTING-FILES.md names (size here; its SHA-256 is checked above), the package's the US
@@ -158,7 +170,10 @@ check(not rl.settings_problems({"config": doc["config"], "settings": [
       "the settings checker takes a good setting and refuses a when on no key and defaults of another key")
 
 schema = json.loads((ROOT / "tools" / "release" / "recomplauncher.schema.json").read_text())
-bad = [("prepare.version", lambda d: d["prepare"].__setitem__("version", "0.6")),
+bad = [("prepare.version", lambda d: d["prepare"].__setitem__("version", "0.9.0")),
+       ("no start.opens", lambda d: d["start"].pop("opens")),
+       ("an unknown start.opens", lambda d: d["start"].__setitem__("opens", "menu")),
+       ("a system version that is no number", lambda d: d["system"]["windows"].__setitem__("version", "ten")),
        ("an unknown top-level key", lambda d: d.__setitem__("version", "1")),
        ("a role", lambda d: d["inputs"][0].__setitem__("role", "firmware")),
        ("an exit code", lambda d: d["exit_codes"].__setitem__("x", "y")),

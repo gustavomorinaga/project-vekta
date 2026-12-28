@@ -28,6 +28,17 @@ static inline double kz_frame_wait_left_ms(int32_t last, double factor, int64_t 
     return (double)(last + 1) / factor - (double)now_ms;
 }
 
+/* The tick count a frame waits past, given the one the last frame ended at: with `group` ticks a frame at the limit
+ * (pc_rates.h, pc_clock_group) the next frame starts at the next whole group, so the count to pass is one short of
+ * it. With 1, `last` itself, as the game does. A frame that is already past it does not wait. */
+static inline int32_t kz_frame_wait_pass(int32_t last, int group)
+{
+    if (group <= 1) return last;
+    int32_t into = last % group;
+    if (into < 0) into += group;
+    return last - into + group - 1;
+}
+
 /* How long to sleep now (host microseconds), given the game milliseconds left and
  * the rate at which game time runs against host time (game ms per host ms, 1
  * unless PS3_TIMEBASE_SCALE): 0 when the remainder is within the margin the
