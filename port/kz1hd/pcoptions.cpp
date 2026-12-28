@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <vector>
 #include <atomic>
+#include <mutex>
 #include <filesystem>
 
 #include "ppu_recomp.h"
@@ -61,6 +62,7 @@
 #include "menu_box.h"    /* the list box the mouse drives */
 #include "menu_front.h"  /* a dialog over the menu: the mouse drives only what is in front */
 #include "menu_hover.h"  /* when the pointer picks a row */
+#include "menu_scroll.h" /* where a long list stands under the mouse */
 #include "route.h"
 #include "pc_deps.h"     /* which rows are in use */
 #include "trophies.h"    /* kz_notice_options, the Trophies page */
@@ -1601,9 +1603,8 @@ static std::string kz_lua(void)
  * height, +0x12C the selected item. With no player tick for a moment (a menu,
  * a movie, a load) the pointer is free: the item under it is stepped to,
  * left click = X, right click = O, the wheel = up/down (or the selection's
- * own keys), and dragging with the left button held steps a slider.
- * ponytail: lists are taken unscrolled; a list longer than its box selects
- * by its visible rows as if the first item were on top. */
+ * own keys), and dragging with the left button held steps a slider. A list
+ * longer than its box is scrolled by the wheel only (menu_scroll.h). */
 static uint32_t s_boxes[64];
 static unsigned s_nboxes;
 
@@ -1758,23 +1759,56 @@ static bool hover_one(uint32_t sel, float vx, float vy, Goal* g)
     return true;
 }
 
-/* List boxes that are longer than their box scroll with the selection, in
- * proportion to it (the list's update, func_00263118): the target scroll is
- * (rows * row height - box height) * selected / (rows - 1), and +0xDC eases
- * toward it. The row on screen under the pointer is the one a click means;
- * hover picks the row that the scroll then leaves under the pointer, so the
- * list settles with the highlighted row where the pointer is. -1: no row. */
-static int box_row_at(uint32_t box, float vy, bool hover = false)
+/* A list longer than its box: the game scrolls it with the selection, and the
+ * mouse holds it where it stands (menu_scroll.h). s_list is the hold; the lock
+ * keeps the hold and the row it is for together, as menu_mouse writes both and
+ * the game's thread reads them. */
+static std::mutex s_list_lock;
+static menu_scroll s_list;
+
+static float box_h(uint32_t box) { return rdf(box + 0x5C) - rdf(box + 0x54); }
+/* How far the list scrolls in all; 0 when it fits, or its script gave it no
+ * scrolling (+0xE0, SetScrollable). */
+static float box_scroll_max(uint32_t box)
 {
-    const float y0 = rdf(box + 0x54), y1 = rdf(box + 0x5C);
-    const int ih = (int)rd32(box + 0x128), n = (int)rd32(box + 0x104);
-    if (vy < y0 || vy >= y1 || ih <= 0 || n <= 0) return -1;
-    const float over = (float)(n * ih) - (y1 - y0);   /* how far the list scrolls in all */
-    int r;
-    if (over <= 0 || n < 2) r = (int)((vy - y0) / ih);
-    else if (hover) r = std::min((int)((vy - y0) / (ih - over / (n - 1))), n - 1);   /* the box's foot: the last row */
-    else r = (int)((vy - y0 + rdf(box + 0xDC)) / ih);
-    return r >= 0 && r < n ? r : -1;
+    return rd32(box + 0xE0) ? menu_scroll_max((int)rd32(box + 0x104), (int)rd32(box + 0x128), box_h(box)) : 0.0f;
+}
+/* Back in play: the next menu starts with the game's scroll. */
+static void list_let_go(void) { std::lock_guard<std::mutex> g(s_list_lock); s_list = {}; }
+/* The scroll now: the mouse's, else the game's (+0xDC, eased). */
+static float box_scroll(uint32_t box)
+{
+    std::lock_guard<std::mutex> g(s_list_lock);
+    float y;
+    return menu_scroll_held(&s_list, box, (int)rd32(box + 0x12C), (int)rd32(box + 0x104), (int)rd32(box + 0x128), box_h(box), &y)
+         ? y : rdf(box + 0xDC);
+}
+/* The row on screen at vy, or -1. */
+static int box_row_at(uint32_t box, float vy)
+{
+    return menu_scroll_row(vy - rdf(box + 0x54), box_scroll(box), (int)rd32(box + 0x104), (int)rd32(box + 0x128), box_h(box));
+}
+/* The mouse selects a row, and a long list stays at `scroll`. */
+static void box_pick(uint32_t box, int row, float scroll)
+{
+    std::lock_guard<std::mutex> g(s_list_lock);
+    if (box_scroll_max(box) > 0.0f) s_list = { box, row, scroll };
+    wr32(box + 0x12C, (uint32_t)row);
+}
+
+/* The list's own update (func_00263118, a virtual one): it eases the scroll
+ * (+0xDC) toward the place the selected row gives (+0x158, over all rows from
+ * end to end). While the mouse holds the list, the scroll is the mouse's. */
+static void list_box_update(ppu_context* ctx)
+{
+    const uint32_t box = (uint32_t)ctx->gpr[3];
+    func_00263118(ctx);
+    std::lock_guard<std::mutex> g(s_list_lock);
+    float y;
+    if (menu_scroll_held(&s_list, box, (int)rd32(box + 0x12C), (int)rd32(box + 0x104), (int)rd32(box + 0x128), box_h(box), &y)) {
+        wrf(box + 0xDC, y);
+        wrf(box + 0x158, y);
+    }
 }
 
 /* The menu object's natives that block the script behind a dialog or a wait
@@ -1794,7 +1828,8 @@ template <void (*F)(ppu_context*)> static void blocking(ppu_context* ctx)
  * AddAttributeSlider(HD), natives func_002750D8 / func_00275200 and
  * func_00275330 / func_00275460. A list places them in its rows, so their
  * own rectangle (+0x50) is the row. Click on a cycling value = right; the
- * wheel over either = left/right. */
+ * wheel over either = left/right, except in a list that scrolls, where it
+ * scrolls the list (box_wheel). */
 template <void (*F)(ppu_context*), bool Slider> static void add_option(ppu_context* ctx)
 {
     F(ctx);
@@ -1808,6 +1843,31 @@ static const OptRow* option_at(float vx, float vy)
         if (o.w && rdf(o.w + 0x38) == 1.0f && vy >= rdf(o.w + 0x54) && vy < rdf(o.w + 0x5C)) return &o;
     }
     return nullptr;
+}
+
+/* Neither the list nor the option in it has the row greyed out (menu_box.h). */
+static bool box_row_enabled(uint32_t box, int row, float scroll)
+{
+    const float mid = rdf(box + 0x54) + ((float)row + 0.5f) * (float)rd32(box + 0x128) - scroll;
+    return menu_box_row_enabled(vm_base, box, row) && option_enabled(option_at(0, mid));
+}
+
+/* The wheel over a long list moves the list, not the selected value: two rows
+ * a notch. The row then under the pointer is selected, or, when that one is
+ * greyed out or the pointer is beside the list, the nearest one on screen. */
+static void box_wheel(uint32_t box, float vy, int wheel)
+{
+    const int n = (int)rd32(box + 0x104), ih = (int)rd32(box + 0x128);
+    const float h = box_h(box), now = box_scroll(box), drawn = rdf(box + 0xDC);
+    const float y = menu_scroll_step(now, -2 * wheel, n, ih, h);
+    int want = menu_scroll_row(vy - rdf(box + 0x54), y, n, ih, h);
+    if (want < 0) want = (int)rd32(box + 0x12C);
+    int best = -1;
+    for (int r = 0; r < n; r++) {
+        if (!menu_scroll_visible(r, y, ih, h) || !box_row_enabled(box, r, drawn)) continue;
+        if (best < 0 || abs(r - want) < abs(best - want)) best = r;
+    }
+    if (best >= 0) box_pick(box, best, y);
 }
 
 /* A click on a dialog's button (menu +0x19C): its labels are at +0x128 (count
@@ -1847,7 +1907,7 @@ static void menu_mouse(void)
     static bool drag_on;   /* the left button went down where dragging steps a slider */
     const unsigned pressed = b & ~prev_b;
     prev_b = b;
-    if (!ui || !w || !h) { menu_hover_reset(&hover); s_goal = {}; return; }
+    if (!ui || !w || !h) { menu_hover_reset(&hover); s_goal = {}; list_let_go(); return; }
     /* The menus lay out on 512 x 450, over the 16:9 frame: in the middle of a
      * widescreen picture (hud.cpp widens their layout by the window's aspect
      * over 16:9), else the frame as shown, with bars around it. */
@@ -1892,9 +1952,9 @@ static void menu_mouse(void)
             /* Rows are drawn the full width of the screen: only y counts. The
              * row under the pointer is selected at once, as a PC menu does;
              * the list draws its highlight from the selected index. */
-            const int r = box_row_at(box, vy, true);
-            if (r >= 0 && r != (int)rd32(box + 0x12C) && option_enabled(option_at(vx, vy)) && menu_box_row_enabled(vm_base, box, r))
-                wr32(box + 0x12C, (uint32_t)r);   /* not onto a greyed row (menu_box.h) */
+            const int r = box_row_at(box, vy);
+            if (r >= 0 && option_enabled(option_at(vx, vy)) && menu_box_row_enabled(vm_base, box, r))
+                box_pick(box, r, box_scroll(box));   /* not onto a greyed row (menu_box.h) */
         } else hover_selection(vx, vy, &g);
         if (g.grp && (g.grp != s_goal.grp || g.target != s_goal.target)) {
             if (g.grp == s_goal.grp) g.at = s_goal.at;   /* a step on its way still counts */
@@ -1912,7 +1972,7 @@ hovered:
     else if ((pressed & 1) && box && box_row_at(box, vy) >= 0 && !menu_box_row_enabled(vm_base, box, box_row_at(box, vy))) s_goal = {};   /* a greyed list row: nothing */
     else if ((pressed & 1) && opt && !opt->slider) {
         /* the row first, at once: the press goes to the selected row */
-        if (box) { const int r = box_row_at(box, vy); if (r >= 0) wr32(box + 0x12C, (uint32_t)r); }
+        if (box) { const int r = box_row_at(box, vy); if (r >= 0) box_pick(box, r, box_scroll(box)); }
         pad_inject(0x0020, 2); s_goal = {};
     }
     else if (pressed & 1) {   /* SDL_BUTTON_LMASK: X -- on an item, where there are items */
@@ -1925,9 +1985,10 @@ hovered:
         drag_on = true;
     }
     else if (pressed & 4)   { pad_inject(0x2000, 2); s_goal = {}; }               /* SDL_BUTTON_RMASK: O */
+    else if (wheel && box && box_scroll_max(box) > 0.0f) box_wheel(box, vy, wheel);
     else if (wheel && (opt = option_at(vx, vy)) && !option_enabled(opt)) {}   /* greyed out: nothing */
     else if (wheel && opt) {   /* over an option: change it */
-        if (box) { const int r = box_row_at(box, vy); if (r >= 0) wr32(box + 0x12C, (uint32_t)r); }
+        if (box) { const int r = box_row_at(box, vy); if (r >= 0) box_pick(box, r, box_scroll(box)); }
         pad_inject(wheel > 0 ? 0x0020 : 0x0080, 2);
     }
     else if (wheel)         /* the live selection's own keys, else up/down */
@@ -2124,6 +2185,7 @@ void kz_pc_options_register(void)
     ppu_register_function(KZ_GA(0x00275330), add_option<func_00275330, true>);
     ppu_register_function(KZ_GA(0x00275460), add_option<func_00275460, true>);
     std::thread([] { for (;;) { menu_mouse(); std::this_thread::sleep_for(std::chrono::milliseconds(8)); } }).detach();
+    ppu_register_function(KZ_GA(0x00263118), list_box_update);
     ppu_register_function(KZ_GA(0x00275978), add_list_box);
     ppu_register_function(KZ_GA(0x0026D03C), create_selection);
     ppu_register_function(KZ_GA(0x00276DC0), selection_update);

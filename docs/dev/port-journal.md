@@ -708,7 +708,9 @@ Starting point: about 35.4 fps.
   `port/kz1hd/menu_front.h`) or a widget holds the pad (menu `+0xAC`), the mouse leaves the lists behind alone
   (2026-12-23: hover moved the pause menu under "Quit this game?"). Option rows (`AddAttributeEdit(HD)` =
   `func_002750D8`/`func_00275200`, `AddAttributeSlider(HD)` = `func_00275330`/`func_00275460`) take the list row in their own rectangle: clicking a value
-  that toggles = right; the wheel over any option = left/right. `PAD_MOUSE_POS_FILE` (with `PAD_MOUSE_POS`) gives
+  that toggles = right; the wheel over any option = left/right, except in a list longer than its box, which it scrolls
+  (2026-12-28, `port/kz1hd/menu_scroll.h`: the list's update, `func_00263118`, eases the scroll `+0xDC` toward
+  overflow x selected / (rows - 1), so hover had scrolled the list; the mouse now holds it). `PAD_MOUSE_POS_FILE` (with `PAD_MOUSE_POS`) gives
   position and buttons in tests.
 - Silent after the opening: MultiStream (SPU image 3, `spu_0001_at_0056FC80`) plays the music with the firmware's MP3
   decoder, `flashMP3.pic`, which the game reads from `/dev_flash/sys/external` and loads into LS at 0x1A880 (the entry,
