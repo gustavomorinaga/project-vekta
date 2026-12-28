@@ -65,6 +65,10 @@ program and folder that build it. Until a release that calls itself playable
 - Muzzle Flash in PS2 Style also brings back the sparks of bullets on barbed wire, which the HD game lost.
 
 ### Changed
+- RecompLauncher: `recomplauncher.json` follows the launcher's current format (0.95 Beta 3). The game's page now says
+  that Play goes straight into the game ("Straight to Game") and lists the system requirements, and two fields the
+  launcher no longer reads are gone. Started by RecompLauncher, which updates the port itself, the port's own
+  new-version check (off by default) no longer runs ([docs/dev/launchers.md](docs/dev/launchers.md)).
 - Installing asks one question: "Where is your game?" (its folder, its `.pkg` or its `.iso`). It replaces the setup's
   four choices and the first run's numbered answers ("Use my RPCS3 install", "From my disc", "I have the files
   ready"), so a disc's folder given where RPCS3's was asked (report 209259) is simply taken. A copy found by itself

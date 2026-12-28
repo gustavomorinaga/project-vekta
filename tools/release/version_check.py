@@ -9,7 +9,8 @@ the PC is sent (no cookie, no identifier; the request's User-Agent is "project-v
 
 On: vekta-install.ini [update] check=1 (the setup program's task, or --enable), or KZ_VERSION_CHECK=1 in the
 environment (the zip, the Linux folder, a Git clone; default 0 = off). KZ_VERSION_CHECK=0 turns it off whatever the
-ini says. The day of the last request and its answer are kept in work/version-check.json. A failed request (no
+ini says. Started by RecompLauncher (RECOMPLAUNCHER=1) nothing is asked: it installs the updates itself.
+The day of the last request and its answer are kept in work/version-check.json. A failed request (no
 network, a proxy, GitHub's rate limit) is silent and tried again the next day. README.md's "What goes online" lists it.
 
 After Project Helghast's tools/release/version_check.py (undecuple, MIT): opt-in, one anonymous request a day; the
@@ -47,6 +48,8 @@ def version_key(v):
 
 def enabled(root, environ=None):
     environ = os.environ if environ is None else environ
+    if environ.get("RECOMPLAUNCHER") == "1":
+        return False   # RecompLauncher brings every release itself, and its guide asks for no check of the game's own
     env = environ.get("KZ_VERSION_CHECK", "")
     if env in ("0", "1"):
         return env == "1"

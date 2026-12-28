@@ -2,9 +2,9 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/gustavomorinaga/project-vekta/blob/main/tools/release/recomplauncher.schema.json",
   "title": "Project Vekta's recomplauncher.json",
-  "description": "The part of RecompLauncher's format 1 this project uses (its developer guide, docs/DEVELOPERS.md, read at elripalda/RecompLauncher baecaf4), written here; tools/release/recomplauncher.py checks the generated file against it.",
+  "description": "The part of RecompLauncher's format 1 this project uses (its developer guide, docs/DEVELOPERS.md, read at elripalda/RecompLauncher 0ed72bb, 0.95 Beta 3), written here; tools/release/recomplauncher.py checks the generated file against it.",
   "type": "object",
-  "required": ["$schema", "format", "name", "repo", "inputs", "prepare", "start", "saves", "folders", "actions", "exit_codes"],
+  "required": ["$schema", "format", "name", "repo", "inputs", "prepare", "start", "system", "saves", "folders", "actions", "exit_codes"],
   "additionalProperties": false,
   "properties": {
     "$schema": { "const": "https://recomplauncher.com/schema/recomplauncher.json" },
@@ -45,13 +45,11 @@
       }
     },
     "prepare": {
-      "type": "object", "required": ["program", "args", "label", "timeout", "version", "done"], "additionalProperties": false,
+      "type": "object", "required": ["program", "args", "label", "done"], "additionalProperties": false,
       "properties": {
         "program": { "$ref": "#/definitions/programs" },
         "args": { "$ref": "#/definitions/args" },
         "label": { "type": "string", "minLength": 1 },
-        "timeout": { "type": "integer", "minimum": 1 },
-        "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
         "done": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^\\{install\\}/" } },
         "options": {
           "type": "array",
@@ -74,8 +72,35 @@
       }
     },
     "start": {
-      "type": "object", "required": ["program"], "additionalProperties": false,
-      "properties": { "program": { "$ref": "#/definitions/programs" }, "args": { "$ref": "#/definitions/args" } }
+      "type": "object", "required": ["program", "opens"], "additionalProperties": false,
+      "properties": {
+        "program": { "$ref": "#/definitions/programs" },
+        "args": { "$ref": "#/definitions/args" },
+        "opens": { "enum": ["game", "launcher"] }
+      }
+    },
+    "system": {
+      "type": "object", "required": ["windows", "linux", "minimum"], "additionalProperties": false,
+      "properties": {
+        "windows": {
+          "type": "object", "required": ["version", "graphics"], "additionalProperties": false,
+          "properties": {
+            "version": { "$ref": "#/definitions/dotted" },
+            "graphics": { "$ref": "#/definitions/vulkan" },
+            "minimum": { "$ref": "#/definitions/pc" }
+          }
+        },
+        "linux": {
+          "type": "object", "required": ["glibc", "graphics"], "additionalProperties": false,
+          "properties": {
+            "glibc": { "$ref": "#/definitions/dotted" },
+            "graphics": { "$ref": "#/definitions/vulkan" },
+            "minimum": { "$ref": "#/definitions/pc" }
+          }
+        },
+        "minimum": { "$ref": "#/definitions/pc" },
+        "notes": { "type": "string", "minLength": 1 }
+      }
     },
     "saves": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^\\{install\\}/" } },
     "config": {
@@ -139,6 +164,22 @@
     }
   },
   "definitions": {
+    "dotted": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
+    "vulkan": {
+      "type": "object", "required": ["vulkan"], "additionalProperties": false,
+      "properties": { "vulkan": { "$ref": "#/definitions/dotted" } }
+    },
+    "pc": {
+      "type": "object", "minProperties": 1, "additionalProperties": false,
+      "properties": {
+        "os": { "type": "string", "minLength": 1 },
+        "cpu": { "type": "string", "minLength": 1 },
+        "cpu_features": { "type": "array", "minItems": 1, "items": { "enum": ["avx2"] } },
+        "gpu": { "type": "string", "minLength": 1 },
+        "ram": { "type": "string", "minLength": 1 },
+        "storage": { "type": "string", "minLength": 1 }
+      }
+    },
     "programs": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
     "args": { "type": "array", "items": { "type": "string" } },
     "values": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" } },
