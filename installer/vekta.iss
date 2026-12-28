@@ -233,6 +233,15 @@ Type: files; Name: "{app}\work\build-stamp.json"
 Type: files; Name: "{app}\work\paths.env"
 ; the record of how each install went (tools/release/install_record.py)
 Type: files; Name: "{app}\work\install-record.jsonl"
+; The copies of the game an install made here (tools/release/intake.py, rpcs3_disc.py, rpcs3_import.py) and the
+; game's crash and hang reports. A link in them goes, never what it points to: a file kept elsewhere stays
+Type: filesandordirs; Name: "{app}\work\prep"
+Type: filesandordirs; Name: "{app}\work\crash"
+; The official RPCS3 an install downloads for itself, and the 7zr.exe that unpacks it (rpcs3_disc.py); never yours
+Type: filesandordirs; Name: "{app}\work\toolchain-cache\rpcs3"
+Type: filesandordirs; Name: "{app}\work\toolchain-cache\7zr"
+; the day and answer of the last new-version check (version_check.py)
+Type: files; Name: "{app}\work\version-check.json"
 Type: files; Name: "{app}\work\play.log"
 Type: files; Name: "{app}\launcher-dry-run.txt"
 Type: files; Name: "{app}\work\vfs\PS3_GAME\USRDIR\EBOOT.elf"
