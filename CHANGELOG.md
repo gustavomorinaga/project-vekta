@@ -130,6 +130,14 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Windows: the install's downloads (the official RPCS3, 7-Zip's `7zr.exe`, the DLSS SDK) no longer stop with
+  `CERTIFICATE_VERIFY_FAILED` on a PC whose certificate store keeps an expired intermediate certificate. Since
+  2026-12-26 GitHub's certificate comes from another authority, and Python preferred an old copy of one of its
+  certificates, expired in September 2025, to the current one GitHub sends. The port now trusts Windows' root
+  certificates only and takes the rest from the server; the certificate and the site's name are checked as before. When
+  the root itself is not on the PC yet, Windows is asked for the same address once, so that it can add it
+  (`tools/release/https_open.py`). The new-version check had the same problem and said nothing. 0.8.2 and earlier have
+  it too.
 - The sound comes back by itself when the sound device goes away: headphones unplugged, a device reset or disabled,
   the system's sound service restarted (#270, patch 3052). The game opened the device once and stayed silent until it
   was started again. It now goes on without sound at the right speed, and opens the default device as soon as there is

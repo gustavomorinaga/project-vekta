@@ -25,6 +25,9 @@ import sys
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import https_open  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(HERE))
 # The release list, not .../releases/latest: that one skips pre-releases, every version so far is one, and it answers
 # 404 (checked 2026-12-07). 30 per page, as RecompLauncher asks: the deps-* mirror releases (deps-mirror.yml, also
@@ -74,7 +77,7 @@ def fetch_latest(opener=None):
     failure."""
     req = urllib.request.Request(URL, headers={"User-Agent": AGENT, "Accept": "application/vnd.github+json"})
     try:
-        with (opener or urllib.request.urlopen)(req, timeout=TIMEOUT) as r:
+        with (opener or https_open.urlopen)(req, timeout=TIMEOUT) as r:
             rels = json.loads(r.read(1 << 20).decode("utf-8"))
         best = max((x for x in rels if not x.get("draft") and version_key(x.get("tag_name"))),
                    key=lambda x: version_key(x["tag_name"]), default=None)
