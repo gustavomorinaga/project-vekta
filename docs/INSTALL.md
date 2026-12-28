@@ -129,7 +129,9 @@ The Start menu also has:
   it when the game closes unexpectedly.
 
 To install a newer version, run its setup over the old one. The build, your file paths, your saves and your choices
-stay. The uninstaller asks whether to delete your saves and settings too; the default is No.
+stay. The uninstaller removes the build, the crash reports, the RPCS3 the install downloaded for itself and the
+copies of the game it made in the install folder (`work\prep`), so a later install needs your own copy again; that
+copy and your own RPCS3 are not touched. It asks whether to delete your saves and settings too; the default is No.
 
 ## Windows: the zip
 
@@ -167,6 +169,32 @@ You need Python 3.10 or newer, glibc 2.31 or newer, SDL2 and a Vulkan driver.
    With neither `zenity` nor `kdialog`, the question opens in a new terminal window. `scripts/run.sh` asks in the
    terminal and at the end offers an applications-menu entry.
 3. **Start `./project-vekta`** to play (`scripts/play.sh` does the same).
+
+## Steam Deck
+
+The port runs on the Steam Deck with the same Linux folder. This comes from players' reports: the maintainer has no
+Deck to test on, and Valve has not rated the port.
+
+1. **Switch to Desktop Mode**, plug the Deck in and turn off automatic sleep until the build is done. The first build
+   takes about 8 to 20 minutes. If it stops, start it again: it goes on from there.
+2. **Unpack the Linux folder and start `project-vekta`** in it, as in the steps above. The question and the progress
+   show in windows, so you need no terminal.
+3. **To play in Game Mode**, add that same `project-vekta` file to Steam in Desktop Mode (Games > Add a Non-Steam Game
+   to My Library), then start it from your library in Game Mode.
+
+What players reported (December 2026, the fixes that became 0.8.2):
+
+- It starts and plays in Desktop Mode and in Game Mode, on the Deck's own screen and on a TV or monitor
+  ([#209](https://github.com/gustavomorinaga/project-vekta/issues/209)). It also builds and runs on a Deck OLED
+  ([#213](https://github.com/gustavomorinaga/project-vekta/issues/213)).
+- A steady 60 fps in Levels 1 and 2, and 40 to 50 fps in Level 3 (the park). With an external monitor, 45 to 50 fps
+  where the Deck's own screen holds 60. Levels 4 to 11 have not been reported yet.
+
+Use 0.8.2 or newer: 0.8.1 closed at the start in Desktop Mode with an external monitor, and its build could run out of
+memory. If a level is slow, try the **Performance** preset on the game's **PC** page: it draws the game at 75 % of the
+resolution. How much it helps on a Deck is not measured. Reports from your Deck are welcome:
+[open an issue](https://github.com/gustavomorinaga/project-vekta/issues/new/choose) with the version, the level and
+the frame rate.
 
 ## Installing through a launcher
 

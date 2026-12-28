@@ -158,6 +158,9 @@ program and folder that build it. Until a release that calls itself playable
   the root itself is not on the PC yet, Windows is asked for the same address once, so that it can add it
   (`tools/release/https_open.py`). The new-version check had the same problem and said nothing. 0.8.2 and earlier have
   it too.
+- Windows: uninstalling also removes the copies of the game the install made (`work\prep`, several GB), the crash
+  reports (`work\crash`) and the RPCS3 the install downloaded for itself, which stayed behind. Your own copy of the
+  game and your own RPCS3 are not touched, and the question about your saves and settings is the same as before.
 - The sound comes back by itself when the sound device goes away: headphones unplugged, a device reset or disabled,
   the system's sound service restarted (#270, patch 3052). The game opened the device once and stayed silent until it
   was started again. It now goes on without sound at the right speed, and opens the default device as soon as there is

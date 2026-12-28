@@ -9,17 +9,22 @@ developers are linked.
   Trilogy disc's image (Windows and Linux), and on Windows with the European Store package and its `.rap`, the
   European disc and the game installed in RPCS3 (both editions). Not tried: a US Store package, a game folder copied
   from a PS3, and an original encrypted disc image (one made from a decrypted image was refused as it should be). If a
-  Store package fails, install it in your own RPCS3, then start again: it is found by itself. If the data step stops with exit code 79, give the decrypted `data_ps3.psarc` yourself.
+  Store package fails, install it in your own RPCS3, then start again: it is found by itself. If the data
+  step stops with exit code 79, give the decrypted `data_ps3.psarc` yourself.
 - **The Flatpak RPCS3 on Linux is only partly tried (2026-12-28).** With RPCS3 from Flathub and the US Trilogy disc's
   package installed in it, the EBOOT is decrypted, also while RPCS3 is open (0.8.2 failed then, #277). Not tried: a
   PlayStation Store copy with its licence, and an install from start to end. If it fails, put the official RPCS3
   AppImage in your Downloads folder, allow it to run as a program and start again: it is used instead.
 - **The new install was not run on a Steam Deck (2026-12-23).** 0.9.0's install, with its one question, was run on
   Windows and on desktop Linux. No Steam Deck was at hand for this release, so neither Game Mode nor Desktop Mode was
-  tried there. If it fails on yours, please send the newest `work/logs/firstrun-*.log`.
+  tried there. If it fails on yours, please send the newest `work/logs/firstrun-*.log`. Players did install and play
+  the fixes that became 0.8.2 on a Deck ([INSTALL.md](INSTALL.md#steam-deck)).
 
 ## Game
 
+- **The Steam Deck drops below 60 fps in Level 3 (reported 2026-12-05, #209).** A player saw 40 to 50 fps in the
+  park, and 45 to 50 with an external monitor where the Deck's own screen holds 60. Not looked into on a Deck yet.
+  The Performance preset on the PC page lowers the resolution the game draws at; whether it is enough is not known.
 - **Frame-rate limits of 120, 165, 240 and Unlimited are experimental (2026-11-26).** They run the game clock at the
   limit (Unlimited: 1000 Hz, the finest the game's millisecond timer allows), as the 144 Hz mode does, so they share
   its weapon ghosting and shaking below. Above the limit the frame rate is the PC's, mostly the speed of one
