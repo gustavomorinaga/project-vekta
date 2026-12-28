@@ -34,6 +34,10 @@ Install after being told:
   most once a day, before the game starts, and names a newer one. The request carries no identifier; nothing is
   downloaded or installed. `tools/release/version_check.py --disable` or `KZ_VERSION_CHECK=0` turns it off.
 
+On Windows, when one of the connections above fails because Windows does not have the site's root certificate yet, the
+port asks Windows to open the same address once (one `HEAD` request, with no identifier), and Windows may then fetch
+that certificate from Windows Update, as it does for its own programs (`tools/release/https_open.py`).
+
 **Bug reports go online only by your hand.** The support package (below) is a zip on your Desktop: the launcher
 never uploads it. After making one, the launcher asks whether to open the bug report form on GitHub; only on a yes
 it opens your web browser at `github.com/gustavomorinaga/project-vekta/issues/new`, with the port's version, your
