@@ -130,6 +130,11 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- The sound comes back by itself when the sound device goes away: headphones unplugged, a device reset or disabled,
+  the system's sound service restarted (#270, patch 3052). The game opened the device once and stayed silent until it
+  was started again. It now goes on without sound at the right speed, and opens the default device as soon as there is
+  one. On Windows the sound also moves when another device becomes the default. `play.log` names each loss and each
+  recovery.
 - Screens wider than 16:9: the blurred picture behind the pause menu, the status screen, Victory and Failed fills the
   menu's whole background. It was blurred in the middle only (74 % of it at 3440x1440), with sharp strips of the game
   and the HUD at both sides; on 4:3 and 16:10 the blurred picture was enlarged. The dialogs' and the credits' blur,
