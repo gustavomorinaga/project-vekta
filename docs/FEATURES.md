@@ -59,7 +59,7 @@ are off by default; display and input improvements may be on.
 | HUD size and position | the game's | `hud_size`, `hud_position` |
 | Crosshair size (the weapon crosshair alone, apart from the HUD size) | the game's | `crosshair_size` |
 | Presets: Original (PS3), Performance, Balanced, Quality | Custom when nothing matches | |
-| Keyboard and mouse: direct mouse look with its own sensitivity and invert, mouse in menus and dialogs | on | `mouse_yaw`, `mouse_pitch`, `mouse_invert`; keys in `kz1hd_keys.ini` (written on the first run; edit to remap); Windows, 2026-11-16 (maintainer): a real mouse in the PC page (click and hold, sliders), the menus, VICTORY and play |
+| Keyboard and mouse: direct mouse look with its own sensitivity and invert, mouse in menus and dialogs | on | `mouse_yaw`, `mouse_pitch`, `mouse_invert`; keys in `kz1hd_keys.ini` (written on the first run; edit to remap); 1, 2 and 3 take a weapon in hand (Linux, 2026-12-28: Level 11 with real key presses, against Q, with grenades, reloading, firing and zoomed; Windows and split screen not tried); Windows, 2026-11-16 (maintainer): a real mouse in the PC page (click and hold, sliders), the menus, VICTORY and play |
 | Controllers through SDL, with keyboard and mouse at the same time | merged | `controllers`; `PAD_MOUSE_STICK=1` puts the mouse on the right stick instead |
 | Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo) | auto | |
 | Sound output: stereo, 5.1, 7.1 | stereo | `speakers` |

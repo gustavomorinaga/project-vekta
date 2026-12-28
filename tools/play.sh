@@ -2,7 +2,7 @@
 # Plays the Killzone 1 HD port in a window (KZ_FULLSCREEN=1 for full screen).
 # Keyboard and mouse: WASD move, mouse aims (click in the window to capture it),
 # left button fires, right zooms, middle = secondary fire, wheel = sniper zoom,
-# E action, Q weapons, R reload, G grenade, Ctrl crouch, Shift sprint, X heat
+# E action, Q weapons (1, 2, 3 one of them), R reload, G grenade, Ctrl crouch, Shift sprint, X heat
 # vision, Tab objectives, Esc pause. The layout is kz1hd_keys.ini in the VFS
 # directory (written on the first run; edit it to remap, delete it for the
 # defaults); mouse sensitivity is in Pause > Controls > Advanced Settings. In
