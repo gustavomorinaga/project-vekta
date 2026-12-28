@@ -61,12 +61,14 @@ Windows. The levels are not yet each compared with reference footage of the PS3 
 |---|---|---|---|
 | **11 of 11 levels** played from start to end, Linux and Windows (2026-11-16) · [proof](docs/STATUS.md) | **60 fps** steady by default, game logic at 60 Hz (PS3: 30) · [proof](docs/HOW-IT-WORKS.md#frame-rate-above-30) | **0 game files** in the repository or the downloads · [proof](AGENTS.md#rules-for-everyone) | **5 to 30 minutes** for the first build, once · [proof](docs/INSTALL.md) |
 
-One row per setup. *Verified* means the maintainer ran it there; *implemented* means the code is in but not run there.
+One row per setup. *Verified* means the maintainer ran it there; *reported* means players ran it there and the
+maintainer has not; *implemented* means the code is in but not run there.
 The full dated table is [docs/STATUS.md](docs/STATUS.md).
 
 | Platform | How it runs | Renderer | State | Tested on |
 |---|---|---|---|---|
 | Linux x64 | native program | Vulkan | verified: the whole campaign (2026-11-16), 60 fps steady, about 131 to 134 fps in the 144 Hz mode | NVIDIA RTX 3070 Ti, the maintainer's machine |
+| Steam Deck (SteamOS) | native program, the Linux folder | Vulkan | reported by players: runs in Game Mode and Desktop Mode, 60 fps in Levels 1 and 2, 40 to 50 in Level 3 (2026-12-05); the rest of the campaign not reported yet ([installing on a Deck](docs/INSTALL.md#steam-deck)) | players' Steam Decks ([#209](https://github.com/gustavomorinaga/project-vekta/issues/209), [#213](https://github.com/gustavomorinaga/project-vekta/issues/213)); the maintainer has none |
 | Windows x64 | native exe | Vulkan | verified: the whole campaign (2026-11-16) | the maintainer's Windows machine |
 | Linux, Windows exe | Wine or Proton | Vulkan | verified, slower (about 100 fps in Level 7) | GE-Proton 11 |
 

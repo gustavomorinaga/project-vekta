@@ -53,6 +53,12 @@ is not needed at all ([INSTALL.md](INSTALL.md)).
 Yes, natively: the Linux folder (`./project-vekta`) or a build from source with `tools/install.sh`. The Windows
 program also runs under Wine and Proton, more slowly ([STATUS.md](STATUS.md)).
 
+## Does it run on the Steam Deck?
+
+Yes, players report that it does, in Game Mode and in Desktop Mode, with the same Linux folder: 60 frames per second in
+Levels 1 and 2, and 40 to 50 in Level 3. The rest of the campaign has not been reported yet, the maintainer has no Deck
+to test on, and Valve has not rated the port. How to install it there: [INSTALL.md](INSTALL.md#steam-deck).
+
 ## Can I install it from a game launcher?
 
 Yes: RecompLauncher and Quiver Launcher list the port, and both install the same release folders
