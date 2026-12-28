@@ -63,6 +63,7 @@
 #include "menu_front.h"  /* a dialog over the menu: the mouse drives only what is in front */
 #include "menu_hover.h"  /* when the pointer picks a row */
 #include "menu_scroll.h" /* where a long list stands under the mouse */
+#include "menu_option.h" /* an option's arrows, what the wheel moves */
 #include "route.h"
 #include "pc_deps.h"     /* which rows are in use */
 #include "trophies.h"    /* kz_notice_options, the Trophies page */
@@ -1827,9 +1828,9 @@ template <void (*F)(ppu_context*)> static void blocking(ppu_context* ctx)
 /* Option rows: gMenu:AddAttributeEdit(HD) (a value that cycles) and
  * AddAttributeSlider(HD), natives func_002750D8 / func_00275200 and
  * func_00275330 / func_00275460. A list places them in its rows, so their
- * own rectangle (+0x50) is the row. Click on a cycling value = right; the
- * wheel over either = left/right, except in a list that scrolls, where it
- * scrolls the list (box_wheel). */
+ * own rectangle (+0x50) is the row. Click on a cycling value's arrows = left /
+ * right; the wheel over a slider = left/right, over anything else in a list
+ * that scrolls it scrolls the list (menu_option.h). */
 template <void (*F)(ppu_context*), bool Slider> static void add_option(ppu_context* ctx)
 {
     F(ctx);
@@ -1843,6 +1844,19 @@ static const OptRow* option_at(float vx, float vy)
         if (o.w && rdf(o.w + 0x38) == 1.0f && vy >= rdf(o.w + 0x54) && vy < rdf(o.w + 0x5C)) return &o;
     }
     return nullptr;
+}
+
+/* The arrow of a cycling value at vx: -1 left, 1 right, 0 none, or none drawn
+ * (EnableToggle(FALSE): +0x250). The sides are the ones it is drawn from
+ * (+0x60, +0x68, moved by +0x98); +0x148 is the title, its length at +0x08. */
+static int option_arrow_at(uint32_t w, float vx)
+{
+    if (!vm_base[w + 0x250]) return 0;
+    const uint32_t title = rd32(w + 0x148);
+    const int align = title && rd32(title + 0x08) ? 1 : (int)rd32(w + 0x80);
+    const float dx = rdf(w + 0x98);
+    return menu_arrow_at(vx, rdf(w + 0x60) + dx, rdf(w + 0x68) + dx, rdf(w + 0x23C), align,
+                         rdf(KZ_GA(0x0025B460)), rdf(KZ_GA(0x0025B464)));   /* func_0025B480's gap and arrow width */
 }
 
 /* Neither the list nor the option in it has the row greyed out (menu_box.h). */
@@ -1971,9 +1985,10 @@ hovered:
     if ((pressed & 1) && (opt = option_at(vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
     else if ((pressed & 1) && box && box_row_at(box, vy) >= 0 && !menu_box_row_enabled(vm_base, box, box_row_at(box, vy))) s_goal = {};   /* a greyed list row: nothing */
     else if ((pressed & 1) && opt && !opt->slider) {
-        /* the row first, at once: the press goes to the selected row */
+        /* only its arrows change it; the row first, at once: the press goes to the selected row */
         if (box) { const int r = box_row_at(box, vy); if (r >= 0) box_pick(box, r, box_scroll(box)); }
-        pad_inject(0x0020, 2); s_goal = {};
+        if (const int a = option_arrow_at(opt->w, vx)) pad_inject(a > 0 ? 0x0020 : 0x0080, 2);
+        s_goal = {};
     }
     else if (pressed & 1) {   /* SDL_BUTTON_LMASK: X -- on an item, where there are items */
         Goal over = {};
@@ -1985,15 +2000,22 @@ hovered:
         drag_on = true;
     }
     else if (pressed & 4)   { pad_inject(0x2000, 2); s_goal = {}; }               /* SDL_BUTTON_RMASK: O */
-    else if (wheel && box && box_scroll_max(box) > 0.0f) box_wheel(box, vy, wheel);
-    else if (wheel && (opt = option_at(vx, vy)) && !option_enabled(opt)) {}   /* greyed out: nothing */
-    else if (wheel && opt) {   /* over an option: change it */
-        if (box) { const int r = box_row_at(box, vy); if (r >= 0) box_pick(box, r, box_scroll(box)); }
-        pad_inject(wheel > 0 ? 0x0020 : 0x0080, 2);
+    else if (wheel) {
+        static long long list_ms;   /* when the wheel last scrolled a list */
+        opt = option_at(vx, vy);
+        switch (menu_wheel_moves(opt && opt->slider && option_enabled(opt), opt != nullptr, box && box_scroll_max(box) > 0.0f, t - list_ms)) {
+        case MENU_WHEEL_LIST: box_wheel(box, vy, wheel); list_ms = t; break;
+        case MENU_WHEEL_SLIDER:
+            if (box) { const int r = box_row_at(box, vy); if (r >= 0) box_pick(box, r, box_scroll(box)); }
+            pad_inject(wheel > 0 ? 0x0020 : 0x0080, 2);
+            break;
+        case MENU_WHEEL_NOTHING: break;
+        case MENU_WHEEL_KEYS:   /* the live selection's own keys, else up/down */
+            pad_inject(!box && newest_live() ? joy_mask(wheel > 0 ? newest_live()->prev : newest_live()->next)
+                                             : (wheel > 0 ? 0x0010 : 0x0040), 2);
+            break;
+        }
     }
-    else if (wheel)         /* the live selection's own keys, else up/down */
-        pad_inject(!box && newest_live() ? joy_mask(wheel > 0 ? newest_live()->prev : newest_live()->next)
-                                            : (wheel > 0 ? 0x0010 : 0x0040), 2);
     else if ((b & 1) && drag_on) {   /* dragging: a step every 20 virtual units */
         const float d = (x - drag_x) * 512.0f / fw;
         if (d >= 20 || d <= -20) { pad_inject(d > 0 ? 0x0020 : 0x0080, 2); drag_x = x; }
