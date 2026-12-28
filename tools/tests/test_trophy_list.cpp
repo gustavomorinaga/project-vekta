@@ -69,7 +69,7 @@ int main()
     bool fit = true;
     for (const std::string& s : c) fit = fit && s.size() <= 1200;
     EXPECT(c.size() > 1 && fit, "the Lua comes in pieces that fit");
-    EXPECT(all.rfind("KZTRDATA = { n = 59, got = 3, title = 'TROPHIES  3 / 59' }\n", 0) == 0, "the header first");
+    EXPECT(all.rfind("KZTRDATA = { n = 59, got = 3, page = 'Trophies', title = 'TROPHIES  3 / 59' }\n", 0) == 0, "the header first");
     EXPECT(all.find("KZTRDATA[35] = { l = 'BRONZE   They\\'re On Our Side Now', v = '2026-11-26', d = 'Detail 34' }\n") !=
            std::string::npos, "row 35 (id 34), escaped");
     EXPECT(all.find("l = 'BRONZE   A|B;C'") != std::string::npos, "a row is text: its words kept as they are");
@@ -78,7 +78,7 @@ int main()
 
     const tl::Page none = tl::build({}, en, utc_day);
     const std::vector<std::string> cn = tl::lua_chunks(none, en, 1200);
-    EXPECT(cn.size() == 1 && cn[0] == "KZTRDATA = { n = 0, got = 0, title = 'TROPHIES', missing = 'Trophy set not found: "
+    EXPECT(cn.size() == 1 && cn[0] == "KZTRDATA = { n = 0, got = 0, page = 'Trophies', title = 'TROPHIES', missing = 'Trophy set not found: "
                                       "see GETTING-FILES' }\n", "no trophy set: no count, the message");
     const std::vector<std::string> cf = tl::lua_chunks(none, fr, 1200);
     EXPECT(cf[0].find("missing = 'Liste des troph\xE9""es introuvable : voir GETTING-FILES'") != std::string::npos,

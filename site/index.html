@@ -46,7 +46,7 @@
 <ol>
 <li><a href="#top" data-detail="Killzone HD: Unofficial PC Port (static recompilation)"><span class="mi-n">01</span><span class="mi-l">Home</span></a></li>
 <li><a href="#shots" data-detail="19 screenshots of the port running the developer&#x27;s own copy of the game."><span class="mi-n">02</span><span class="mi-l">Screens</span></a></li>
-<li><a href="#status" data-detail="Status: Playable. 19 game features and 32 PC features, from the project&#x27;s records."><span class="mi-n">03</span><span class="mi-l">Status</span></a></li>
+<li><a href="#status" data-detail="Status: Playable. 19 game features and 34 PC features, from the project&#x27;s records."><span class="mi-n">03</span><span class="mi-l">Status</span></a></li>
 <li><a href="#news" data-detail="The newest release notes, newest first."><span class="mi-n">04</span><span class="mi-l">News</span></a></li>
 <li><a href="#progress" data-detail="The newest changelog items and the objectives still open. About 65 % of Killzone HD is done."><span class="mi-n">05</span><span class="mi-l">Progress</span></a></li>
 <li><a href="#install" data-detail="The setup program or the release folders: they check your own copy and build the port on your PC."><span class="mi-n">06</span><span class="mi-l">Install</span></a></li>
@@ -96,9 +96,9 @@
 </section>
 <section id="status" class="sec" aria-labelledby="h-status">
 <h2 id="h-status">Status</h2>
-<p class="lede">Status: Playable. 19 game features and 32 PC features, from the project&#x27;s records.</p>
+<p class="lede">Status: Playable. 19 game features and 34 PC features, from the project&#x27;s records.</p>
 <h3>Status: Playable</h3>
-<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 32 PC features</p>
+<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 34 PC features</p>
 <p>The same data as <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/FEATURES.md">FEATURES.md</a>, where every row has its evidence. <em>Works</em> is claimed only with a recorded result, on the maintainer's machine (Linux x64, RTX 3070 Ti) unless a row says otherwise.</p>
 <ul class="portal">
 <li class="row"><span class="thumb tb-ok" aria-hidden="true">OK</span><div class="rt"><b>Boot and menus</b><span class="blurb">every run since 2026-10-14</span></div><div class="stats"><span class="st st-ok">Works</span></div></li>
@@ -184,7 +184,7 @@
 <caption class="vh">Languages: the PS3 game feature by feature</caption>
 <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Feature</th><th role="columnheader" scope="col">On the PS3</th><th role="columnheader" scope="col">In the port</th><th role="columnheader" scope="col">State</th></tr></thead>
 <tbody role="rowgroup">
-<tr role="row"><th role="rowheader" scope="row">Voice, subtitles, menus</th><td role="cell" data-label="On the PS3">English, French, Spanish in the US edition; the European edition adds German, Italian and Dutch (by console language)</td><td role="cell" data-label="In the port">chosen on the PC page (English, French, Spanish) or by the system&#x27;s language</td><td role="cell" data-label="State"><span class="st st-ok">Works</span></td></tr>
+<tr role="row"><th role="rowheader" scope="row">Voice, subtitles, menus</th><td role="cell" data-label="On the PS3">English, French, Spanish in the US edition; the European edition adds German, Italian and Dutch (by console language)</td><td role="cell" data-label="In the port">chosen on the PC page, one each, or by the system&#x27;s language</td><td role="cell" data-label="State"><span class="st st-ok">Works</span></td></tr>
 </tbody></table></div>
 </details>
 <details><summary>Trophies</summary>
@@ -212,8 +212,8 @@
 </tbody></table></div>
 </details>
 <h4>What the port adds</h4>
-<p>32 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
-<details><summary>All 32 PC features</summary>
+<p>34 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
+<details><summary>All 34 PC features</summary>
 <div class="tw"><table role="table">
 <caption class="vh">The PC features</caption>
 <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Feature</th><th role="columnheader" scope="col">Default</th><th role="columnheader" scope="col">Where it is set</th></tr></thead>
@@ -237,7 +237,9 @@
 <tr role="row"><th role="rowheader" scope="row">Controllers through SDL, with keyboard and mouse at the same time</th><td role="cell" data-label="Default">merged</td><td role="cell" data-label="Where it is set"><code>controllers</code>; <code>PAD_MOUSE_STICK=1</code> puts the mouse on the right stick instead</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo)</th><td role="cell" data-label="Default">auto</td><td role="cell" data-label="Where it is set"></td></tr>
 <tr role="row"><th role="rowheader" scope="row">Sound output: stereo, 5.1, 7.1</th><td role="cell" data-label="Default">stereo</td><td role="cell" data-label="Where it is set"><code>speakers</code></td></tr>
-<tr role="row"><th role="rowheader" scope="row">Language: system, English (US, UK), French, Spanish</th><td role="cell" data-label="Default">system</td><td role="cell" data-label="Where it is set"><code>language</code>; system follows the PC&#x27;s language, also to the European edition&#x27;s German, Italian and Dutch</td></tr>
+<tr role="row"><th role="rowheader" scope="row">Menu language: system, or one your copy has</th><td role="cell" data-label="Default">system</td><td role="cell" data-label="Where it is set"><code>language</code>; system follows the PC&#x27;s language; English (US, UK), French, Spanish, and German, Italian and Dutch in the European edition</td></tr>
+<tr role="row"><th role="rowheader" scope="row">Voice language: same as the menus, or one your copy has</th><td role="cell" data-label="Default">same as the menus</td><td role="cell" data-label="Where it is set"><code>voice_language</code>; speech in the levels and the movies</td></tr>
+<tr role="row"><th role="rowheader" scope="row">Subtitle language: same as the voices, or one your copy has</th><td role="cell" data-label="Default">same as the voices</td><td role="cell" data-label="Where it is set"><code>subtitle_language</code>; levels, radio messages and movies</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Effects Style</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set">Sets Foliage, Muzzle Flash, Eye and Lamp Glow and Reflections together, to PS3 or PS2 Style; Custom when they differ. Muzzle Flash and Eye and Lamp Glow follow at the next start.</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Foliage</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set"><code>foliage = ps2</code>: distant bushes keep their leaves, as on the PS2; applies at once (ps3recomp patch 2121; Level 1 and Level 3&#x27;s park, 2026-12-22)</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Muzzle Flash</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set"><code>muzzle_flash = ps2</code> makes the PS2 game&#x27;s flashes from the HD data, in memory, gives tracers their 30 Hz length at any rate, and brings back the sparks of bullets on barbed wire. See <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/BUILDING.md">BUILDING.md</a> for the weapons it covers.</td></tr>
@@ -273,6 +275,7 @@
 <h3>Unreleased</h3>
 <p class="meta">not released yet</p>
 <ul class="rlist">
+<li><span class="kind">Added</span>A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle Language) and in the launchers: play with English voices and French subtitles, for example. Each list shows the languages your copy has, now also German, Italian and Dutch in the European edition. If you had chosen a language, it stays the language of all three until you change one. No restart is needed: the menus change at once, the subtitles when you close the menu, and the voices with the next level (or Restart) and the next movie.</li>
 <li><span class="kind">Added</span>The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They are <code>WEAPON1</code>, <code>WEAPON2</code> and <code>WEAPON3</code> in <code>kz1hd_keys.ini</code>.</li>
 <li><span class="kind">Added</span>One option for any copy of the game: <code>--copy PATH [--rap FILE]</code> (<code>firstrun.py</code>, the launchers) says what you pointed at (the game in your RPCS3, an installed folder, the Trilogy or European disc&#x27;s folder or package, a PlayStation Store <code>.pkg</code> with its <code>.rap</code>, a decrypted disc image <code>.iso</code>, decrypted files) and prepares it. Store packages and disc images no longer need RPCS3 installed beforehand or the image opened by hand, and a copy on a USB drive or a mounted image is copied in first; anything else gets one sentence saying what to point at (<code>tools/release/intake.py</code>, <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/GETTING-FILES.md#which-copy-to-point-at">docs/GETTING-FILES.md</a>). Tried with real copies on Windows and Linux; a US Store package and an original encrypted image are not tried yet.</li>
 <li><span class="kind">Added</span>The PC exam before every install (<code>tools/release/precheck.py</code>): in a few seconds and before any download it checks the install folder (<code>[ ] ;</code>, OneDrive, a removable drive), the free space for your copy, the memory per build job, the processor (x86-64-v3), the Vulkan driver, on Windows Microsoft&#x27;s Visual C++ runtime that RPCS3 needs and how RPCS3&#x27;s download will be unpacked, on Linux Python 3.10 and SDL2, and, only after Install and when a download is needed, whether GitHub answers. Each problem comes with one sentence that says what to do. It runs by itself whichever way you install: its warnings are on the screen before Install, and a failed item stops the install there with its fix (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/TROUBLESHOOTING.md">docs/TROUBLESHOOTING.md</a>).</li>
@@ -280,9 +283,8 @@
 <li><span class="kind">Added</span>CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container (with the system&#x27;s clang, and with the pinned Zig the Linux folder builds with) and on Windows on another drive: everything but the final link, from a stand-in lift (<code>tools/stub_lift.py</code>, <code>tools/hostile-path-build.sh</code>; <code>KZ_NO_LINK=1</code> in <code>tools/kzbuild.py</code>).</li>
 <li><span class="kind">Added</span><code>tools/install-matrix.py</code>: every accepted copy form through a clean install of a release candidate, in Linux containers and a Windows virtual machine: the one question as the doors ask it, then the install up to the end of the compile; a new release gate (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/RELEASE-CRITERIA.md">docs/RELEASE-CRITERIA.md</a>).</li>
 <li><span class="kind">Added</span>Windows: the <code>[perf]</code> report (<code>KZ_PERF_EVERY</code>, route replays) now has the CPU use of each thread and the memory line, as on Linux. Making the report no longer holds up the frame being drawn (docs/dev/measuring.md).</li>
-<li><span class="kind">Added</span><code>tools/perf/presentmon_csv.py</code>: Windows frame times measured from outside the game with PresentMon (downloaded from its own page, not shipped with the port), read by <code>tools/perf/frametimes.py</code> (docs/dev/measuring.md).</li>
 </ul>
-<p class="small">And 51 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+<p class="small">And 52 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
 <article class="rel">
 <h3>0.8.2</h3>
@@ -322,6 +324,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They...</span></li>
 <li><time>next</time><span><b>Unreleased</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
@@ -329,7 +332,6 @@
 <li><time>next</time><span><b>Unreleased</b> CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container (with the...</span></li>
 <li><time>next</time><span><b>Unreleased</b> tools/install-matrix.py: every accepted copy form through a clean install of a release candidate, in Linux containers...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Windows: the [perf] report (KZ_PERF_EVERY, route replays) now has the CPU use of each thread and the memory line, as...</span></li>
-<li><time>next</time><span><b>Unreleased</b> tools/perf/presentmon_csv.py: Windows frame times measured from outside the game with PresentMon (downloaded from its...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -440,8 +442,8 @@ tools/install.sh</pre>
 <section id="about" class="sec" aria-labelledby="h-about">
 <h2 id="h-about">About</h2>
 <p class="lede">Built on ps3recomp v0.20.0: PPU and SPU code lifted to C++, the RSX command stream replayed on Vulkan.</p>
-<p class="meta">how it works · ps3recomp v0.20.0 · 209 patches</p>
-<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.20.0 with 209 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
+<p class="meta">how it works · ps3recomp v0.20.0 · 210 patches</p>
+<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.20.0 with 210 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
 <p>It follows <a href="https://github.com/undecuple/project-helghast">Project Helghast</a> and <a href="https://github.com/undecuple/project-pyrrhus">Project Pyrrhus</a>, the same method applied to Killzone 3 and Killzone 2, and reuses their general runtime work. About <strong>65 %</strong> of Killzone HD is done, and 43 % of the whole trilogy plan; what comes next: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/ROADMAP.md">the roadmap</a>.</p>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/HOW-IT-WORKS.md">The technical overview<span aria-hidden="true"> &gt;</span></a></p>
 </section>

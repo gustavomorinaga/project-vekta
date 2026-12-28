@@ -59,8 +59,9 @@ One group per class. `u32 size` then a header block of that size:
 | per object | `u32 data size, u32 unknown`, then 16-byte GUID if has GUID, then `u32, u32` stream location if has stream, then an extra `u32 start, u32 end` pair for classes the engine flags with 0x8000000 (seen only on `WeaponPickupResource` and `WeaponModelSetResource`) |
 | zero padding | so object data starts 16-aligned |
 
-Then each object's data: 16-aligned, `data size` bytes. The engine creates
-the class by name (`0xa744c`, RTTI factory) and calls its virtual
+Then each object's data: 16-aligned, `data size` bytes: a u32 length per list property, then the properties in the
+schema's order, a `BOOL` as one byte and every 4-byte value 4-aligned (checked on the `AITalkState` classes).
+The engine creates the class by name (`0xa744c`, RTTI factory) and calls its virtual
 `Deserialize` (vtable slot 0x18) on the bytes, so payload layout is per class.
 
 Property type tags: `BOOL FLOA CORE STR INT UINT PATH RGBA MPRJ FVC2 FVC3 BBOX
@@ -456,6 +457,17 @@ Third-person animations used: `crouch_combat_zero_heading`, `stand_fire_zero`,
   `localized/english/level_01_1/sanchez_4593` = `LocalCache.PS3/<that>.snz`. The scripts'
   `dialogueStruct` maps a dialogue id (`01_01_San_1`) to speaker + talk state;
   `StartDialogue` finds the speaker (`gAIManager:FindIndividual`) and calls `AddTalkState`.
+- The names are the same in every language (2,229 lines in English, French and Spanish, US data, 2026-12-28), so a
+  line's name is the key to swap its subtitle: `KZ_SUBTITLE_PACK` (`port/kz1hd/subtitle_pack.h`).
+- `RadioMessage` objects, in the same `Custom.<Language>.*` lumps, are the other lines with a subtitle: 149 per
+  language (US data, 2026-12-28), names again the same in every language. Unlike the talk states they start without a
+  list length; in memory the subtitle is at `+0x18` and the sound at `+0x1C` (vtable `0x56AB70`).
+- `$Language$` in a lump's name is replaced in one place, `GamePlayInfo::QueueLump` (`0x20B7BC`). The combat shouts
+  are the lumps `EntitySound.*.<Language>`, found by `EntityResource_FindSounds` (`0x1EFCE4`); `native_ppu/voice.cpp`
+  gives both the voices' language.
+- Movies: `Movies/<Level>/<movie>.tts` is one text file for all languages, `start,end,NTP <line name>|comment` per
+  line; the text shown is the subtitle of that `AITalkState`, from the lump `Custom.<Language>.Cutscenes`
+  (`Subtitles_Parse`, `0x2BC770`), where `|` breaks the line.
 - `Font` objects (`interstate12`...) hold glyph metrics only: 96 records of
   `u32 0, u16 x, u16 y, u8 width, u8 height, u16 0` into a 256-wide atlas (rows of 28 px), then
   `u32 count` kerning pairs `u16 left, u16 right, i16 adjust`. No glyph image was found in them

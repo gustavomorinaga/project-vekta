@@ -64,7 +64,11 @@
 #include "route.h"
 #include "pc_deps.h"     /* which rows are in use */
 #include "trophies.h"    /* kz_notice_options, the Trophies page */
+#include "cellSysutil.h" /* ps3_sysutil_set_language (patch 5004) */
 #include "trophy_list.h" /* the Trophies page's words */
+#include "ui_text.h"     /* the PC page's texts by language */
+#include "languages.h"   /* the menu, voice and subtitle languages */
+#include "languages_api.h"
 #include "res_list.h"    /* the sizes the Resolution row offers */
 #include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
 #include "sys_info.h"    /* kz_sys_pair: the session header's settings line */
@@ -207,9 +211,16 @@ static void ini_save(void)
  *   speakers   = 2 | 6 | 8   (stereo, 5.1 or 7.1: the device the sound goes to, and what
  *                             the game is told it plays to, so its own mixer fills the
  *                             surround channels; at the next start, PS3RECOMP_AUDIO_CHANNELS)
- *   language   = system | en | en-gb | fr | es   (voices, subtitles and menus: the console
- *                             language the game is told, PS3_LANG; system = the host's, and
- *                             English for a language the game does not have)
+ *   language   = system | en | en-gb | fr | es | de | it | nl   (the menus, objectives and tutorials, and
+ *                             the voices and subtitles that follow them: the console language
+ *                             the game is told, PS3_LANG; system = the host's, and English for
+ *                             a language the game does not have)
+ *   voice_language    = menus | en | fr | es | de | it | nl   (ENHANCEMENT: the voices, in the
+ *                             levels and the movies; menus: as language. KZ_VOICE_LANGUAGE)
+ *   subtitle_language = voices | en | fr | es | de | it | nl   (ENHANCEMENT: the subtitles;
+ *                             voices: as the voices. KZ_SUBTITLE_LANGUAGE. On the page the menus
+ *                             change at once, the subtitles when the menu closes, the voices with
+ *                             the next level or movie; it lists what the copy holds, languages.h)
  *   reflex     = off | on | boost   (NVIDIA Reflex, VK_NV_low_latency2: the game's thread
  *                             waits after each flip until the driver wants the next frame;
  *                             boost also keeps the GPU's clocks up. PS3RECOMP_VK_REFLEX,
@@ -238,6 +249,7 @@ static const struct { const char* key; const char* def; } kVideo[] = {
     { "overlay", "off" }, { "widescreen", "on" }, { "aspect", "auto" }, { "field_of_view", "87" }, { "weapon_fov", "87" },
     { "hud_size", "1" }, { "hud_position", "1" }, { "crosshair_size", "1" }, { "intro", "on" }, { "anisotropic", "game" },
     { "upscaler", "linear" }, { "sharpness", "0.2" }, { "temporal", "off" }, { "speakers", "2" }, { "language", "system" },
+    { "voice_language", "menus" }, { "subtitle_language", "voices" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
     { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
 };
@@ -434,6 +446,8 @@ extern "C" void kz_pc_settings_env(void)
       } }
     setenv("PS3RECOMP_AUDIO_CHANNELS", s_ini["speakers"].c_str(), 0);
     if (s_ini["language"] != "system") setenv("PS3_LANG", s_ini["language"].c_str(), 0);
+    if (const char* g = lang::game_name(s_ini["voice_language"])) setenv("KZ_VOICE_LANGUAGE", g, 0);
+    if (const char* g = lang::game_name(s_ini["subtitle_language"])) setenv("KZ_SUBTITLE_LANGUAGE", g, 0);
     setenv("PS3RECOMP_VK_REFLEX", s_ini["reflex"] == "boost" ? "2" : s_ini["reflex"] == "on" ? "1" : "0", 0);
     post_load();
     setenv("PS3RECOMP_MB_ON", kz_post_pct[KZ_POST_MOTION_BLUR] > 0 ? "1" : "0", 0);   /* KZ_MOTION_BLUR=0 (jm.c) wins */
@@ -779,12 +793,71 @@ static void get_speakers(ppu_context* c) { attr_log("get_speakers", c); int i = 
     wrf((uint32_t)c->gpr[4], (float)i); }
 static void set_speakers(ppu_context* c) { attr_log("set_speakers", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["speakers"] = kSpeakers[std::clamp((int)lroundf(in_f(c)), 0, 2)]; ini_write(); }
-static const char* const kLanguages[] = { "system", "en", "en-gb", "fr", "es" };
-static void get_language(ppu_context* c) { attr_log("get_language", c); int i = 0;
-    for (int k = 0; k < 5; k++) if (s_ini["language"] == kLanguages[k]) i = k;
-    wrf((uint32_t)c->gpr[4], (float)i); }
-static void set_language(ppu_context* c) { attr_log("set_language", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["language"] = kLanguages[std::clamp((int)lroundf(in_f(c)), 0, 4)]; ini_write(); }
+/* The page's texts in the menus' language (ui_text.tsv), ready for the script's strings. */
+static int ui_column(void)
+{
+    const char* env = getenv("PS3_LANG");   /* a user's own wins until the page changes the language */
+    static const std::string at_start = env ? env : "";
+    static const std::string ini_at_start = s_ini["language"];
+    return ui::column(s_ini["language"] == ini_at_start ? at_start.c_str() : s_ini["language"].c_str());
+}
+static std::string U(const char* en) { return ui::text(en, ui_column()); }
+static std::string UL(const char* en) { return ui::list(en, ui_column()); }
+/* The language rows (languages.h): made once, with what the file named at the start. */
+static const lang::Row& language_row(const char* key)
+{
+    static const auto speech = [](const char* g) { return kz_language_speech(g); };
+    static const lang::Row menus = lang::row("system", UI_NAME("System"), true, s_ini["language"], [](const char* g) { return kz_language_menus(g); });
+    static const lang::Row voices = lang::row("menus", UI_NAME("Same as Menus"), false, s_ini["voice_language"], speech);
+    static const lang::Row subs = lang::row("voices", UI_NAME("Same as Voices"), false, s_ini["subtitle_language"], speech);
+    return *key == 'l' ? menus : *key == 'v' ? voices : subs;
+}
+/* The menus in the language of the file, at once: KZLocalizer::SetLanguageName (func_00242D90: the localizer, a C
+ * text) reads every text table in memory again, as the game's own Language screen has it do. Texts already laid out
+ * (the page's title and lists, a tutorial on the screen) stay until they are made again. The console's language and
+ * the trophies' go along (patch 5004). */
+static void menu_language_apply(ppu_context* c)
+{
+    const std::string& ini = s_ini["language"];
+    const lang::Language* l = nullptr;
+    for (const lang::Language& e : lang::kLanguages) if (ini == e.ini) l = &e;
+    const char* code = l ? l->ini : "";   /* system: the trophies in English, as at a start with it */
+    const char* name = lang::system_name(ps3_sysutil_set_language(code));
+    if (!kz_language_menus(name)) name = "English";
+    kz_trophy_language(code);
+    const uint32_t game = rd32(0x00828734);
+    if (!game) return;
+    const uint32_t text = (uint32_t)((c->gpr[1] - 0x4000) & ~0xFull) + 0x400;   /* above the callee's frames (lua_run) */
+    memcpy(vm_base + text, name, strlen(name) + 1);
+    guest(c, func_00242D90, game + 0xC4, text);
+    fprintf(stderr, "[kz] menus: %s\n", name);
+}
+static void get_language_key(ppu_context* c, const char* key) { attr_log(key, c); wrf((uint32_t)c->gpr[4], (float)language_row(key).index(s_ini[key])); }
+static void set_language_key(ppu_context* c, const char* key) { attr_log(key, c); if ((int32_t)c->gpr[5] != 2) return;
+    const lang::Row& r = language_row(key);
+    const std::string v = r.ini[std::clamp((int)lroundf(in_f(c)), 0, (int)r.ini.size() - 1)];
+    if (s_ini[key] == v) return;
+    s_ini[key] = v; ini_write();
+    if (*key == 'l') menu_language_apply(c);
+    else if (*key == 'v') kz_voice_language_set(lang::game_name(v));   /* the next level load, the next movie */
+    else kz_subtitle_language_set(lang::game_name(v)); }              /* when the menu closes (subtitle.cpp) */
+static void get_language(ppu_context* c) { get_language_key(c, "language"); }
+static void set_language(ppu_context* c) { set_language_key(c, "language"); }
+static void get_voice_language(ppu_context* c) { get_language_key(c, "voice_language"); }
+static void set_voice_language(ppu_context* c) { set_language_key(c, "voice_language"); }
+static void get_sub_language(ppu_context* c) { get_language_key(c, "subtitle_language"); }
+static void set_sub_language(ppu_context* c) { set_language_key(c, "subtitle_language"); }
+/* "0.0;1.0|System;English (US)": a language row's values for the script. The first label is a text of the page. */
+static std::string language_values(const char* key)
+{
+    const lang::Row& r = language_row(key);
+    std::string v, l;
+    for (size_t i = 0; i < r.ini.size(); i++) {
+        v += (i ? ";" : "") + std::to_string(i) + ".0";
+        l += (i ? ";" : "") + U(r.label[i].c_str());
+    }
+    return v + "|" + l;
+}
 static const char* const kReflex[] = { "off", "on", "boost" };
 static void get_reflex(ppu_context* c) { attr_log("get_reflex", c); int i = 0;
     for (int k = 0; k < 3; k++) if (s_ini["reflex"] == kReflex[k]) i = k;
@@ -1004,7 +1077,7 @@ static unsigned s_nopts;
  * mask, a write is the menu saying it has applied it (s_deps_dirty: a setting
  * a row depends on changed, the menu should look again; lua_binding). The PC
  * screen's row of each PC_DEP_* bit: */
-static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 30 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
+static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 32 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
 static unsigned deps_mask(void)
 {
     const pc_deps_in in = { s_ini["display"].c_str(), s_ini["widescreen"].c_str(), s_ini["upscaler"].c_str(),
@@ -1093,6 +1166,8 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "Glow",                  kFloatVtbl, get_glow,    set_glow },
         { kSysClass, "Speakers",              kFloatVtbl, get_speakers, set_speakers },
         { kSysClass, "Language",              kFloatVtbl, get_language, set_language },
+        { kSysClass, "VoiceLanguage",         kFloatVtbl, get_voice_language, set_voice_language },
+        { kSysClass, "SubtitleLanguage",      kFloatVtbl, get_sub_language, set_sub_language },
         { kSysClass, "Reflex",                kFloatVtbl, get_reflex,  set_reflex },
         { kSysClass, "Preset",                kFloatVtbl, get_preset,  set_preset },
         { kSysClass, "Deps",                  kFloatVtbl, get_deps,    set_deps },
@@ -1140,17 +1215,21 @@ static std::string kz_lua(void)
     /* the upscalers this build lacks are named so (their rows still store the choice), and one that applies only at
      * the next start (not the one the game started with; DLSS's device extensions are chosen then) */
     const int tb = rsx_vulkan_temporal_built();
-    const std::string fs = !(tb & 1) ? "FSR 3.1 (not built) " : rsx_vulkan_temporal_live(2) ? "FSR 3.1 " : "FSR 3.1 (on restart) ";
-    const std::string dl = !(tb & 2) ? "DLSS (not built) " : rsx_vulkan_temporal_live(1) ? "DLSS " : "DLSS (on restart) ";
-    const std::string tl = fs + "Quality;" + fs + "Balanced;" + fs + "Performance;" + fs + "Native AA;" +
-                           dl + "Quality;" + dl + "Balanced;" + dl + "Performance;" + (tb & 2 ? "DLAA" : "DLAA (not built)");
+    const std::string nb = " (" + U("not built") + ")", rs = " (" + U("on restart") + ")", nl = " (" + U("next level") + ")";
+    const std::string fs = "FSR 3.1" + (!(tb & 1) ? nb : rsx_vulkan_temporal_live(2) ? "" : rs) + " ";
+    const std::string dl = "DLSS" + (!(tb & 2) ? nb : rsx_vulkan_temporal_live(1) ? "" : rs) + " ";
+    const std::string qu = U("Quality") + ";", ba = U("Balanced") + ";", pe = U("Performance") + ";";
+    const std::string tl = fs + qu + fs + ba + fs + pe + fs + U("Native AA") + ";" +
+                           dl + qu + dl + ba + dl + pe + "DLAA" + (tb & 2 ? "" : nb);
     /* the post strengths' rows (post.h): 0 % to 100 %, 100 the game's */
     std::string kPct, kPctL;
     for (int r = 0; r <= 10; r++) {
         kPct += (r ? ";" : "") + std::to_string(r) + ".0";
-        kPctL += (r ? ";" : "") + std::to_string(r * 10) + (r == 10 ? "% (Original)" : "%");
+        kPctL += (r ? ";" : "") + std::to_string(r * 10) + (r == 10 ? "% (" + U("Original") + ")" : "%");
     }
     kPct += "|" + kPctL;
+    const std::string og = "87 (" + U("Original") + ")";
+    const std::string st = UL("PS3 Style;PS2 Style");
     /* the rows that depend on another (pc_deps.h), by PC_DEP_* bit, highest first */
     std::string dep_bits, dep_rows;
     for (int k = PC_DEP_COUNT - 1; k >= 0; k--) {
@@ -1180,46 +1259,48 @@ static std::string kz_lua(void)
     " KZPCROWS = function(b)\n"
     "  KZPCB = b KZPCW = {}\n"
     "  local p = gGameSystem\n"
-    "  KZPCR(0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Preset|0.0;1.0;2.0;3.0;4.0|Custom;Original (PS3);Performance;Balanced;Quality', 'Preset'))\n"
-    "  KZPCR(1, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Display|0.0;1.0;2.0|Window;Borderless;Fullscreen', 'Display Mode'))\n"
-    "  KZPCR(2, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Resolution|" + rv + "|" + rl + "', 'Resolution'))\n"
-    "  KZPCR(3, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Widescreen|true;false|$Conditions.On$;$Conditions.Off$', 'Widescreen'))\n"
-    "  KZPCR(4, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Aspect|0.0;1.0;2.0;3.0;4.0;5.0|Auto (Window);4:3;16:10;16:9;21:9;32:9', 'Aspect Ratio'))\n"
-    "  KZPCR(5, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|87 (Original);70;75;80;85;90;95;100;105;110;115;120', 'Field of View'))\n"
-    "  KZPCR(6, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.WeaponFOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|87 (Original);70;75;80;85;90;95;100;105;110;115;120', 'Weapon Field of View'))\n"
-    "  KZPCR(7, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDPosition', 'HUD Position'))\n"
-    "  KZPCR(8, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDSize', 'HUD Size'))\n"
-    "  KZPCR(9, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.CrosshairSize', 'Crosshair Size'))\n"
-    "  KZPCR(10, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VSync|0.0;1.0;2.0;3.0|On;Off;Adaptive;FIFO (VRR)', 'V-Sync'))\n"
-    "  KZPCR(11, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FrameRate|0.0;1.0;2.0;3.0;4.0;5.0;6.0|30;60;120;144;165;240;Unlimited', 'Frame Rate Limit'))\n"
-    "  KZPCR(12, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflex|0.0;1.0;2.0|$Conditions.Off$;$Conditions.On$;On + Boost', '" +
-        std::string(rsx_vulkan_reflex_available() ? "NVIDIA Reflex" : "NVIDIA Reflex (not available)") + "'))\n"
-    "  KZPCR(13, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Controllers|0.0;1.0|Any is Player 1;One per Player', 'Controllers'))\n"
-    "  KZPCR(14, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Scale|0.0;1.0;2.0;3.0;4.0|50%;75%;100%;150%;200%', 'Internal Resolution'))\n"
-    "  KZPCR(15, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Anisotropic|0.0;1.0;2.0;3.0;4.0;5.0|Original;Off;2x;4x;8x;16x', 'Anisotropic Filtering'))\n"
-    "  KZPCR(16, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Upscaler|0.0;1.0|Bilinear;AMD FSR 1', 'Upscaling'))\n"
-    "  KZPCR(17, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.Sharpness', 'FSR Sharpness'))\n"
+    "  KZPCR(0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Preset|0.0;1.0;2.0;3.0;4.0|" + U("Custom") + ";" + U("Original") + " (PS3);" + UL("Performance;Balanced;Quality") + "', '" + U("Preset") + "'))\n"
+    "  KZPCR(1, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Display|0.0;1.0;2.0|" + UL("Window;Borderless;Fullscreen") + "', '" + U("Display Mode") + "'))\n"
+    "  KZPCR(2, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Resolution|" + rv + "|" + rl + "', '" + U("Resolution") + "'))\n"
+    "  KZPCR(3, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Widescreen|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Widescreen") + "'))\n"
+    "  KZPCR(4, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Aspect|0.0;1.0;2.0;3.0;4.0;5.0|" + U("Auto (Window)") + ";4:3;16:10;16:9;21:9;32:9', '" + U("Aspect Ratio") + "'))\n"
+    "  KZPCR(5, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|" + og + ";70;75;80;85;90;95;100;105;110;115;120', '" + U("Field of View") + "'))\n"
+    "  KZPCR(6, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.WeaponFOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|" + og + ";70;75;80;85;90;95;100;105;110;115;120', '" + U("Weapon Field of View") + "'))\n"
+    "  KZPCR(7, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDPosition', '" + U("HUD Position") + "'))\n"
+    "  KZPCR(8, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDSize', '" + U("HUD Size") + "'))\n"
+    "  KZPCR(9, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.CrosshairSize', '" + U("Crosshair Size") + "'))\n"
+    "  KZPCR(10, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VSync|0.0;1.0;2.0;3.0|$Conditions.On$;$Conditions.Off$;" + UL("Adaptive;FIFO (VRR)") + "', '" + U("V-Sync") + "'))\n"
+    "  KZPCR(11, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FrameRate|0.0;1.0;2.0;3.0;4.0;5.0;6.0|30;60;120;144;165;240;" + U("Unlimited") + "', '" + U("Frame Rate Limit") + "'))\n"
+    "  KZPCR(12, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflex|0.0;1.0;2.0|$Conditions.Off$;$Conditions.On$;" + U("On + Boost") + "', '" + std::string("NVIDIA Reflex") +
+        (rsx_vulkan_reflex_available() ? "" : " (" + U("not available") + ")") + "'))\n"
+    "  KZPCR(13, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Controllers|0.0;1.0|" + UL("Any is Player 1;One per Player") + "', '" + U("Controllers") + "'))\n"
+    "  KZPCR(14, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Scale|0.0;1.0;2.0;3.0;4.0|50%;75%;100%;150%;200%', '" + U("Internal Resolution") + "'))\n"
+    "  KZPCR(15, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Anisotropic|0.0;1.0;2.0;3.0;4.0;5.0|" + U("Original") + ";$Conditions.Off$;2x;4x;8x;16x', '" + U("Anisotropic Filtering") + "'))\n"
+    "  KZPCR(16, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Upscaler|0.0;1.0|" + U("Bilinear") + ";AMD FSR 1', '" + U("Upscaling") + "'))\n"
+    "  KZPCR(17, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.Sharpness', '" + U("FSR Sharpness") + "'))\n"
     "  KZPCR(18, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Temporal|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0|"
-        "$Conditions.Off$;" + tl + "', 'Temporal Upscaler'))\n"
-    "  KZPCR(19, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.AntiAliasing|0.0;1.0|Original (MLAA);$Conditions.Off$', 'Anti-aliasing'))\n"
-    "  KZPCR(20, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MotionBlur|" + kPct + "', 'Motion Blur'))\n"
-    "  KZPCR(21, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FilmGrain|" + kPct + "', 'Film Grain'))\n"
-    "  KZPCR(22, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Glow|" + kPct + "', 'Glow'))\n"
-    "  KZPCR(23, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MouseYaw', 'Mouse Left/Right Sensitivity'))\n"
-    "  KZPCR(24, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', 'Mouse Up/Down Sensitivity'))\n"
-    "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', 'Mouse Invert Look'))\n"
-    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|Stereo;5.1;7.1', 'Audio Output (on restart)'))\n"
-    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|0.0;1.0;2.0;3.0;4.0|System;English (US);English (UK);French;Spanish', 'Language (on restart)'))\n"
-    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', 'Opening Movie (on restart)'))\n"
-    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Notices'))\n"
-    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Sound'))\n"
-    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|Custom;PS3 Style;PS2 Style', 'Effects Style (on restart)'))\n"
-    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|PS3 Style;PS2 Style', 'Foliage'))\n"
-    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|PS3 Style;PS2 Style', 'Muzzle Flash (on restart)'))\n"
-    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|PS3 Style;PS2 Style', 'Eye and Lamp Glow (on restart)'))\n"
-    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|PS3 Style;PS2 Style', 'Reflections'))\n"
+        "$Conditions.Off$;" + tl + "', '" + U("Temporal Upscaler") + "'))\n"
+    "  KZPCR(19, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.AntiAliasing|0.0;1.0|" + U("Original") + " (MLAA);$Conditions.Off$', '" + U("Anti-aliasing") + "'))\n"
+    "  KZPCR(20, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MotionBlur|" + kPct + "', '" + U("Motion Blur") + "'))\n"
+    "  KZPCR(21, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FilmGrain|" + kPct + "', '" + U("Film Grain") + "'))\n"
+    "  KZPCR(22, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Glow|" + kPct + "', '" + U("Glow") + "'))\n"
+    "  KZPCR(23, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MouseYaw', '" + U("Mouse Left/Right Sensitivity") + "'))\n"
+    "  KZPCR(24, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
+    "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
+    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
+    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
+    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
+    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
+    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
+    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|Off;MangoHUD', 'Performance Overlay (on restart)'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"
@@ -1232,9 +1313,9 @@ static std::string kz_lua(void)
     "  %e()\n"
     "  local p = gGamePlayInfo:GetPlayerProfile(CURRENT_SELECTED_PLAYER)\n"
     "  local b = gControllerAdvanced.ListBox\n"
-    "  b:SetItem(7, 0, gMenu:AddAttributeSlider(0, 0, 0, 0, 5, 0.5, p, 'ControllerConfig.MouseYawSensitivity', 'Mouse Left/Right Sensitivity'))\n"
-    "  b:SetItem(8, 0, gMenu:AddAttributeSlider(0, 0, 0, 0, 5, 0.5, p, 'ControllerConfig.MousePitchSensitivity', 'Mouse Up/Down Sensitivity'))\n"
-    "  b:SetItem(9, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'ControllerConfig.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', 'Mouse Invert Look'))\n"
+    "  b:SetItem(7, 0, gMenu:AddAttributeSlider(0, 0, 0, 0, 5, 0.5, p, 'ControllerConfig.MouseYawSensitivity', '" + U("Mouse Left/Right Sensitivity") + "'))\n"
+    "  b:SetItem(8, 0, gMenu:AddAttributeSlider(0, 0, 0, 0, 5, 0.5, p, 'ControllerConfig.MousePitchSensitivity', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
+    "  b:SetItem(9, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'ControllerConfig.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
     " end\n"
     " ControllerConfigAdvancedInit = function()\n"
     "  gMenu:SetAdjust(ADJUST_TO_TOP)\n"
@@ -1323,7 +1404,7 @@ static std::string kz_lua(void)
     "  BASE_CLASS.Init(self)\n"
     "  KZTRMAKE(self, 30, 8)\n"
     "  self.ListBox:SetBackgroundImagesHD('Ingame_background', 'Ingame_background_selected', 'Ingame_background', B.B2.background_x_offset - 20, B.B2.background_y_offset)\n"
-    "  self.TITLE = " + tl::lua_str(tl::words().page) + "\n"
+    "  self.TITLE = KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + "\n"
     "  self.FOOTER = '$FrontEnd.UpDown$  $FrontEnd.Back$'\n"
     " end\n"
     " gScreenTrophies.Entry = function(self)\n"
@@ -1346,7 +1427,7 @@ static std::string kz_lua(void)
     "  b:AddTextItem('$PauseMenu.Audio') b:SetItemCookie(1, 2)\n"
     "  b:AddTextItem('$PauseMenu.Controls') b:SetItemCookie(2, 3)\n"
     "  b:AddTextItem('PC') b:SetItemCookie(3, 7)\n"
-    "  b:AddTextItem(" + tl::lua_str(tl::words().page) + ") b:SetItemCookie(4, 8)\n"
+    "  b:AddTextItem(KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + ") b:SetItemCookie(4, 8)\n"
     "  b:AddTextItem('$PauseMenu.Restart') b:SetItemCookie(5, 4)\n"
     "  b:AddTextItem('$PauseMenu.Quit') b:SetItemCookie(6, 5)\n"
     "  if not gGameSystem:IsSubmission() then b:AddTextItem('Debug Options') b:SetItemCookie(7, 6) end\n"
@@ -1408,7 +1489,7 @@ static std::string kz_lua(void)
     "  local x = gMainMenu.Settings:GetTextLeft()\n"
     "  local lang = gGameSystem:IsSCEE() or gGameSystem:IsSCEA()\n"
     "  local S = gScreenSettings\n"
-    "  S.Quit = gMenu:AddAlignedText(x, y, 512, SUBITEM_VSPACING, 'Quit Game', 0)\n"
+    "  S.Quit = gMenu:AddAlignedText(x, y, 512, SUBITEM_VSPACING, '" + U("Quit Game") + "', 0)\n"
     "  y = y - SUBITEM_VSPACING\n"
     "  S.Statistics = gMenu:AddAlignedText(x, y, 512, SUBITEM_VSPACING, '$FrontEnd.ProfileDetailsStatistics', 0)\n"
     "  y = y - SUBITEM_VSPACING\n"
@@ -1481,7 +1562,7 @@ static std::string kz_lua(void)
     "  S.BotBattle = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.BotBattle', 2) y = y - V\n"
     "  S.Credits = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.Credits', 2) y = y - V\n"
     "  S.Intro = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.GameIntro', 2) y = y - V\n"
-    "  S.Trophies = gMenu:AddAlignedText(x, y, w, V, " + tl::lua_str(tl::words().page) + ", 2) y = y - V\n"
+    "  S.Trophies = gMenu:AddAlignedText(x, y, w, V, KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + ", 2) y = y - V\n"
     "  S.Movies2 = gMenu:AddAlignedText(x, y, w, V, 'Movies 2', 2) y = y - V\n"
     "  S.Movies1 = gMenu:AddAlignedText(x, y, w, V, 'Movies 1', 2)\n"
     "  local t = { S.Movies1, S.Movies2, S.Trophies, S.Intro, S.Credits, S.BotBattle }\n"
@@ -1498,6 +1579,7 @@ static std::string kz_lua(void)
     " local ee = ScreenExtrasEntry\n"   /* the game's Entry moves its items (by the item's width); Trophies with them */
     " ScreenExtrasEntry = function()\n"
     "  %ee()\n"
+    "  if KZTRDATA then gScreenExtras.Trophies:SetText(KZTRDATA.page) end\n"   /* made once; the language may have changed */
     "  gScreenExtras.Trophies:MoveTo(gMainMenu.Extras:GetTextRight() - 512 - 6, MAIN_ITEMS_Y - 3 * SUBITEM_VSPACING, 0)\n"
     " end\n"
     " local eu = ScreenExtrasUpdate\n"
@@ -1931,7 +2013,10 @@ static void lua_binding(ppu_context* ctx)
             if (seen) lua_run(ctx, L, probe, "=kzpcq");
             if (!seen || s_lua_ready) {
                 /* in pieces of whole blocks (trophy_list.h): lua_run's room on the guest's stack is 15 KB */
-                static const std::vector<std::string> lua = tl::lua_blocks(kz_lua(), 12 * 1024);
+                /* shortcut: a state that has the page keeps its texts; matters once ui_text.tsv has a second language */
+                static std::map<int, std::vector<std::string>> pages;
+                std::vector<std::string>& lua = pages[ui_column()];
+                if (lua.empty()) lua = tl::lua_blocks(kz_lua(), 12 * 1024);
                 for (const std::string& piece : lua) lua_run(ctx, L, piece, "=kzpc");
                 static const bool tr = getenv("KZ_LUA_TRACE") != nullptr; static unsigned runs;
                 if (tr) fprintf(stderr, "[kz-lua] script %u in state %08X (%zu pieces)\n", ++runs, L, lua.size());

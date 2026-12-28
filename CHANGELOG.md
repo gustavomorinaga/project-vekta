@@ -8,6 +8,11 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Added
+- A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle
+  Language) and in the launchers: play with English voices and French subtitles, for example. Each list shows the
+  languages your copy has, now also German, Italian and Dutch in the European edition. If you had chosen a language,
+  it stays the language of all three until you change one. No restart is needed: the menus change at once, the
+  subtitles when you close the menu, and the voices with the next level (or Restart) and the next movie.
 - The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them.
   They are `WEAPON1`, `WEAPON2` and `WEAPON3` in `kz1hd_keys.ini`.
 - One option for any copy of the game: `--copy PATH [--rap FILE]` (`firstrun.py`, the launchers) says what you

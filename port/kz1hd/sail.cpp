@@ -51,6 +51,7 @@ extern "C" {
 #define KZ_FF_IMPL
 #include "ffmpeg_dyn.h"
 #include "intro_skip.h"
+#include "languages_api.h"
 extern "C" {
 
 extern uint8_t* vm_base;
@@ -385,9 +386,11 @@ void player_open_stream(ppu_context* ctx)
     Movie* mv = g_player.movie = g_player.path.empty() || blank ? nullptr : movie_open(g_player.path);
     if (mv) {
         mv->vstream = av_find_best_stream(mv->fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-        mv->astream = g_player.audio_pick > 0 && g_player.audio_pick < (int)mv->fmt->nb_streams &&
-                      mv->fmt->streams[g_player.audio_pick]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO
-                    ? g_player.audio_pick : av_find_best_stream(mv->fmt, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+        const auto is_audio = [mv](int i) { return i > 0 && i < (int)mv->fmt->nb_streams &&
+                                                   mv->fmt->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO; };
+        /* the game picks the menus' language; voice_language wins where the movie has it (languages.h) */
+        const int voice = kz_voice_movie_track(), pick = is_audio(voice) ? voice : g_player.audio_pick;
+        mv->astream = is_audio(pick) ? pick : av_find_best_stream(mv->fmt, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
         mv->vdec = open_decoder(mv->fmt, mv->vstream);
         mv->adec = open_decoder(mv->fmt, mv->astream);
         if (mv->vdec) {

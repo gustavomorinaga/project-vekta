@@ -153,6 +153,9 @@ tools/tests/test_install_record.py
 tools/tests/test_install_matrix.py
 tools/tests/test_stub_lift.py
 tools/tests/test_font_kerning.sh
+tools/tests/test_subtitle_pack.sh
+tools/tests/test_subtitle_export.py
+tools/tests/test_languages.sh
 tools/tests/test_usleep_nap_default.sh
 tools/tests/test_frame_clock_wait.sh
 tools/tests/test_fpw_steps.py

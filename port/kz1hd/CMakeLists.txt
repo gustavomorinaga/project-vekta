@@ -249,6 +249,8 @@ set_source_files_properties(${KZ_NATIVE_PPU} PROPERTIES COMPILE_OPTIONS "-O2")
 set_source_files_properties(glyphs.cpp PROPERTIES COMPILE_OPTIONS "-Wno-c23-extensions")
 # trophies.cpp alone needs sceNpTrophy.h: a target-wide include directory would rebuild every lifted TU.
 set_source_files_properties(trophies.cpp PROPERTIES INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/network")
+# pcoptions.cpp: cellSysutil.h, for the menus' language changed on its page (patch 5004).
+set_source_files_properties(pcoptions.cpp PROPERTIES INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/system")
 # trophy_notice.cpp: the notice (stb_truetype and stb_image as ps3recomp compiles them, minimp3 as native/flashmp3.c
 # does) and its fonts and sound, embedded from assets/ (#embed).
 set_source_files_properties(trophy_notice.cpp PROPERTIES
@@ -277,6 +279,7 @@ add_executable(${PROJECT_NAME}
     sys_info.c      # the [kz-sys] session header
     stubs.cpp
     pcoptions.cpp
+    languages.cpp   # the menu, voice and subtitle languages
     flash_view.cpp  # PS2 Style muzzle flashes and glows
     route.cpp
     trophies.cpp    # the HLE's unlock notices, queued for the frame loop (docs/dev/trophies.md)
