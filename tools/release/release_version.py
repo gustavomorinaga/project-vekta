@@ -8,7 +8,7 @@
 VERSION, at the repository root, holds MAJOR.MINOR.PATCH and nothing else: the version the next or current release
 carries. tools/release/bump_version.py moves it and every place that writes it (CITATION.cff, the README's release
 span, the CHANGELOG entry, the project page); tools/tests/test_version_agree.py checks that they agree. Tags are
-vMAJOR.MINOR.PATCH; every release is a GitHub pre-release until v1.0.0; no suffixes.
+vMAJOR.MINOR.PATCH; releases up to v0.8.2 are GitHub pre-releases, from v0.9.0 normal releases; no suffixes.
 (After Project Pyrrhus's and Project Helghast's tools/release/release_version.py, by undecuple, MIT.)
 Exit 0 = ok, 1 = a check failed, 2 = usage.
 """
