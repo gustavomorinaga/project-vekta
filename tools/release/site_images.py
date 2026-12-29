@@ -12,7 +12,7 @@ copies instead and link to the PNG:
 Which screenshots: every one docs/SCREENSHOTS.md lists (tools/website.py shots_found). The PNGs stay the originals;
 nothing here changes them.
 
-Deterministic for one Pillow and libwebp version. As in press_badges.py, images.json records both versions, this
+Deterministic for one Pillow and libwebp version. As in installer_art.py, images.json records both versions, this
 script's SHA-256, each source's SHA-256 and each copy's SHA-256 and size. --check needs no Pillow: it compares the
 files with images.json (a changed or new screenshot, a missing or extra copy, a changed script) and, only with the
 same Pillow and libwebp, encodes every image again and compares the bytes. The project pins Pillow 12.3.0

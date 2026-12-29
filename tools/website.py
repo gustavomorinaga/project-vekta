@@ -55,7 +55,6 @@ PYRRHUS = "https://github.com/undecuple/project-pyrrhus"
 PS3RECOMP = "https://github.com/sp00nznet/ps3recomp"
 RECOMPLAUNCHER = "https://recomplauncher.com/game/project-vekta"
 QUIVER = "https://quiverlauncher.com/apps/killzone-hd-project-vekta"
-QUIVER_BADGE_W = 203   # assets/press/quiver/badge.png's width at 1x (tools/release/press_badges.py; test_press_badges)
 SITE_URL = "https://gustavomorinaga.github.io/project-vekta/"   # the page is served at the root (stage_site.py)
 SITE_PATH = "/project-vekta/"   # the 404 page's links: absolute, as it answers for any missing address under the root
 FAQ_MD = "docs/FAQ.md"
@@ -547,8 +546,8 @@ def sections(root, problems):
         "<h3>Through a launcher</h3>\n<p class=\"badges\">"
         f"<a href=\"{RECOMPLAUNCHER}\"><img src=\"../assets/press/recomplauncher/badge-dark.svg\" width=\"313\" "
         "height=\"56\" alt=\"Get it on RecompLauncher\"></a>"
-        f"<a href=\"{QUIVER}\"><img src=\"../assets/press/quiver/badge.png\" srcset=\"../assets/press/quiver/badge@3x.png "
-        f"3x\" width=\"{QUIVER_BADGE_W}\" height=\"56\" alt=\"Get it on Quiver Launcher\"></a></p>\n"
+        f"<a href=\"{QUIVER}\"><img src=\"../assets/press/quiver/available-on-quiver.png\" width=\"202\" "
+        "height=\"56\" alt=\"Available on Quiver Launcher\"></a></p>\n"
         "<p class=\"small\">The launchers install the Windows zip or the Linux folder and build the same way: "
         f"<a href=\"{gh('docs/INSTALL.md')}#installing-through-a-launcher\">installing through a launcher</a>. They "
         "are third-party projects; their names are their owners' marks.</p>\n"
