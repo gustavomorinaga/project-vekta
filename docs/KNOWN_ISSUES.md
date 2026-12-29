@@ -244,6 +244,11 @@ developers are linked.
   a `shader cache:` line. The maintainer ran it under Wine only for 0.8.0 (2026-11-27) and on real Windows for 0.9.0
   (2026-12-23); players have run it on real Windows since 0.8.0 (#121, #208). 0.8.2 changed when it is saved, after a crash in Intel's driver (#208); that fix is not
   yet confirmed by its reporter.
+- **Windows: the game can stop for 15 to 30 s on its title screen at every start** (2026-12-29, one PC). The game
+  then starts and plays normally. The hang report shows it waiting in `cellPadInit`, where SDL asks Windows for the
+  input devices (`DINPUT8.dll`, `HID.DLL`). It is not new in 0.9.0: on the same PC the published 0.8.2 waits as long.
+  A USB device on that PC that stopped answering Windows is suspected, not yet confirmed. Turning Bluetooth off and
+  `SDL_DIRECTINPUT_ENABLED=0` did not help.
 - **The first run after an update compiles some shaders again.** A new release that changes how shaders are
   translated (0.9.0 does, with ps3recomp v0.20.0) makes the old cache's vertex shaders unusable, so the first run
   after the update shows about one 105 ms hitch when a level starts and a 26 ms wait at boot; the pipelines already

@@ -7,6 +7,8 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29 (pre-release)
+
 ### Added
 - A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle
   Language) and in the launchers: play with English voices and French subtitles, for example. Each list shows the
@@ -151,6 +153,9 @@ program and folder that build it. Until a release that calls itself playable
   once without a window, the game's key goes over a pipe to your RPCS3, and RPCS3 decrypts the archive (about 20 s
   more on an SSD). The key is written to no file and no download holds it. On Windows the first run gives RPCS3 the key the
   same way, with RPCS3 in a hidden console of its own. A failed step ends with the new exit code 79.
+- The README and the web page say that the port runs on the Steam Deck, from players' reports, and invite people to
+  help build it (a Help wanted section). `CONTRIBUTORS.md` now names everyone who reported, tested or sent code up to
+  this version, and NOTICE.md credits Simon3Sarkis, author of another Killzone HD port.
 - The roadmap no longer plans FSR Frame Generation, and its shadows item is gone: the levels captured draw no shadow
   maps whose resolution or distance could be raised ([docs/dev/frame-map.md](docs/dev/frame-map.md)). The known
   issues are brought up to 0.8.2, with the first-person weapon shaking at 60 fps reported on a slower PC (#121) and
