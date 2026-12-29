@@ -10,7 +10,8 @@ it never edits a release, pushes or tags.
 
 --release is the release JSON (GitHub REST: tag_name, name, draft, prerelease, body, assets[].name). Checks:
   1 tag = "v" + VERSION at the checked-out tag (release_version.py, the one version source)
-  2 published (not a draft), pre-release exactly while the version is 0.x, title = tag, body names the version
+  2 published (not a draft), a pre-release exactly up to 0.8.2 (from 0.9.0 a normal release, so that a
+    client reading .../releases/latest gets the game, not a deps-* mirror), title = tag, body names the version
   3 assets are exactly the ones release.yml publishes: project-vekta-<version>-source.tar.gz (pack_source.py), the
     Windows setup program project-vekta-<version>-setup.exe (build_setup.py), the Windows folder as a zip,
     project-vekta-<version>-windows.zip (assemble_payload.py --zip), after 0.2.0 the Linux folder,
@@ -62,7 +63,7 @@ def check_release(rel, tag, version):
         errs.append(f"release tag_name {rel.get('tag_name')!r} is not {tag!r}")
     if rel.get("draft"):
         errs.append("release is still a draft")
-    want_pre = version.split(".")[0] == "0"
+    want_pre = release_version.key(version) < release_version.key("0.9.0")   # 0.9.0 on: normal releases
     if bool(rel.get("prerelease")) != want_pre:
         errs.append(f"prerelease is {bool(rel.get('prerelease'))} but version {version} needs {want_pre}")
     if rel.get("name") != tag:
