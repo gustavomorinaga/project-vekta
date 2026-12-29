@@ -13,7 +13,8 @@ Packages: `glslang`, `spirv-tools`, `vulkan-headers`, `vulkan-icd-loader`, `sdl2
 
 ## ps3recomp (phase 0)
 
-Pinned at tag `v0.14.0` (commit `a2c2010`) then; v0.18.0 from 2026-10-28, v0.19.0 since 2026-11-08. Built with
+Pinned at tag `v0.14.0` (commit `a2c2010`) then; v0.18.0 from 2026-10-28, v0.19.0 from 2026-11-08, v0.20.0
+(master `e85647a3`) since 2026-12-17. Built with
 `-DPS3RECOMP_RSX_VULKAN=ON -DPS3RECOMP_BUILD_TESTS=ON`; CMake reports `Vulkan: guest programs available`.
 
 Checked on 2026-10-14:
@@ -447,7 +448,11 @@ from the frame rate.
   SPU jobs) and about 19 % idle.
 - The game makes no time syscall per frame (`PS3_SYSCALL_HIST`); only semaphores and `usleep`. Even so, with the vblank
   at 144 Hz the character dies much earlier in the automatic test: part of the logic counts vblanks. A 144 Hz vblank is
-  no good for play without decoupling the logic.
+  no good for play without decoupling the logic. (Superseded 2026-12-11: no game logic counts vblanks.
+  The one vblank handler, PSGL's `func_00360DC4`, only steps the flip wait and calls a hook that is 0 in four
+  snapshots; game time comes from the time base (`port/kz1hd/pc_rates.h`). The earlier deaths were probably the game's
+  per-frame logic running more often, for example the aim-lag decay, which is per frame (re-kb note 31); inferred, not
+  re-run.)
 
 ### About 27 fps: the RSX thread was the critical path (2026-10-15)
 
@@ -699,9 +704,15 @@ Starting point: about 35.4 fps.
 - More with the mouse: the `DialogBox` (`func_00272670`) is modal, so the menu logic runs on its own thread every 8 ms.
   The dialog is at menu `+0x19C`; the button labels at `+0x128` (count `+0x12C`, 0x64 each: `+0x08` width, `+0x58` x,
   `+0x60` the code a click gives, 200, 201...) and the answer the loop waits for at `+0x58` (-2 until there is one).
-  Clicking a button writes its code there. Option rows (`AddAttributeEdit(HD)` = `func_002750D8`/`func_00275200`,
-  `AddAttributeSlider(HD)` = `func_00275330`/`func_00275460`) take the list row in their own rectangle: clicking a value
-  that toggles = right; the wheel over any option = left/right. `PAD_MOUSE_POS_FILE` (with `PAD_MOUSE_POS`) gives
+  Clicking a button writes its code there. While a dialog or a wait runs (five natives of the menu object, listed in
+  `port/kz1hd/menu_front.h`) or a widget holds the pad (menu `+0xAC`), the mouse leaves the lists behind alone
+  (2026-12-23: hover moved the pause menu under "Quit this game?"). Option rows (`AddAttributeEdit(HD)` =
+  `func_002750D8`/`func_00275200`, `AddAttributeSlider(HD)` = `func_00275330`/`func_00275460`) take the list row in their own rectangle: clicking a value
+  that toggles = right; the wheel over any option = left/right. Since 2026-12-28 only the arrows beside a value take the
+  click (left = back, right = on; `port/kz1hd/menu_option.h`, placed as `func_0025B480` draws them), and the wheel moves a
+  slider or else the list, when that is longer than its box (`port/kz1hd/menu_scroll.h`: its update, `func_00263118`,
+  eases the scroll `+0xDC` toward
+  overflow x selected / (rows - 1), so hover had scrolled the list; the mouse now holds it). `PAD_MOUSE_POS_FILE` (with `PAD_MOUSE_POS`) gives
   position and buttons in tests.
 - Silent after the opening: MultiStream (SPU image 3, `spu_0001_at_0056FC80`) plays the music with the firmware's MP3
   decoder, `flashMP3.pic`, which the game reads from `/dev_flash/sys/external` and loads into LS at 0x1A880 (the entry,
@@ -828,7 +839,8 @@ Starting point: about 35.4 fps.
 - `KZ_TICK_HZ=<n>` (`main.cpp`): changes the double at `0x21C0F0` (ticks per ms) and `+0x54` together, and scales the cap
   `+0x74`; a tick still stands for the same game time in seconds. 30 is the original.
 - `KZ_GUEST_VBLANK_HZ=<hz>`: the vblank interrupt the game sees, apart from the flip cadence (`KZ_VBLANK_HZ`). Part of the
-  logic counts vblanks, so a 144 Hz screen must not hand the game 144 per second.
+  logic counts vblanks, so a 144 Hz screen must not hand the game 144 per second. (Superseded 2026-12-11: no logic counts
+  vblanks; see the 2026-10-14 entry and `port/kz1hd/pc_rates.h`.)
 - `PS3RECOMP_VK_DUMP_MS=<ms>`: a frame dump every <ms> of real time, named by tenths of a second since the first frame,
   to compare runs with different fps by time.
 - Validation with scripted input, frames compared at the same time: the tutorial hints' duration (about 3 s), turning

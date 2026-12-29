@@ -95,6 +95,14 @@ extern "C" void kz_trophies_pump(void)
 
 extern "C" unsigned kz_trophy_gen(void) { return s_gen.load(); }
 
+// The names, the notice and the page in another language from now on: PS3_LANG's form, a string that stays.
+void kz_trophy_language(const char* code)
+{
+    tl::g_lang = code;
+    ps3_trophy_set_language(code);   // patch 5004
+    s_gen++;                         // the page is sent to the menus again
+}
+
 std::vector<std::string> kz_trophy_page_lua(size_t max_bytes)
 {
     std::vector<tl::Def> defs;

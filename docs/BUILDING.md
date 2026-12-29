@@ -69,7 +69,8 @@ applies with `core.autocrlf` off whatever your Git configuration says, since 0.8
 | Movies | `ffmpeg` | loaded at run time; without it the game runs and skips the movies |
 | Windows cross build | nothing more: `tools/build-win.sh` fetches its pinned toolchain on the first run | (`KZ_WIN_TOOLCHAIN=system`: `mingw-w64-gcc` and, from the AUR, `mingw-w64-sdl2 mingw-w64-zlib mingw-w64-glslang`) |
 
-Other distributions have the same packages under their own names. CMake and Ninja come from the venv:
+Other distributions have the same packages under their own names; glslang needs its development files too (Debian
+and Ubuntu: `glslang-dev glslang-tools`; without them every frame is black). CMake and Ninja come from the venv:
 
 ```sh
 python3 -m venv work/venv
@@ -96,16 +97,33 @@ tools/check-game-files.py
 ## 4. Patch, lift, build
 
 ```sh
-tools/ps3recomp-patched.sh   # work/ps3recomp-patched: ps3recomp v0.19.0 + port/patches, in series order
+tools/ps3recomp-patched.sh   # work/ps3recomp-patched: ps3recomp v0.20.0 + port/patches, in series order
 tools/lift.sh                # work/lift (the game's code as C++); a few minutes
 tools/setup-vfs.sh           # work/vfs: the folder the game runs from, with the movies taken out of the archive
 tools/build.sh               # work/build/KZ1HD
-python3 tools/kzbuild.py data  # only without a decrypted data_ps3.psarc: opens the game's .edat once (about a minute)
+python3 tools/kzbuild.py data   # only for the disc package's .edat: the data archive, after the build (below)
 ```
 
-- `tools/lift.sh` translates with all your cores; the build has about 220 steps, and the lifted PPU code takes
-  most of the time and memory. On a machine with little memory, build with fewer jobs: `ninja -C work/build -j N`
-  after `tools/build.sh` has configured it.
+- The Killzone Trilogy disc's package installs a `data_ps3.psarc.edat` of licence type 3, which RPCS3 decrypts only
+  with the key the game itself passes when it starts. With such a game folder and no `data_ps3.psarc` yet,
+  `check-game-files.py` says `PENDING` (or, when it finds no RPCS3 to make the archive with, fails before the build),
+  `setup-vfs.sh` places the `.edat` (the game is not played until the archive is made), and `kzbuild.py data` (after
+  the build) starts the built game once without a window: the game hands that key to the step over a pipe
+  (`KZ_KLIC_PIPE`, set by the step only), the step gives it to your RPCS3's `--decrypt` on its input (on Windows,
+  `tools/release/console_feed.py` runs RPCS3 in a hidden console, whose text it keeps for the log, and passes the
+  key on RPCS3's input), keeps the result
+  as `KZ_PSARC` when that is inside `work/`, else as `work/prep/data_ps3.psarc`, saved in `work/paths.env`, once its
+  SHA-256 matches, and takes the movies out. Its RPCS3 is the disc route's pinned one, else the one "Use my RPCS3
+  install" used, else the one in the RPCS3 folder the game is in, else `rpcs3` on `PATH`, an AppImage or the Flatpak
+  (the Flatpak tried for the EBOOT only, not yet for this step with a real game). When `work/vfs` still names an archive that is gone, or has no `.edat`, the step places
+  the `.edat` there again first. `KZ_DATA_TIMEOUT` (default 300 s) is how long it waits for the key; the game's log is
+  `work/prepare-data.log`. On Windows this is checked under Wine with a stand-in RPCS3 only
+  (`tools/wine-host-tests.sh`). The first run (`tools/install.sh`) does all this by itself.
+- `tools/lift.sh` and `tools/build.sh` run as many jobs as the free memory and the physical cores allow (1.5 GiB
+  each, at most 16, the rule `tools/install.sh` uses); the build has about 220 steps, and the lifted PPU code takes
+  most of the time and memory. `KZ_JOBS=N` sets the number.
+- `KZ_LEAN_DRAIN=0` (read by the lift, default on) lifts the PPU code with a trampoline check after every call, as
+  before patch 3049; it is for an A/B of that patch (docs/dev/performance.md, "Lifter code generation").
 - These scripts run `tools/kzbuild.py patch`, `lift`, `vfs` and `build`: the steps are Python, so the same code will
   build on Windows (`tools/kzbuild.py env` prints the paths they use).
 - `KZ_MARCH` sets the CPU target (default `x86-64-v3`, AVX2; `x86-64-v4` for AVX-512 machines). For
@@ -151,6 +169,37 @@ A window opens; `KZ_FULLSCREEN=1` starts borderless. Keyboard and mouse, control
 files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are described in
 [FEATURES.md](FEATURES.md). The log goes to `work/play.log`.
 
+**Options > PC > Effects Style** sets the four options below together, to PS3 Style or PS2 Style, and shows Custom when
+they differ. Foliage and Reflections follow at once, the other two from the next start. It has no key of its own in
+`kz1hd_pc.ini`.
+
+**Options > PC > Foliage** defaults to PS3 Style. PS2 Style samples the full-size texture for cut-outs with a strict
+alpha test, so distant bushes keep their leaves, at the cost of a little more shimmer in motion. It applies at once
+and is saved as `foliage = ps3` or `ps2`.
+
+**Options > PC > Muzzle Flash** defaults to PS3 Style. Choose PS2 Style here or in Pause > PC and it
+applies from the next start. The choice is saved in `kz1hd_pc.ini` as `muzzle_flash = ps3` or `ps2`.
+PS2 Style changes the flashes of all guns, those of the other characters and the vehicles included: they show the
+flames and not the thin streaks. Every weapon's flash pictures keep their 30 Hz time at any frame rate; the game
+otherwise shows each for one frame.
+Tracers also keep their 30 Hz length above 30 Hz; the game otherwise draws them shorter the higher the rate.
+Bullets that hit barbed wire make sparks again, as on other metal; the HD game has only the sound.
+
+The flashes are made from your own HD data as the game opens its archive (about half a second and 80 MB of memory);
+nothing is written to disk, and no PS2 disc is needed. It works however the game is started. Only the tested weapons
+file (`AllWeapons.Default.core`) is supported: with another one the log says so, and the flashes and the tracers stay
+PS3 Style.
+
+**Options > PC > Eye and Lamp Glow** (`eye_lamp_glow = ps3` or `ps2`) works the same way and on its own. PS2 Style lets
+the glow of the Helghast's eyes, of lamps and signs and the light beams in the mall fade as they turn away from the
+camera, as the PS2 game does. In PS3 Style half of the glow stays.
+
+**Options > PC > Reflections** (`reflections = ps3` or `ps2`) is about the shine of metal, plastic and glass on
+weapons, people, vehicles and in the levels. The game has two kinds, both a picture of a reflection, and PS2 Style looks
+both up as the PS2 game does. The first follows the view: the HD game has it upside down and mirrored, so the light falls
+on the sides of a gun and not on its top. The second follows the way a surface faces, as on shop signs, lamp posts and
+wet roads: the HD game takes the same spot of the picture for all of it, so it does not change. It applies at once.
+
 Headless runs for tests: `PS3RECOMP_VK_WINDOW=0 tools/run.sh SECONDS LOG`, with `PAD_SCRIPT="seconds:buttons,..."`
 for scripted input (see `tools/run.sh` and `docs/dev/testing.md`).
 
@@ -172,8 +221,8 @@ Windows installer will bundle: llvm-mingw (clang, lld, libc++; `port/cmake/llvm-
 and the Vulkan headers. On the first run `tools/release/fetch_toolchain.py` downloads them into
 `work/toolchain-cache` and checks each against its SHA-256, and `tools/release/build_win_deps.py` builds zlib and
 glslang with that compiler into `work/win-deps` (about half a minute); later runs reuse both. The exe links its C++
-runtime statically, so only `SDL2.dll` and FFmpeg's DLLs go beside it (FFmpeg 9, BtbN's LGPL build, the one the
-maintainer tested, served from this repository's own release, [dev/deps-mirror.md](dev/deps-mirror.md); the movies need them); `vulkan-1.dll` comes with the GPU driver. On the maintainer's machine the
+runtime statically, so only `SDL2.dll` and FFmpeg's DLLs go beside it (FFmpeg 9.0.3, the port's own minimal LGPL-2.1-or-later build,
+`tools/release/build_ffmpeg.py`, served from this repository's own release, [dev/deps-mirror.md](dev/deps-mirror.md); the movies need them); `vulkan-1.dll` comes with the GPU driver. On the maintainer's machine the
 first run took two minutes, and the exe held 144 fps under Wine and Proton (`tools/wine-test.sh`). `KZ_WIN_TOOLCHAIN=system` builds the earlier way,
 with the system clang and the distribution's MinGW-w64 packages (`port/cmake/clang-mingw.cmake`). clang's native TLS
 avoids the cost of the thread-locals MinGW's GCC emulates.
@@ -187,7 +236,7 @@ no release carries them ([dev/upscalers.md](dev/upscalers.md), "Distribution").
 
 - **Movies on Windows:** the FFmpeg 9.x DLLs (`avcodec-63`, `avformat-63`, `avutil-61`, `swresample-7`,
   `swscale-10`) must be beside the exe; `tools/build-win.sh` copies the pinned ones there (with
-  `KZ_WIN_TOOLCHAIN=system`, put an "lgpl-shared" build's there yourself). Without them, or with `KZ_NO_MOVIES=1`, the
+  `KZ_WIN_TOOLCHAIN=system`, put an LGPL build's there yourself). Without them, or with `KZ_NO_MOVIES=1`, the
   game logs it and goes on without movies.
 - **Under Wine or Proton on Linux:** `KZ_BIN=work/build-win/KZ1HD.exe tools/play.sh` (`KZ_WINE` picks another
   runner). For Proton outside Steam, a one-line script works as `KZ_WINE`:
@@ -232,18 +281,18 @@ their usual places. It needs no `HOME`, `USER` or `XDG_RUNTIME_DIR`.
   without a decrypted EBOOT (`--game` alone, as a launcher passes it) is taken as the folder RPCS3 installed: your
   RPCS3 makes the decrypted copy from its `EBOOT.BIN` (`--rpcs3` with that folder).
 - `--prepare` (also `scripts/prepare.cmd`, `scripts/prepare.sh`): checks the files and builds with no window and
-  no question. It prints `progress <0..1> <text>` lines and, on a failure, one `reason <text>` line at the end, and
+  no question. It prints `progress <0..1> <text>` lines and, on a failure, one `Reason: <text>` line at the end, and
   exits 0 when built. `--timeout SECS` stops it cleanly; the next run resumes.
 - Before the game starts it checks that a Vulkan loader can be opened (`KZ_VULKAN_CHECK=0` skips that; default on).
 - `--dlss accept` (or `decline`): the answer to NVIDIA's DLSS SDK licence, passed to `firstrun.py`.
-- `recomplauncher.json` at the top of both folders tells a launcher such as RecompLauncher the same things: the game
-  folder to ask for (and an optional decrypted `EBOOT.elf`), the prepare step with its DLSS tick (the licence is the
+- `recomplauncher.json` at the top of both folders tells a launcher such as RecompLauncher the same things: the copy
+  of the game to ask for (and the optional `.rap` of a PlayStation Store package), the prepare step with its DLSS tick (the licence is the
   player's to accept), the program to start, the saves, the log folders and the exit codes below. It also lists the
   PC page's settings (`config` and `settings`: `kz1hd_pc.ini`, so the launcher's game page shows and edits the same
-  values, greyed out where the PC page greys them) and the size and CRC32 of the US PlayStation Store package and of
-  each edition's decrypted EBOOT (`dumps`: a copy that matches gets the launcher's "verified" badge). It is written by
-  `tools/release/recomplauncher.py` from `installer/recomplauncher.json`, with `prepare.version` set to `VERSION` and
-  the exit codes taken from `kz_exit.h`. The tests check it against `tools/release/recomplauncher.schema.json`, the
+  values, greyed out where the PC page greys them) and the size and CRC32 of the US PlayStation Store package
+  (`dumps`: a copy that matches gets the launcher's "verified" badge). It is written by
+  `tools/release/recomplauncher.py` from `installer/recomplauncher.json`, with the exit codes taken
+  from `kz_exit.h`. The tests check it against `tools/release/recomplauncher.schema.json`, the
   part of the format this project uses, written here.
 
 The exit codes, one table for the exe and the launcher (`port/kz1hd/kz_exit.h`; `launch.py` reads it):
@@ -254,13 +303,14 @@ The exit codes, one table for the exe and the launcher (`port/kz1hd/kz_exit.h`; 
 | 2 | `USAGE` | Wrong arguments: run with --help to see them. |
 | 70 | `NOT_PREPARED` | The game is not built yet: start Project Vekta, or run its prepare step (--prepare), to check your files and build it. |
 | 71 | `WRONG_EDITION` | These files are another edition or version of the game: the port needs NPUA80856, NPEA00418 or BCES01743 version 01.00 (docs/GETTING-FILES.md). |
-| 72 | `FILE_MISSING` | A file the port needs is missing or still encrypted: give the game folder (--game), or let your RPCS3 make the decrypted copy (--rpcs3). |
-| 73 | `NO_RPCS3` | No RPCS3 with the game installed was found in its usual places: give its folder (--rpcs3 DIR), or your files (--game, --eboot). |
-| 74 | `BUILD_FAILED` | The build stopped: the reason is at the end of the newest work/logs/firstrun-*.log; after a fix, prepare again (it resumes). |
+| 72 | `FILE_MISSING` | Your copy of the game could not be used, or a file is missing: answer "Where is your game?" again with your copy (a folder, a .pkg or an .iso). |
+| 73 | `NO_RPCS3` | No RPCS3 with the game was found: answer "Where is your game?" with your copy (a folder, a .pkg or an .iso). |
+| 74 | `BUILD_FAILED` | The build stopped: the reason is at the end of the newest work/logs/firstrun-*.log. After a fix, start Project Vekta again: it goes on where it stopped. |
 | 75 | `CPU` | This CPU is too old: the build needs x86-64-v3 (AVX2, FMA, BMI2: Intel Haswell or AMD Excavator, 2013 and later). |
 | 76 | `EBOOT` | This build was made from another EBOOT.elf than the game folder's: run Verify and rebuild (Windows) or ./project-vekta --prepare (Linux). |
 | 77 | `NO_VULKAN` | No Vulkan driver was found: install or update your graphics card's driver. |
 | 78 | `GPU_LOST` | The graphics driver stopped responding (the GPU was lost): update the graphics driver, and attach the support package to a bug report. |
+| 79 | `NO_DATA_KEY` | The game's data archive could not be prepared: the end of work/prepare-data.log and the newest work/logs/firstrun-*.log say why; check that the game is NPUA80856 version 01.00, then prepare again (it resumes). |
 | 130 | `STOPPED` | Stopped by the player or the time limit: start again, and the build resumes where it stopped. |
 
 Any other code is the game's own (a crash shows as Windows' or the shell's code for it).
@@ -282,7 +332,8 @@ tools/release/build_setup.py --payload work/release/payload   # work/release/pro
 `build_setup.py` compiles `installer/vekta.iss` with the pinned Inno Setup (installed on the first run, checked by
 SHA-256; under Wine on Linux). The setup program installs per user into `%LOCALAPPDATA%\Programs\ProjectVekta`. It
 asks where your files are, on pages of its own: the installed game folder (NPUA80856 or NPEA00418), the decrypted
-`EBOOT.elf`, and `data_ps3.psarc` (optional: empty, the game folder's own `.edat` is read). It checks their kind and size before copying
+`EBOOT.elf`, and the decrypted `data_ps3.psarc` (the game folder's `.edat` is not taken: the port opens no encrypted
+file since 0.9.0). It checks their kind and size before copying
 anything and keeps them in `work\paths.env`. Then it builds the port in the wizard, with a progress bar and a Stop
 button; the build's first step checks the files' SHA-256, and when it stops the wizard says why and opens its log. The
 launcher (`Project Vekta.exe`) builds on its first start when that did not happen, then starts the game. A silent
@@ -311,7 +362,9 @@ OneDrive, or a drive's root, Windows, Program Files, Documents, the Desktop, the
 install with such a `/DIR=` ends with exit code 7 before writing anything. Installing over an earlier version
 replaces the payload's own folders whole (the sources, the tools, the patched ps3recomp and the toolchain), so a file
 the new version dropped does not linger; the build, the game folder, the logs and your choices stay, and only what
-changed is rebuilt. The uninstaller asks whether to delete the saves and settings too (default No; a silent
+changed is rebuilt. The uninstaller removes what the install and the game made in `work`, the copies of the game in
+`work\prep`, the reports in `work\crash` and the RPCS3 the install downloaded (`work\toolchain-cache\rpcs3`) with it
+(links are removed, not followed), and asks whether to delete the saves and settings too (default No; a silent
 uninstall keeps them).
 
 The setup is dark, with its own side and header images at four DPI scales and its own setup and uninstall icons,
@@ -337,7 +390,7 @@ packages to install. Its compiler is [Zig](https://ziglang.org) 0.17.0 (`zig cc`
 `tools/release/toolchain.json` from its PyPI wheel) aimed at `x86_64-linux-gnu.2.31` (`port/cmake/zig-linux.cmake`,
 the wrappers in `tools/release/zig/`), so what it builds runs on any distribution with that glibc or newer; CMake,
 Ninja, SDL2 (built to link against, the system's `libSDL2-2.0.so.0` is used at run time), zlib, glslang, the Vulkan
-headers and FFmpeg 9's shared libraries (placed in `work/build/lib`, as hard links where the file system makes them;
+headers and FFmpeg 9's shared libraries (the port's own minimal build; placed in `work/build/lib`, as hard links where the file system makes them;
 `tools/play.sh` puts that folder on the library path) come with it.
 
 ```sh

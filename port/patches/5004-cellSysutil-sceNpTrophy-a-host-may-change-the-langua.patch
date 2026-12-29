@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Mon, 28 Dec 2026 17:56:04 +0000
+Subject: [PATCH] cellSysutil, sceNpTrophy: a host may change the language
+ while the title runs
+
+The console's language was read once from PS3_LANG and the trophy names once
+from the set, so a language chosen in the port's menu waited for a restart.
+
+ps3_sysutil_set_language(code) makes the next cellSysutilGetSystemParamInt
+answer with that language (none: the host's) and returns it, so a host can
+ask what "System" is. ps3_trophy_set_language(code) reads the set again with
+that language's names, under the store lock; the unlocks are not touched.
+Without a call both behave as before.
+---
+ libs/network/sceNpTrophy.c | 19 ++++++++++++++++++-
+ libs/network/sceNpTrophy.h |  4 ++++
+ libs/system/cellSysutil.c  | 20 ++++++++++++++++----
+ libs/system/cellSysutil.h  |  5 +++++
+ 4 files changed, 43 insertions(+), 5 deletions(-)
+
+diff --git a/libs/network/sceNpTrophy.c b/libs/network/sceNpTrophy.c
+index 61e80b9..5c92bab 100644
+--- a/libs/network/sceNpTrophy.c
++++ b/libs/network/sceNpTrophy.c
+@@ -309,6 +309,9 @@ static void trp_text(const char* from, const char* limit, const char* el, char*
+     memcpy(out, a, len); out[len] = 0;
+ }
+ 
++static char s_lang[16];   /* ps3_trophy_set_language, over PS3_LANG once called */
++static int s_lang_set;
++
+ /* The TROP_<nn>.SFM of the language the title is told (PS3_LANG: a
+  * CELL_SYSUTIL_LANG_* number or its code, as cellSysutil reads it), when the
+  * set has it; else TROP.SFM (English). en and en-gb have no file of their own. */
+@@ -316,7 +319,7 @@ static int trophy_lang_id(void)
+ {
+     static const char* const codes[] = { "ja", "en", "fr", "es", "de", "it", "nl", "pt", "ru", "ko", "zh-t",
+                                          "zh-s", "fi", "sv", "da", "no", "pl", "pt-br", "en-gb", "tr" };
+-    const char* e = getenv("PS3_LANG");
++    const char* e = s_lang_set ? s_lang : getenv("PS3_LANG");
+     if (!e || !*e) return 1;
+     char* end = NULL;
+     const long n = strtol(e, &end, 10);
+@@ -470,6 +473,20 @@ static TrophyContext* trophy_host_ctx(void)
+     return NULL;
+ }
+ 
++void ps3_trophy_set_language(const char* code)
++{
++    STORE_LOCK();
++    snprintf(s_lang, sizeof s_lang, "%s", code ? code : "");
++    s_lang_set = 1;
++    for (int i = 1; i <= SCE_NP_TROPHY_MAX_CONTEXTS; i++) {
++        TrophyContext* ctx = &s_contexts[i];
++        if (!ctx->in_use || !ctx->have_trp) continue;
++        for (int id = 0; id < SCE_NP_TROPHY_MAX_NUM_TROPHIES; id++) ctx->info[id].lname[0] = ctx->info[id].ldetail[0] = 0;
++        trophy_load_trp(ctx);
++    }
++    STORE_UNLOCK();
++}
++
+ int ps3_trophy_ready(void)
+ {
+     STORE_LOCK();
+diff --git a/libs/network/sceNpTrophy.h b/libs/network/sceNpTrophy.h
+index 6f45692..51158fe 100644
+--- a/libs/network/sceNpTrophy.h
++++ b/libs/network/sceNpTrophy.h
+@@ -211,6 +211,10 @@ int ps3_trophy_count(void);
+  * ps3_trophy_get's unlocked fields are the player's, not all zero. */
+ int ps3_trophy_ready(void);
+ int ps3_trophy_get(s32 id, ps3_trophy_def* out);
++/* The names and descriptions in another language from now on, in PS3_LANG's
++ * form ("fr", "2"); NULL or "" = the set's own (English). The set is read
++ * again; the unlocks stay. */
++void ps3_trophy_set_language(const char* code);
+ 
+ /* The PNG of trophy `id` (TROPnnn.PNG; -1 = the set's ICON0.PNG), read from
+  * the TRP now; malloc'd, the caller frees it. NULL if there is none. */
+diff --git a/libs/system/cellSysutil.c b/libs/system/cellSysutil.c
+index d4348d3..1f8733e 100644
+--- a/libs/system/cellSysutil.c
++++ b/libs/system/cellSysutil.c
+@@ -379,10 +379,12 @@ static void sysutil_host_language(char* out, size_t n)
+ #endif
+ }
+ 
+-static s32 sysutil_language(void)
++static volatile s32 s_language = -1;   /* sysutil_language's answer, -1 until the first call */
++
++/* The language a code names (PS3_LANG's form), or the host's for none. */
++static s32 sysutil_language_of(const char* e)
+ {
+-    static s32 lang = -1;
+-    if (lang >= 0) return lang;
++    s32 lang;
+     static const struct { const char* code; s32 id; } k[] = {
+         {"ja", CELL_SYSUTIL_LANG_JAPANESE}, {"en", CELL_SYSUTIL_LANG_ENGLISH_US},
+         {"en-us", CELL_SYSUTIL_LANG_ENGLISH_US}, {"fr", CELL_SYSUTIL_LANG_FRENCH},
+@@ -397,7 +399,6 @@ static s32 sysutil_language(void)
+         {"en-gb", CELL_SYSUTIL_LANG_ENGLISH_GB}, {"tr", CELL_SYSUTIL_LANG_TURKISH},
+     };
+     lang = CELL_SYSUTIL_LANG_ENGLISH_US;
+-    const char* e = getenv("PS3_LANG");
+     const char* from = "default";
+     if (e && *e) {
+         char* end = NULL;
+@@ -420,6 +421,17 @@ static s32 sysutil_language(void)
+     return lang;
+ }
+ 
++static s32 sysutil_language(void)
++{
++    if (s_language < 0) s_language = sysutil_language_of(getenv("PS3_LANG"));
++    return s_language;
++}
++
++s32 ps3_sysutil_set_language(const char* code)
++{
++    return s_language = sysutil_language_of(code);
++}
++
+ s32 cellSysutilGetSystemParamInt(s32 id, u32 value_ea)
+ {
+     if (!value_ea)
+diff --git a/libs/system/cellSysutil.h b/libs/system/cellSysutil.h
+index b944cd6..e267d76 100644
+--- a/libs/system/cellSysutil.h
++++ b/libs/system/cellSysutil.h
+@@ -121,6 +121,11 @@ s32 cellSysutilQueueGuestCallback(u32 opd, u64 arg0, u64 arg1);
+ /* Copy eight guest register arguments into the deferred completion queue. */
+ s32 cellSysutilQueueGuestCallbackArgs(u32 opd, const u64 args[8]);
+ 
++/* Host-side helper: the console's language from now on, in PS3_LANG's form
++ * ("fr", "2"); NULL or "" = the host's. Returns its CELL_SYSUTIL_LANG_*. Only
++ * later cellSysutilGetSystemParamInt calls see it: the title is not told. */
++s32 ps3_sysutil_set_language(const char* code);
++
+ /* Host-side helper: queue a sysutil event to be delivered to the game's
+  * registered callback at the next cellSysutilCheckCallback poll. status
+  * is one of the CELL_SYSUTIL_* event codes (REQUEST_EXITGAME,
+-- 
+2.43.0
+

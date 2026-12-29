@@ -17,8 +17,8 @@
  * ControllerConfig class ('ControllerConfig.YawSensitivity'). Three attributes
  * are added to that class here (MouseYawSensitivity, MousePitchSensitivity,
  * MouseInvert) with host getters and setters, and a few lines of Lua run in the
- * menu's state put them in the list. The values live in kz1hd_pc.ini in the
- * VFS directory, not in the game's save.
+ * menu's state put them in the list, with Aim Mode (AimToggle, aim_hold.h) and Sprint Mode
+ * (SprintToggle, sprint_toggle.h). The values live in kz1hd_pc.ini in the VFS directory, not in the game's save.
  *
  * PC screen. Options > PC (frontend) and Pause > PC: display mode,
  * resolution, V-Sync, frame-rate limit, controllers and the mouse, as
@@ -42,39 +42,57 @@
 #include <algorithm>
 #include <vector>
 #include <atomic>
+#include <mutex>
+#include <filesystem>
 
 #include "ppu_recomp.h"
 #include "view.h"
 #include "fov.h"
 #include "pc_rates.h"   /* the game clock and flip cadence, the look scale */
+#include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
 #include "view_flat.h"   /* when the picture goes 16:9 */
 #include "view_aspect.h" /* the aspect setting */
 #include "lua_states.h"  /* the Lua states given the PC script */
 #include "debug_give.h"  /* KZ_DEBUG_GIVE */
+#include "flash_view.h"  /* PS2 Style muzzle flashes and glows */
+#include "shine.h"       /* PS2 Style reflections */
+#include "aim_hold.h"    /* aim while the button is held */
+#include "sprint_toggle.h"  /* sprint with one press */
 #include "edition.h"     /* KZ_GA: guest addresses in this build's edition */
 #include "menu_box.h"    /* the list box the mouse drives */
+#include "menu_front.h"  /* a dialog over the menu: the mouse drives only what is in front */
 #include "menu_hover.h"  /* when the pointer picks a row */
+#include "menu_scroll.h" /* where a long list stands under the mouse */
+#include "menu_option.h" /* an option's arrows, what the wheel moves */
 #include "route.h"
 #include "pc_deps.h"     /* which rows are in use */
 #include "trophies.h"    /* kz_notice_options, the Trophies page */
+#include "cellSysutil.h" /* ps3_sysutil_set_language (patch 5004) */
 #include "trophy_list.h" /* the Trophies page's words */
+#include "ui_text.h"     /* the PC page's texts by language */
+#include "languages.h"   /* the menu, voice and subtitle languages */
+#include "languages_api.h"
 #include "res_list.h"    /* the sizes the Resolution row offers */
 #include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
 #include "sys_info.h"    /* kz_sys_pair: the session header's settings line */
 #include "display_seq.h" /* KZ_TEST_DISPLAY_SEQ */
+#include "weapon_keys.h" /* 1, 2 and 3 take a weapon in hand; the key map's update */
 
 extern "C" {
 extern uint8_t* vm_base;
 extern volatile int g_pad_mouse_direct;
 extern volatile int g_pad_mouse_ui;
 extern volatile int g_kz_tick_hz;           /* main.cpp: the game clock's rate */
+extern volatile int g_kz_tick_group;        /* main.cpp: its ticks per frame at the limit */
 extern volatile double g_kz_guest_vblank_hz;
 extern volatile double g_kz_flip_hz;
 void pad_mouse_take(int* dx, int* dy);
 void pad_mouse_ui_state(int* x, int* y, int* w, int* h, unsigned* buttons, int* wheel);
 void pad_inject(unsigned mask, int reads);
+void pad_keymap_actions(const char* const* names, int n);
+unsigned pad_actions_take(void);
 void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
 extern PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
 extern PPU_THREAD_LOCAL ppu_context* g_active_ctx;
@@ -91,9 +109,13 @@ static const char* kIni = "kz1hd_pc.ini";   /* in the VFS directory (tools/run.s
 /* Slider positions 0..1, as the game's sliders store them; 0.5 = 1x. */
 static float s_yaw = 0.5f, s_pitch = 0.5f;
 static int   s_invert;
+static bool  s_aim_hold;   /* aim = hold */
+static bool  s_sprint_toggle;   /* sprint = toggle */
 
 /* kz1hd_pc.ini holds key=value lines; every key is kept, whoever owns it. */
 static std::map<std::string, std::string> s_ini;
+static std::atomic<bool> s_ps2_flash{false};   /* the style this session started with; PS3 Style when the flashes failed */
+static std::atomic<bool> s_ps2_glow{false};    /* the same for the glow of eyes and lamps */
 static void ini_read(void)
 {
     s_ini.clear();
@@ -125,6 +147,7 @@ static void ini_load(void)
     ini_read();
     auto num = [](const char* k, float d) { auto it = s_ini.find(k); return it == s_ini.end() ? d : (float)atof(it->second.c_str()); };
     s_yaw = num("mouse_yaw", s_yaw); s_pitch = num("mouse_pitch", s_pitch); s_invert = num("mouse_invert", 0) != 0;
+    s_aim_hold = s_ini["aim"] == "hold"; s_sprint_toggle = s_ini["sprint"] == "toggle";
 }
 static void ini_save(void)
 {
@@ -172,6 +195,12 @@ static void ini_save(void)
  *                    HUD Size leaves the crosshair alone)
  *   overlay    = off | mangohud   (MangoHUD's statistics over the game; at the next
  *                                  start: the layer loads with the Vulkan instance)
+ *   foliage    = ps3 | ps2   (ps2: distant leaves keep their full texture; at once)
+ *   muzzle_flash = ps3 | ps2   (at the next start: the game loads its flashes once;
+ *                              flash_view.h)
+ *   eye_lamp_glow = ps3 | ps2  (the glow of the Helghast's eyes, lamps and signs; at the
+ *                              next start: glow_patches.h)
+ *   reflections = ps3 | ps2   (where the shine of metal, plastic and glass is; at once: shine.h)
  *   intro      = on | off   (the opening movie at start-up; off: skipped, KZ_SKIP_INTRO)
  *   anisotropic = game | off | 2 | 4 | 8 | 16   (game: what each texture asks for, as on
  *                                             the PS3; a number raises mipmapped textures
@@ -190,9 +219,16 @@ static void ini_save(void)
  *   speakers   = 2 | 6 | 8   (stereo, 5.1 or 7.1: the device the sound goes to, and what
  *                             the game is told it plays to, so its own mixer fills the
  *                             surround channels; at the next start, PS3RECOMP_AUDIO_CHANNELS)
- *   language   = system | en | en-gb | fr | es   (voices, subtitles and menus: the console
- *                             language the game is told, PS3_LANG; system = the host's, and
- *                             English for a language the game does not have)
+ *   language   = system | en | en-gb | fr | es | de | it | nl   (the menus, objectives and tutorials, and
+ *                             the voices and subtitles that follow them: the console language
+ *                             the game is told, PS3_LANG; system = the host's, and English for
+ *                             a language the game does not have)
+ *   voice_language    = menus | en | fr | es | de | it | nl   (ENHANCEMENT: the voices, in the
+ *                             levels and the movies; menus: as language. KZ_VOICE_LANGUAGE)
+ *   subtitle_language = voices | en | fr | es | de | it | nl   (ENHANCEMENT: the subtitles;
+ *                             voices: as the voices. KZ_SUBTITLE_LANGUAGE. On the page the menus
+ *                             change at once, the subtitles when the menu closes, the voices with
+ *                             the next level or movie; it lists what the copy holds, languages.h)
  *   reflex     = off | on | boost   (NVIDIA Reflex, VK_NV_low_latency2: the game's thread
  *                             waits after each flip until the driver wants the next frame;
  *                             boost also keeps the GPU's clocks up. PS3RECOMP_VK_REFLEX,
@@ -204,6 +240,11 @@ static void ini_save(void)
  *                             game's, 0 none; an older file's on/off is 100/0. post.h,
  *                             applied at once)
  *   film_grain  = 0-100   (the game's film grain, the same way. post.h, applied at once)
+ *   aim        = toggle | hold   (ENHANCEMENT: hold aims while the button is down, both players; toggle: the game's,
+ *                             a press aims and the next one stops. aim_hold.h, applied at once. Crouching has the
+ *                             same choice in the game itself, kept in its profile)
+ *   sprint     = hold | toggle   (ENHANCEMENT: toggle sprints after one press, until the next one, a stop or an
+ *                             exhausted player, both players; hold: the game's. sprint_toggle.h, applied at once)
  *   trophy_notices = on | off   (ENHANCEMENT: the card shown when a trophy unlocks, trophy_notice.cpp;
  *                             applied at once)
  *   trophy_sound   = on | off   (its sound; greyed out while trophy_notices is off; applied at once)
@@ -214,11 +255,17 @@ static const char* present_mode(const std::string& v);   /* below, with the PC s
 static const struct { const char* key; const char* def; } kVideo[] = {
     { "display", "window" }, { "resolution", "1280x720" }, { "refresh", "0" },
     { "vsync", "on" }, { "fps_limit", "60" }, { "controllers", "merged" }, { "scale", "100" },
+    { "foliage", "ps3" },
+    { "muzzle_flash", "ps3" },
+    { "eye_lamp_glow", "ps3" },
+    { "reflections", "ps3" },
     { "overlay", "off" }, { "widescreen", "on" }, { "aspect", "auto" }, { "field_of_view", "87" }, { "weapon_fov", "87" },
     { "hud_size", "1" }, { "hud_position", "1" }, { "crosshair_size", "1" }, { "intro", "on" }, { "anisotropic", "game" },
     { "upscaler", "linear" }, { "sharpness", "0.2" }, { "temporal", "off" }, { "speakers", "2" }, { "language", "system" },
+    { "voice_language", "menus" }, { "subtitle_language", "voices" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
     { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
+    { "aim", "toggle" }, { "sprint", "hold" },
 };
 /* MangoHUD with a preset for recording the game's progress: frame rate and
  * frame time, CPU per core, GPU, memory, resolution and driver. A
@@ -251,6 +298,9 @@ int  rsx_vulkan_reflex_available(void);
 int  rsx_vulkan_temporal_built(void);
 int  rsx_vulkan_temporal_active(void);   /* ps3recomp patch 2079 */
 int  rsx_vulkan_mlaa_available(void);    /* ps3recomp patch 2086 */
+void rsx_draw_engine_set_cutout_mip0(int on);   /* ps3recomp patch 2121 */
+struct rsx_dsp_vp_hooks { int (*upload)(uint32_t*); uint32_t (*draw)(const uint32_t*, uint32_t, uint32_t*, uint32_t); };
+void rsx_dispatch_set_vp_hooks(const struct rsx_dsp_vp_hooks* hooks);   /* patch 2123 */
 void rsx_vulkan_set_motion_blur(int on);
 void rsx_vulkan_set_mlaa(int on);
 void rsx_vulkan_set_glow_strength(int strength256);
@@ -316,12 +366,36 @@ extern "C" void kz_view_update(void)
     }
 }
 
+/* ENHANCEMENT: Effects Style sets the PS3 or PS2 Style rows together. Its value is theirs, so it has no key of its own:
+ * 1 all PS3 Style, 2 all PS2 Style, 0 Custom: they differ. */
+static const char* const kStyleKeys[] = { "foliage", "muzzle_flash", "eye_lamp_glow", "reflections" };
+static int effects_style(void)
+{
+    size_t ps2 = 0;
+    for (const char* k : kStyleKeys) ps2 += s_ini[k] == "ps2";
+    return ps2 == 0 ? 1 : ps2 == std::size(kStyleKeys) ? 2 : 0;
+}
+
 /* The session header's settings line (main.cpp, "[kz-sys] settings: ..."): kz1hd_pc.ini as read at start, with the
  * defaults kz_pc_settings_env filled in, as space-separated name=value pairs. */
 extern "C" void kz_pc_settings_line(char* out, unsigned long cap)
 {
     if (cap) out[0] = 0;
     for (auto& kv : s_ini) kz_sys_pair(out, cap, kv.first.c_str(), kv.second.c_str());
+}
+
+/* KZ_TICK_FINE=0: the game clock at the frame limit itself from 100 up, as before 2026-12-23, instead of a multiple of it
+ * (default 1; pc_clock_hz in pc_rates.h). */
+static int tick_fine(void)
+{
+    static const char* e = getenv("KZ_TICK_FINE");
+    return !e || atoi(e) != 0;
+}
+
+static void shine_apply(void)   /* PS2 Style reflections: at once */
+{
+    static const rsx_dsp_vp_hooks hooks = { kz_shine_upload, kz_shine_draw };
+    rsx_dispatch_set_vp_hooks(s_ini["reflections"] == "ps2" ? &hooks : nullptr);
 }
 
 extern "C" void kz_pc_settings_env(void)
@@ -350,9 +424,12 @@ extern "C" void kz_pc_settings_env(void)
      * it, so at 144 it held the 144 Hz clock to ~72 fps (a frame over one tick
      * waits for the next two). In play from 120 up menu_mouse raises it to 1000,
      * every frame through at once (~90-115 fps in Level 1). At 60 or 30 it is
-     * the PS3's 59.94 in every V-Sync mode (pc_rates.h, #121). */
+     * the PS3's 59.94 in every V-Sync mode (pc_rates.h, #121); at 30 main.cpp
+     * runs it at 60.000 instead (KZ_FLIP_LOCK30, flip_lock30.h). */
     { char b[32];
-      snprintf(b, sizeof b, "%d", pc_tick_hz(fps)); setenv("KZ_TICK_HZ", b, 0);
+      snprintf(b, sizeof b, "%d", pc_clock_hz(fps, tick_fine())); setenv("KZ_TICK_HZ", b, 0);
+      /* a KZ_TICK_HZ from outside is a clock of its own, one tick a frame */
+      g_kz_tick_group = atoi(getenv("KZ_TICK_HZ")) == pc_clock_hz(fps, tick_fine()) ? pc_clock_group(fps, tick_fine()) : 1;
       snprintf(b, sizeof b, "%g", pc_guest_vblank_hz(fps)); setenv("KZ_GUEST_VBLANK_HZ", b, 0);
       snprintf(b, sizeof b, "%g", pc_flip_hz(fps)); setenv("KZ_VBLANK_HZ", b, 0); }
     setenv("PAD_MERGE", s_ini["controllers"] == "separate" ? "0" : "1", 0);
@@ -364,6 +441,11 @@ extern "C" void kz_pc_settings_env(void)
         setenv("PS3RECOMP_VK_ASPECT", s_ini["aspect"].c_str(), 0);   /* patch 2068: the frame in that box */
     { const char* fa = getenv("PS3RECOMP_VK_ASPECT");   /* the one the runtime reads, set here or before */
       s_aspect_forced = s_ini["widescreen"] != "off" && fa ? view_aspect_value(fa) : 0.0f; }
+    rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2");
+    shine_apply();
+    s_ps2_flash = s_ini["muzzle_flash"] == "ps2";
+    s_ps2_glow = s_ini["eye_lamp_glow"] == "ps2";
+    kz_flash_view_install(s_ps2_flash ? &s_ps2_flash : nullptr, s_ps2_glow ? &s_ps2_glow : nullptr);
     if (s_ini["intro"] == "off") setenv("KZ_SKIP_INTRO", "1", 0);   /* sail.cpp */
     notice_apply();
     { const std::string& a = s_ini["anisotropic"];
@@ -378,6 +460,8 @@ extern "C" void kz_pc_settings_env(void)
       } }
     setenv("PS3RECOMP_AUDIO_CHANNELS", s_ini["speakers"].c_str(), 0);
     if (s_ini["language"] != "system") setenv("PS3_LANG", s_ini["language"].c_str(), 0);
+    if (const char* g = lang::game_name(s_ini["voice_language"])) setenv("KZ_VOICE_LANGUAGE", g, 0);
+    if (const char* g = lang::game_name(s_ini["subtitle_language"])) setenv("KZ_SUBTITLE_LANGUAGE", g, 0);
     setenv("PS3RECOMP_VK_REFLEX", s_ini["reflex"] == "boost" ? "2" : s_ini["reflex"] == "on" ? "1" : "0", 0);
     post_load();
     setenv("PS3RECOMP_MB_ON", kz_post_pct[KZ_POST_MOTION_BLUR] > 0 ? "1" : "0", 0);   /* KZ_MOTION_BLUR=0 (jm.c) wins */
@@ -402,18 +486,108 @@ static long long now_ms(void)
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 static long long s_last_play_ms;   /* the last player tick: the mouse looks while recent */
+static constexpr long long kMenuMouseMs = 150;   /* without one for longer, the mouse is the menus' (menu_mouse) */
+static long long s_resumed_ms = -1000;   /* the tick that ended such a gap: a pause, a cutscene, a load, a hitch */
+
+/* The number keys (weapon_keys.h), after the game's own controller tick; `fresh` = the tick before this one was just
+ * now (a press made while no tick ran, in a cutscene or a load, is dropped). Off while a route records or replays:
+ * routes hold the pad and the mouse, not these keys. */
+static void weapon_keys(uint32_t obj, bool fresh)
+{
+    const unsigned keys = pad_actions_take();
+    static const bool route = getenv("KZ_ROUTE_REC") || getenv("KZ_ROUTE_PLAY");
+    if (!keys || !fresh || route) return;
+    const uint32_t player = rd32(obj + 0x18), actor = player ? rd32(player + 0x31C) : 0;
+    if (!actor) return;
+    const int count = (int)rd32(actor + 0x194), in_hand = (int)rd32(actor + 0x1AC);
+    bool grenade = false;   /* func_001B2178, func_002D9448: the first weapon's resource, its first function's type */
+    if (count > 0) {
+        const uint32_t res = rd32(rd32(rd32(actor + 0x19C)) + 0xC);
+        grenade = rd32(res + 0x14) != 0 && rd32(rd32(rd32(res + 0x1C)) + 0x14) == 0xD;
+    }
+    for (int slot = 0; slot < 3; slot++) {
+        if (!(keys >> slot & 1)) continue;
+        const int i = weapon_key_index(slot, count, grenade, in_hand, rd32(actor + 0x248), rd32(actor + 0x45C));
+        if (i >= 0) wr32(obj + 0x58, (uint32_t)i);
+        if (g_look_log) fprintf(stderr, "[kz-weapon] key %d: weapon %d in hand of %d%s -> %d\n", slot + 1, in_hand, count,
+                                grenade ? " (0 = grenade)" : "", i);
+        break;
+    }
+}
+
+/* The type of the weapon in hand, by its first function (func_001F6EB8, +8, +0x14); 0 = none. */
+static int weapon_type(uint32_t actor)
+{
+    const int i = (int)rd32(actor + 0x1AC);
+    const uint32_t w = i >= 0 && i < (int)rd32(actor + 0x194) ? rd32(rd32(actor + 0x19C) + 4 * i) : 0;
+    const uint32_t f = w && rd32(w + 0x10) ? rd32(rd32(w + 0x18)) : 0, res = f ? rd32(f + 8) : 0;
+    return res ? (int)rd32(res + 0x14) : 0;
+}
+
+/* The game's controller tick, with the zoom button made into holding (aim_hold.h) and the sprint button into a toggle
+ * (sprint_toggle.h) when the player asked for it. */
+static void controller_tick(ppu_context* ctx, uint32_t obj)
+{
+    static int logged[4];
+    static struct sprint_toggle sprint[4];
+    const uint32_t index = rd32(obj + 0x1C);
+    if ((!s_aim_hold && !s_sprint_toggle) || index > 3) { func_00291FA8(ctx); return; }
+    if (s_aim_hold) vm_base[obj + 0x5C] = AIM_UNREAD;
+    if (s_sprint_toggle) vm_base[obj + 0x64] = SPRINT_UNREAD;
+    func_00291FA8(ctx);
+    const uint32_t player = rd32(obj + 0x18), actor = player ? rd32(player + 0x31C) : 0;
+    /* 40 ms: the pad may be polled once more before menu_mouse hands the mouse back */
+    const int button = s_aim_hold && index == 0 && s_last_play_ms - s_resumed_ms < 40 ? AIM_UNREAD : vm_base[obj + 0x5C];
+    if (s_sprint_toggle) {
+        static int zoom[4];   /* the zoom button before: with aim = hold +0x5D does not say it */
+        const auto pressed = [obj](uint32_t at) { return vm_base[obj + at] && !vm_base[obj + at + 1]; };
+        const int down = button == AIM_UNREAD ? zoom[index] : button;
+        static uint32_t clock_at[4];
+        const uint32_t clk = rd32(0x828734), at = clk && clk < 0xF0000000u ? rd32(clk + 0x6C) : 0;   /* the clock object's ticks */
+        sprint_seen seen = {};
+        seen.dt = std::min((float)(at - clock_at[index]) / (float)(g_kz_tick_hz > 0 ? g_kz_tick_hz : 30), 0.1f);   /* no pause in it */
+        clock_at[index] = at;
+        seen.button = vm_base[obj + 0x65] == SPRINT_UNREAD ? vm_base[obj + 0x64] : SPRINT_UNREAD;
+        seen.moving = actor && vm_base[obj + 0x2C];
+        seen.forward = rdf(obj + 0x30);
+        seen.other = pressed(0x48) || pressed(0x4A) || pressed(0x4C) || pressed(0x52) || (down && !zoom[index]);
+        if (actor) {
+            seen.stance = rd32(actor + 0x45C) ? 0 : (int)rd32(actor + 0x354);   /* 0: on a ladder or a mounted gun */
+            seen.run = rd32(player + 0x30) >> 2 & 1;
+            seen.stamina = rdf(player + 0x30C);
+        }
+        zoom[index] = down;
+        const int was = sprint[index].on;
+        vm_base[obj + 0x64] = (uint8_t)sprint_step(&sprint[index], seen);
+        vm_base[obj + 0x65] = (uint8_t)was;
+        if (g_look_log && was != sprint[index].on)
+            fprintf(stderr, "[kz-sprint] player %u: %s\n", index + 1, was ? "stop" : "sprint");
+    }
+    if (!s_aim_hold) return;
+    const int state = actor ? (int)rd32(actor + 0x438) : 0;
+    vm_base[obj + 0x5C] = actor && aim_press(button, state, rdf(actor + 0x430), vm_base[actor + 0x68],
+                                             aim_scope_walk(weapon_type(actor), vm_base[obj + 0x2C], rdf(obj + 0x30)));
+    vm_base[obj + 0x5D] = 0;
+    if (g_look_log && (state != 0) != logged[index]) {
+        logged[index] = state != 0;
+        fprintf(stderr, "[kz-aim] player %u: %s\n", index + 1, state ? "aim" : "stop");
+    }
+}
 
 static void player_look(ppu_context* ctx)
 {
+    const long long before = s_last_play_ms;
     s_last_play_ms = now_ms();
+    if (s_last_play_ms - before > kMenuMouseMs) s_resumed_ms = s_last_play_ms;
     kz_pc_inject_attrs(ctx);
     const uint32_t obj = (uint32_t)ctx->gpr[3];
     /* One call per local player per tick; +0x1C is the controller's player
      * index. The mouse (and the route recorder) are player 1's: with two
      * players the mouse had turned player 2 as well. */
-    if (rd32(obj + 0x1C) != 0) { func_00291FA8(ctx); return; }
+    if (rd32(obj + 0x1C) != 0) { controller_tick(ctx, obj); return; }
     kz_route_tick_begin();
-    func_00291FA8(ctx);
+    controller_tick(ctx, obj);
+    weapon_keys(obj, s_last_play_ms - before < 250);
     int dx, dy;
     pad_mouse_take(&dx, &dy);
     kz_route_mouse(&dx, &dy);
@@ -475,6 +649,13 @@ static void get_inv(ppu_context* c) { attr_log("get_inv", c); vm_base[(uint32_t)
 static void set_yaw(ppu_context* c) { attr_log("set_yaw", c); if ((int32_t)c->gpr[5] == 2) { s_yaw = rdf((uint32_t)c->gpr[4]); ini_save(); } }
 static void set_pitch(ppu_context* c) { attr_log("set_pitch", c); if ((int32_t)c->gpr[5] == 2) { s_pitch = rdf((uint32_t)c->gpr[4]); ini_save(); } }
 static void set_inv(ppu_context* c) { attr_log("set_inv", c); if ((int32_t)c->gpr[5] == 2) { s_invert = vm_base[(uint32_t)c->gpr[4]] != 0; ini_save(); } }
+/* true = the game's toggle, as its own CrouchToggle */
+static void get_aim(ppu_context* c) { attr_log("get_aim", c); vm_base[(uint32_t)c->gpr[4]] = !s_aim_hold; }
+static void set_aim(ppu_context* c) { attr_log("set_aim", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_aim_hold = vm_base[(uint32_t)c->gpr[4]] == 0; s_ini["aim"] = s_aim_hold ? "hold" : "toggle"; ini_write(); }
+static void get_sprint(ppu_context* c) { attr_log("get_sprint", c); vm_base[(uint32_t)c->gpr[4]] = s_sprint_toggle; }
+static void set_sprint(ppu_context* c) { attr_log("set_sprint", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_sprint_toggle = vm_base[(uint32_t)c->gpr[4]] != 0; s_ini["sprint"] = s_sprint_toggle ? "toggle" : "hold"; ini_write(); }
 
 /* The PC settings (kz1hd_pc.ini), as float attributes whose values are the
  * choices' indices, changed while running. */
@@ -573,7 +754,8 @@ static void apply_display(void)
 }
 static void apply_fps(int fps)
 {
-    g_kz_tick_hz = pc_tick_hz(fps);
+    g_kz_tick_group = pc_clock_group(fps, tick_fine());
+    g_kz_tick_hz = pc_clock_hz(fps, tick_fine());
     g_kz_guest_vblank_hz = pc_guest_vblank_hz(fps);
     g_kz_flip_hz = pc_flip_hz(fps);   /* menu_mouse raises it in play from 120 up */
 }
@@ -694,12 +876,71 @@ static void get_speakers(ppu_context* c) { attr_log("get_speakers", c); int i = 
     wrf((uint32_t)c->gpr[4], (float)i); }
 static void set_speakers(ppu_context* c) { attr_log("set_speakers", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["speakers"] = kSpeakers[std::clamp((int)lroundf(in_f(c)), 0, 2)]; ini_write(); }
-static const char* const kLanguages[] = { "system", "en", "en-gb", "fr", "es" };
-static void get_language(ppu_context* c) { attr_log("get_language", c); int i = 0;
-    for (int k = 0; k < 5; k++) if (s_ini["language"] == kLanguages[k]) i = k;
-    wrf((uint32_t)c->gpr[4], (float)i); }
-static void set_language(ppu_context* c) { attr_log("set_language", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["language"] = kLanguages[std::clamp((int)lroundf(in_f(c)), 0, 4)]; ini_write(); }
+/* The page's texts in the menus' language (ui_text.tsv), ready for the script's strings. */
+static int ui_column(void)
+{
+    const char* env = getenv("PS3_LANG");   /* a user's own wins until the page changes the language */
+    static const std::string at_start = env ? env : "";
+    static const std::string ini_at_start = s_ini["language"];
+    return ui::column(s_ini["language"] == ini_at_start ? at_start.c_str() : s_ini["language"].c_str());
+}
+static std::string U(const char* en) { return ui::text(en, ui_column()); }
+static std::string UL(const char* en) { return ui::list(en, ui_column()); }
+/* The language rows (languages.h): made once, with what the file named at the start. */
+static const lang::Row& language_row(const char* key)
+{
+    static const auto speech = [](const char* g) { return kz_language_speech(g); };
+    static const lang::Row menus = lang::row("system", UI_NAME("System"), true, s_ini["language"], [](const char* g) { return kz_language_menus(g); });
+    static const lang::Row voices = lang::row("menus", UI_NAME("Same as Menus"), false, s_ini["voice_language"], speech);
+    static const lang::Row subs = lang::row("voices", UI_NAME("Same as Voices"), false, s_ini["subtitle_language"], speech);
+    return *key == 'l' ? menus : *key == 'v' ? voices : subs;
+}
+/* The menus in the language of the file, at once: KZLocalizer::SetLanguageName (func_00242D90: the localizer, a C
+ * text) reads every text table in memory again, as the game's own Language screen has it do. Texts already laid out
+ * (the page's title and lists, a tutorial on the screen) stay until they are made again. The console's language and
+ * the trophies' go along (patch 5004). */
+static void menu_language_apply(ppu_context* c)
+{
+    const std::string& ini = s_ini["language"];
+    const lang::Language* l = nullptr;
+    for (const lang::Language& e : lang::kLanguages) if (ini == e.ini) l = &e;
+    const char* code = l ? l->ini : "";   /* system: the trophies in English, as at a start with it */
+    const char* name = lang::system_name(ps3_sysutil_set_language(code));
+    if (!kz_language_menus(name)) name = "English";
+    kz_trophy_language(code);
+    const uint32_t game = rd32(0x00828734);
+    if (!game) return;
+    const uint32_t text = (uint32_t)((c->gpr[1] - 0x4000) & ~0xFull) + 0x400;   /* above the callee's frames (lua_run) */
+    memcpy(vm_base + text, name, strlen(name) + 1);
+    guest(c, func_00242D90, game + 0xC4, text);
+    fprintf(stderr, "[kz] menus: %s\n", name);
+}
+static void get_language_key(ppu_context* c, const char* key) { attr_log(key, c); wrf((uint32_t)c->gpr[4], (float)language_row(key).index(s_ini[key])); }
+static void set_language_key(ppu_context* c, const char* key) { attr_log(key, c); if ((int32_t)c->gpr[5] != 2) return;
+    const lang::Row& r = language_row(key);
+    const std::string v = r.ini[std::clamp((int)lroundf(in_f(c)), 0, (int)r.ini.size() - 1)];
+    if (s_ini[key] == v) return;
+    s_ini[key] = v; ini_write();
+    if (*key == 'l') menu_language_apply(c);
+    else if (*key == 'v') kz_voice_language_set(lang::game_name(v));   /* the next level load, the next movie */
+    else kz_subtitle_language_set(lang::game_name(v)); }              /* when the menu closes (subtitle.cpp) */
+static void get_language(ppu_context* c) { get_language_key(c, "language"); }
+static void set_language(ppu_context* c) { set_language_key(c, "language"); }
+static void get_voice_language(ppu_context* c) { get_language_key(c, "voice_language"); }
+static void set_voice_language(ppu_context* c) { set_language_key(c, "voice_language"); }
+static void get_sub_language(ppu_context* c) { get_language_key(c, "subtitle_language"); }
+static void set_sub_language(ppu_context* c) { set_language_key(c, "subtitle_language"); }
+/* "0.0;1.0|System;English (US)": a language row's values for the script. The first label is a text of the page. */
+static std::string language_values(const char* key)
+{
+    const lang::Row& r = language_row(key);
+    std::string v, l;
+    for (size_t i = 0; i < r.ini.size(); i++) {
+        v += (i ? ";" : "") + std::to_string(i) + ".0";
+        l += (i ? ";" : "") + U(r.label[i].c_str());
+    }
+    return v + "|" + l;
+}
 static const char* const kReflex[] = { "off", "on", "boost" };
 static void get_reflex(ppu_context* c) { attr_log("get_reflex", c); int i = 0;
     for (int k = 0; k < 3; k++) if (s_ini["reflex"] == kReflex[k]) i = k;
@@ -711,14 +952,17 @@ static void set_reflex(ppu_context* c) { attr_log("set_reflex", c); if ((int32_t
  * upscaler at the next start, the rest at once;
  * the screen's rows follow at once). Custom: whatever does not match one.
  * Original is the PS3's: 30 fps, 16:9 with bars, its FOV and weapon FOV, HUD
- * and crosshair, its post-processing, no upscaler; the others keep the
- * picture widescreen. */
+ * and crosshair, its post-processing, foliage, muzzle flashes and glows (the last
+ * two at the next start), no upscaler; the others keep the picture widescreen. */
 static void post_apply(void);   /* below, with the post rows */
-static const int kPresetKeys = 15;
+static void foliage_apply(void) { rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2"); }
+static const int kPresetKeys = 19;
 static const struct { const char* name; const char* kv[kPresetKeys][2]; } kPresets[] = {
     { "original",    { { "fps_limit", "30" }, { "widescreen", "off" }, { "field_of_view", "87" }, { "weapon_fov", "87" }, { "hud_size", "1" },
                        { "crosshair_size", "1" }, { "scale", "100" }, { "anisotropic", "game" }, { "upscaler", "linear" }, { "temporal", "off" },
-                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { nullptr, nullptr } } },
+                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { "foliage", "ps3" },
+                       { "muzzle_flash", "ps3" }, { "eye_lamp_glow", "ps3" }, { "reflections", "ps3" },
+                       { nullptr, nullptr } } },
     { "performance", { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "75" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
                        { "anisotropic", "game" }, { nullptr, nullptr } } },
     { "balanced",    { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "100" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
@@ -746,6 +990,8 @@ static void set_preset(ppu_context* c) { attr_log("set_preset", c); if ((int32_t
     aspect_apply();
     aniso_apply();
     temporal_apply();
+    foliage_apply();
+    shine_apply();
     s_deps_dirty = true; }
 /* The trophy notice's rows (trophy_notice.cpp): the card, and its sound while the card is on. */
 static void get_tnotice(ppu_context* c) { attr_log("get_tnotice", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_notices"] != "off"; }
@@ -754,6 +1000,93 @@ static void set_tnotice(ppu_context* c) { attr_log("set_tnotice", c); if ((int32
 static void get_tsound(ppu_context* c) { attr_log("get_tsound", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_sound"] != "off"; }
 static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_TROPHY_SOUND)) return;
     s_ini["trophy_sound"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); }
+/* ENHANCEMENT: PS2 Style keeps the bushes full. Their alpha test is strict
+ * (0xCC) and the smaller mips lose most leaves to it (patch 2121). */
+static void get_foliage(ppu_context* c) { attr_log("get_foliage", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["foliage"] == "ps2"; }
+static void set_foliage(ppu_context* c) { attr_log("set_foliage", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["foliage"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); foliage_apply(); }
+
+/* ENHANCEMENT: PS2 Style shows each picture of a muzzle flash for its 30 Hz
+ * time at any frame rate (pc_flash_picture). The game steps to the next one
+ * each time it draws the flash; this sets the one due after the flash's own
+ * update, func_0027E078, which gets the frame's time at +0x1C of its argument.
+ * The game calls that twice a frame, so the clock object's ticks tell a new
+ * frame. A MuzzleFlash: +0xA8 the picture, +0xAC on, +0xB4 its light's phase
+ * (0 rising, 1 falling, 2 off), +0x108 the pictures (+0x24 their count),
+ * +0x10C the phase's time, which a shot sets to 0. */
+struct flash_clock { double age; unsigned shown, tick; bool drawn, turned, done; };
+static void flash_update(ppu_context* c)
+{
+    static std::map<uint32_t, flash_clock> clocks;
+    const uint32_t flash = (uint32_t)c->gpr[3], phase = rd32(flash + 0xb4);
+    const double dt = rdf((uint32_t)c->gpr[4] + 0x1c);
+    const uint32_t clk = rd32(0x828734), tick = clk && clk < 0xF0000000u ? rd32(clk + 0x6c) : 0;
+    auto it = clocks.find(flash);
+    if (s_ps2_flash) {
+        const bool on = vm_base[flash + 0xac], first = rd32(flash + 0xa8) == 0;
+        const bool timer = rd32(flash + 0x10c) == 0 && phase != 2 && !(it != clocks.end() && it->second.turned);
+        if (timer || (it != clocks.end() && it->second.shown && on && first))
+            it = clocks.insert_or_assign(flash, flash_clock{ 0.0, 0, tick - 1, false, false, false }).first;
+    }
+    func_0027E078(c);
+    if (it == clocks.end()) return;
+    flash_clock& f = it->second;
+    f.turned = phase == 0 && rd32(flash + 0xb4) == 1;   /* the light's fall sets the time to 0 too */
+    if (f.done) return;
+    if (!f.drawn) f.drawn = !vm_base[flash + 0xac] || rd32(flash + 0xa8);   /* the time starts at the first picture */
+    if (!f.drawn) return;
+    if (tick != f.tick || !tick) {
+        f.tick = tick;
+        f.age += dt;
+        f.shown = pc_flash_picture(f.shown, f.age, dt);
+    }
+    const uint32_t pictures = rd32(flash + 0x108);
+    const bool on = pictures && f.shown < rd32(pictures + 0x24);
+    wr32(flash + 0xa8, on ? f.shown : 0);
+    vm_base[flash + 0xac] = on;
+    f.done = !on;
+}
+
+/* ENHANCEMENT: PS2 Style gives the tracers their 30 Hz length at higher
+ * rates (tracer_tail.h); width, colour, speed and frequency stay the game's.
+ * A bullet is 0xD8 bytes: +0x2C age and +0x30 life in seconds, +0x38 drawn,
+ * +0x40 the tail. func_001D44F0 is the entry taking the object at +0x10. */
+template<void (*draw)(ppu_context*), uint32_t offset>
+static void draw_tracers(ppu_context* c)
+{
+    const uint32_t owner = (uint32_t)c->gpr[3] - offset;
+    if (s_ps2_flash && g_kz_tick_hz > 30 && vm_base[owner + 0x40]) {
+        const uint32_t list = rd32(owner + 0x84);
+        const uint32_t count = list ? rd32(list) : 0;
+        const uint32_t base = count ? rd32(list + 8) : 0;
+        for (uint32_t i = 0; base && i < count; ++i) {
+            const uint32_t bullet = base + i * 0xd8;
+            if (vm_base[bullet + 0x38])
+                wrf(bullet + 0x40, kz_tracer_tail(rdf(bullet + 0x2c), rdf(bullet + 0x30), rdf(bullet + 0x40)));
+        }
+    }
+    draw(c);
+}
+
+static void get_flash(ppu_context* c) { attr_log("get_flash", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["muzzle_flash"] == "ps2"; }
+static void set_flash(ppu_context* c) { attr_log("set_flash", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["muzzle_flash"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); }
+static void get_eyes(ppu_context* c) { attr_log("get_eyes", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["eye_lamp_glow"] == "ps2"; }
+static void set_eyes(ppu_context* c) { attr_log("set_eyes", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["eye_lamp_glow"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); }
+
+/* ENHANCEMENT: PS2 Style reflections are where the PS2 game has them (shine.h). */
+static void get_shine(ppu_context* c) { attr_log("get_shine", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["reflections"] == "ps2"; }
+static void set_shine(ppu_context* c) { attr_log("set_shine", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["reflections"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); shine_apply(); }
+
+static void get_style(ppu_context* c) { attr_log("get_style", c); wrf((uint32_t)c->gpr[4], (float)effects_style()); }
+static void set_style(ppu_context* c) { attr_log("set_style", c); if ((int32_t)c->gpr[5] != 2) return;
+    const int k = std::clamp((int)lroundf(in_f(c)), 0, 2);
+    if (k == 0) return;
+    for (const char* key : kStyleKeys) s_ini[key] = k == 2 ? "ps2" : "ps3";
+    ini_write(); foliage_apply(); shine_apply(); }
+
 static void get_intro(ppu_context* c) { attr_log("get_intro", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["intro"] != "off"; }
 static void set_intro(ppu_context* c) { attr_log("set_intro", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["intro"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); }
@@ -827,7 +1160,7 @@ static unsigned s_nopts;
  * mask, a write is the menu saying it has applied it (s_deps_dirty: a setting
  * a row depends on changed, the menu should look again; lua_binding). The PC
  * screen's row of each PC_DEP_* bit: */
-static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 30 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
+static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 32 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
 static unsigned deps_mask(void)
 {
     const pc_deps_in in = { s_ini["display"].c_str(), s_ini["widescreen"].c_str(), s_ini["upscaler"].c_str(),
@@ -878,6 +1211,8 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kClass,    "MouseYawSensitivity",   kFloatVtbl, get_yaw,     set_yaw },
         { kClass,    "MousePitchSensitivity", kFloatVtbl, get_pitch,   set_pitch },
         { kClass,    "MouseInvert",           kBoolVtbl,  get_inv,     set_inv },
+        { kClass,    "AimToggle",             kBoolVtbl,  get_aim,     set_aim },
+        { kClass,    "SprintToggle",          kBoolVtbl,  get_sprint,  set_sprint },
         { kSysClass, "Display",               kFloatVtbl, get_display, set_display },
         { kSysClass, "Resolution",            kFloatVtbl, get_res,     set_res },
         { kSysClass, "VSync",                 kFloatVtbl, get_vsync,   set_vsync },
@@ -898,6 +1233,11 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "HUDSize",               kFloatVtbl, get_hud_size, set_hud_size },
         { kSysClass, "HUDPosition",           kFloatVtbl, get_hud_pos, set_hud_pos },
         { kSysClass, "CrosshairSize",         kFloatVtbl, get_xhair,   set_xhair },
+        { kSysClass, "EffectsStyle",          kFloatVtbl, get_style,   set_style },
+        { kSysClass, "Foliage",               kBoolVtbl,  get_foliage, set_foliage },
+        { kSysClass, "MuzzleFlash",           kBoolVtbl,  get_flash,   set_flash },
+        { kSysClass, "EyeLampGlow",           kBoolVtbl,  get_eyes,    set_eyes },
+        { kSysClass, "Reflections",           kBoolVtbl,  get_shine,   set_shine },
         { kSysClass, "IntroMovie",            kBoolVtbl,  get_intro,   set_intro },
         { kSysClass, "TrophyNotices",         kBoolVtbl,  get_tnotice, set_tnotice },
         { kSysClass, "TrophySound",           kBoolVtbl,  get_tsound,  set_tsound },
@@ -911,6 +1251,8 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "Glow",                  kFloatVtbl, get_glow,    set_glow },
         { kSysClass, "Speakers",              kFloatVtbl, get_speakers, set_speakers },
         { kSysClass, "Language",              kFloatVtbl, get_language, set_language },
+        { kSysClass, "VoiceLanguage",         kFloatVtbl, get_voice_language, set_voice_language },
+        { kSysClass, "SubtitleLanguage",      kFloatVtbl, get_sub_language, set_sub_language },
         { kSysClass, "Reflex",                kFloatVtbl, get_reflex,  set_reflex },
         { kSysClass, "Preset",                kFloatVtbl, get_preset,  set_preset },
         { kSysClass, "Deps",                  kFloatVtbl, get_deps,    set_deps },
@@ -941,8 +1283,8 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
 
 /* Lua (4.0) run in every state the generic binding (func_00185100) is
  * called from; each part waits, by its guard, for the script it changes:
- *   - Pause > Controls > Advanced Settings: the list made ten rows long, with
- *     the mouse's sensitivity and invert added;
+ *   - Pause > Controls > Advanced Settings: the list made twelve rows long, with
+ *     the mouse's sensitivity and invert, Aim Mode and Sprint Mode added;
  *   - the pause menu: a "PC" item after Controls, opening the PC screen;
  *   - the frontend's Options: a "PC" item above Audio, the same screen.
  * The PC screen's rows are attributes added to ControllerConfig (above), on
@@ -958,17 +1300,21 @@ static std::string kz_lua(void)
     /* the upscalers this build lacks are named so (their rows still store the choice), and one that applies only at
      * the next start (not the one the game started with; DLSS's device extensions are chosen then) */
     const int tb = rsx_vulkan_temporal_built();
-    const std::string fs = !(tb & 1) ? "FSR 3.1 (not built) " : rsx_vulkan_temporal_live(2) ? "FSR 3.1 " : "FSR 3.1 (on restart) ";
-    const std::string dl = !(tb & 2) ? "DLSS (not built) " : rsx_vulkan_temporal_live(1) ? "DLSS " : "DLSS (on restart) ";
-    const std::string tl = fs + "Quality;" + fs + "Balanced;" + fs + "Performance;" + fs + "Native AA;" +
-                           dl + "Quality;" + dl + "Balanced;" + dl + "Performance;" + (tb & 2 ? "DLAA" : "DLAA (not built)");
+    const std::string nb = " (" + U("not built") + ")", rs = " (" + U("on restart") + ")", nl = " (" + U("next level") + ")";
+    const std::string fs = "FSR 3.1" + (!(tb & 1) ? nb : rsx_vulkan_temporal_live(2) ? "" : rs) + " ";
+    const std::string dl = "DLSS" + (!(tb & 2) ? nb : rsx_vulkan_temporal_live(1) ? "" : rs) + " ";
+    const std::string qu = U("Quality") + ";", ba = U("Balanced") + ";", pe = U("Performance") + ";";
+    const std::string tl = fs + qu + fs + ba + fs + pe + fs + U("Native AA") + ";" +
+                           dl + qu + dl + ba + dl + pe + "DLAA" + (tb & 2 ? "" : nb);
     /* the post strengths' rows (post.h): 0 % to 100 %, 100 the game's */
     std::string kPct, kPctL;
     for (int r = 0; r <= 10; r++) {
         kPct += (r ? ";" : "") + std::to_string(r) + ".0";
-        kPctL += (r ? ";" : "") + std::to_string(r * 10) + (r == 10 ? "% (Original)" : "%");
+        kPctL += (r ? ";" : "") + std::to_string(r * 10) + (r == 10 ? "% (" + U("Original") + ")" : "%");
     }
     kPct += "|" + kPctL;
+    const std::string og = "87 (" + U("Original") + ")";
+    const std::string st = UL("PS3 Style;PS2 Style");
     /* the rows that depend on another (pc_deps.h), by PC_DEP_* bit, highest first */
     std::string dep_bits, dep_rows;
     for (int k = PC_DEP_COUNT - 1; k >= 0; k--) {
@@ -998,41 +1344,48 @@ static std::string kz_lua(void)
     " KZPCROWS = function(b)\n"
     "  KZPCB = b KZPCW = {}\n"
     "  local p = gGameSystem\n"
-    "  KZPCR(0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Preset|0.0;1.0;2.0;3.0;4.0|Custom;Original (PS3);Performance;Balanced;Quality', 'Preset'))\n"
-    "  KZPCR(1, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Display|0.0;1.0;2.0|Window;Borderless;Fullscreen', 'Display Mode'))\n"
-    "  KZPCR(2, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Resolution|" + rv + "|" + rl + "', 'Resolution'))\n"
-    "  KZPCR(3, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Widescreen|true;false|$Conditions.On$;$Conditions.Off$', 'Widescreen'))\n"
-    "  KZPCR(4, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Aspect|0.0;1.0;2.0;3.0;4.0;5.0|Auto (Window);4:3;16:10;16:9;21:9;32:9', 'Aspect Ratio'))\n"
-    "  KZPCR(5, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|87 (Original);70;75;80;85;90;95;100;105;110;115;120', 'Field of View'))\n"
-    "  KZPCR(6, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.WeaponFOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|87 (Original);70;75;80;85;90;95;100;105;110;115;120', 'Weapon Field of View'))\n"
-    "  KZPCR(7, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDPosition', 'HUD Position'))\n"
-    "  KZPCR(8, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDSize', 'HUD Size'))\n"
-    "  KZPCR(9, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.CrosshairSize', 'Crosshair Size'))\n"
-    "  KZPCR(10, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VSync|0.0;1.0;2.0;3.0|On;Off;Adaptive;FIFO (VRR)', 'V-Sync'))\n"
-    "  KZPCR(11, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FrameRate|0.0;1.0;2.0;3.0;4.0;5.0;6.0|30;60;120;144;165;240;Unlimited', 'Frame Rate Limit'))\n"
-    "  KZPCR(12, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflex|0.0;1.0;2.0|$Conditions.Off$;$Conditions.On$;On + Boost', '" +
-        std::string(rsx_vulkan_reflex_available() ? "NVIDIA Reflex" : "NVIDIA Reflex (not available)") + "'))\n"
-    "  KZPCR(13, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Controllers|0.0;1.0|Any is Player 1;One per Player', 'Controllers'))\n"
-    "  KZPCR(14, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Scale|0.0;1.0;2.0;3.0;4.0|50%;75%;100%;150%;200%', 'Internal Resolution'))\n"
-    "  KZPCR(15, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Anisotropic|0.0;1.0;2.0;3.0;4.0;5.0|Original;Off;2x;4x;8x;16x', 'Anisotropic Filtering'))\n"
-    "  KZPCR(16, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Upscaler|0.0;1.0|Bilinear;AMD FSR 1', 'Upscaling'))\n"
-    "  KZPCR(17, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.Sharpness', 'FSR Sharpness'))\n"
+    "  KZPCR(0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Preset|0.0;1.0;2.0;3.0;4.0|" + U("Custom") + ";" + U("Original") + " (PS3);" + UL("Performance;Balanced;Quality") + "', '" + U("Preset") + "'))\n"
+    "  KZPCR(1, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Display|0.0;1.0;2.0|" + UL("Window;Borderless;Fullscreen") + "', '" + U("Display Mode") + "'))\n"
+    "  KZPCR(2, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Resolution|" + rv + "|" + rl + "', '" + U("Resolution") + "'))\n"
+    "  KZPCR(3, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Widescreen|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Widescreen") + "'))\n"
+    "  KZPCR(4, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Aspect|0.0;1.0;2.0;3.0;4.0;5.0|" + U("Auto (Window)") + ";4:3;16:10;16:9;21:9;32:9', '" + U("Aspect Ratio") + "'))\n"
+    "  KZPCR(5, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|" + og + ";70;75;80;85;90;95;100;105;110;115;120', '" + U("Field of View") + "'))\n"
+    "  KZPCR(6, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.WeaponFOV|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0;9.0;10.0;11.0|" + og + ";70;75;80;85;90;95;100;105;110;115;120', '" + U("Weapon Field of View") + "'))\n"
+    "  KZPCR(7, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDPosition', '" + U("HUD Position") + "'))\n"
+    "  KZPCR(8, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.HUDSize', '" + U("HUD Size") + "'))\n"
+    "  KZPCR(9, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.CrosshairSize', '" + U("Crosshair Size") + "'))\n"
+    "  KZPCR(10, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VSync|0.0;1.0;2.0;3.0|$Conditions.On$;$Conditions.Off$;" + UL("Adaptive;FIFO (VRR)") + "', '" + U("V-Sync") + "'))\n"
+    "  KZPCR(11, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FrameRate|0.0;1.0;2.0;3.0;4.0;5.0;6.0|30;60;120;144;165;240;" + U("Unlimited") + "', '" + U("Frame Rate Limit") + "'))\n"
+    "  KZPCR(12, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflex|0.0;1.0;2.0|$Conditions.Off$;$Conditions.On$;" + U("On + Boost") + "', '" + std::string("NVIDIA Reflex") +
+        (rsx_vulkan_reflex_available() ? "" : " (" + U("not available") + ")") + "'))\n"
+    "  KZPCR(13, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Controllers|0.0;1.0|" + UL("Any is Player 1;One per Player") + "', '" + U("Controllers") + "'))\n"
+    "  KZPCR(14, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Scale|0.0;1.0;2.0;3.0;4.0|50%;75%;100%;150%;200%', '" + U("Internal Resolution") + "'))\n"
+    "  KZPCR(15, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Anisotropic|0.0;1.0;2.0;3.0;4.0;5.0|" + U("Original") + ";$Conditions.Off$;2x;4x;8x;16x', '" + U("Anisotropic Filtering") + "'))\n"
+    "  KZPCR(16, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Upscaler|0.0;1.0|" + U("Bilinear") + ";AMD FSR 1', '" + U("Upscaling") + "'))\n"
+    "  KZPCR(17, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.Sharpness', '" + U("FSR Sharpness") + "'))\n"
     "  KZPCR(18, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Temporal|0.0;1.0;2.0;3.0;4.0;5.0;6.0;7.0;8.0|"
-        "$Conditions.Off$;" + tl + "', 'Temporal Upscaler'))\n"
-    "  KZPCR(19, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.AntiAliasing|0.0;1.0|Original (MLAA);$Conditions.Off$', 'Anti-aliasing'))\n"
-    "  KZPCR(20, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MotionBlur|" + kPct + "', 'Motion Blur'))\n"
-    "  KZPCR(21, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FilmGrain|" + kPct + "', 'Film Grain'))\n"
-    "  KZPCR(22, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Glow|" + kPct + "', 'Glow'))\n"
-    "  KZPCR(23, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MouseYaw', 'Mouse Left/Right Sensitivity'))\n"
-    "  KZPCR(24, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', 'Mouse Up/Down Sensitivity'))\n"
-    "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', 'Mouse Invert Look'))\n"
-    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|Stereo;5.1;7.1', 'Audio Output (on restart)'))\n"
-    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|0.0;1.0;2.0;3.0;4.0|System;English (US);English (UK);French;Spanish', 'Language (on restart)'))\n"
-    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', 'Opening Movie (on restart)'))\n"
-    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Notices'))\n"
-    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Sound'))\n"
+        "$Conditions.Off$;" + tl + "', '" + U("Temporal Upscaler") + "'))\n"
+    "  KZPCR(19, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.AntiAliasing|0.0;1.0|" + U("Original") + " (MLAA);$Conditions.Off$', '" + U("Anti-aliasing") + "'))\n"
+    "  KZPCR(20, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MotionBlur|" + kPct + "', '" + U("Motion Blur") + "'))\n"
+    "  KZPCR(21, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FilmGrain|" + kPct + "', '" + U("Film Grain") + "'))\n"
+    "  KZPCR(22, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Glow|" + kPct + "', '" + U("Glow") + "'))\n"
+    "  KZPCR(23, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MouseYaw', '" + U("Mouse Left/Right Sensitivity") + "'))\n"
+    "  KZPCR(24, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
+    "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
+    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
+    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
+    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
+    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
+    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
+    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|Off;MangoHUD', 'Performance Overlay (on restart)'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"
@@ -1045,9 +1398,12 @@ static std::string kz_lua(void)
     "  %e()\n"
     "  local p = gGamePlayInfo:GetPlayerProfile(CURRENT_SELECTED_PLAYER)\n"
     "  local b = gControllerAdvanced.ListBox\n"
-    "  b:SetItem(7, 0, gMenu:AddAttributeSlider(0, 0, 0, 0, 5, 0.5, p, 'ControllerConfig.MouseYawSensitivity', 'Mouse Left/Right Sensitivity'))\n"
-    "  b:SetItem(8, 0, gMenu:AddAttributeSlider(0, 0, 0, 0, 5, 0.5, p, 'ControllerConfig.MousePitchSensitivity', 'Mouse Up/Down Sensitivity'))\n"
-    "  b:SetItem(9, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'ControllerConfig.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', 'Mouse Invert Look'))\n"
+    "  b:SetItem(7, 0, gMenu:AddAttributeSlider(0, 0, 0, 0, 5, 0.5, p, 'ControllerConfig.MouseYawSensitivity', '" + U("Mouse Left/Right Sensitivity") + "'))\n"
+    "  b:SetItem(8, 0, gMenu:AddAttributeSlider(0, 0, 0, 0, 5, 0.5, p, 'ControllerConfig.MousePitchSensitivity', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
+    "  b:SetItem(9, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'ControllerConfig.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
+    /* the values are the texts of the game's own crouch row, in every language it has */
+    "  b:SetItem(10, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'ControllerConfig.AimToggle|true;false|$ControllerConfig.CrouchToggleModeToggle;$ControllerConfig.CrouchToggleModeHold', '" + U("Aim Mode") + "'))\n"
+    "  b:SetItem(11, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'ControllerConfig.SprintToggle|true;false|$ControllerConfig.CrouchToggleModeToggle;$ControllerConfig.CrouchToggleModeHold', '" + U("Sprint Mode") + "'))\n"
     " end\n"
     " ControllerConfigAdvancedInit = function()\n"
     "  gMenu:SetAdjust(ADJUST_TO_TOP)\n"
@@ -1056,9 +1412,9 @@ static std::string kz_lua(void)
     "  gMenu:SetTextFormat(gTypefaces.ItemList, LEFT, CENTER)\n"
     "  local y = B.B2.first_item_y\n"
     "  if gGameSystem:IsWideScreen() then y = y - 30 end\n"
-    "  gControllerAdvanced.ListBox = gMenu:AddListBox(B.B2.item_x, y, B.B2.item_width, 10 * 30)\n"
+    "  gControllerAdvanced.ListBox = gMenu:AddListBox(B.B2.item_x, y, B.B2.item_width, 12 * 27)\n"   /* twelve of the game's 30 end below the picture */
     "  gControllerAdvanced.ListBox:SetBackgroundImagesHD('Ingame_background', 'Ingame_background_selected', 'Ingame_background', B.B2.background_x_offset, B.B2.background_y_offset)\n"
-    "  gControllerAdvanced.ListBox:SetItemHeight(30)\n"
+    "  gControllerAdvanced.ListBox:SetItemHeight(27)\n"
     " end\n"
     "end\n"
     /* The Trophies page (trophy_list.h), in the pause menu and in the frontend's Extras: KZTRDATA is handed in by the
@@ -1136,7 +1492,7 @@ static std::string kz_lua(void)
     "  BASE_CLASS.Init(self)\n"
     "  KZTRMAKE(self, 30, 8)\n"
     "  self.ListBox:SetBackgroundImagesHD('Ingame_background', 'Ingame_background_selected', 'Ingame_background', B.B2.background_x_offset - 20, B.B2.background_y_offset)\n"
-    "  self.TITLE = " + tl::lua_str(tl::words().page) + "\n"
+    "  self.TITLE = KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + "\n"
     "  self.FOOTER = '$FrontEnd.UpDown$  $FrontEnd.Back$'\n"
     " end\n"
     " gScreenTrophies.Entry = function(self)\n"
@@ -1159,7 +1515,7 @@ static std::string kz_lua(void)
     "  b:AddTextItem('$PauseMenu.Audio') b:SetItemCookie(1, 2)\n"
     "  b:AddTextItem('$PauseMenu.Controls') b:SetItemCookie(2, 3)\n"
     "  b:AddTextItem('PC') b:SetItemCookie(3, 7)\n"
-    "  b:AddTextItem(" + tl::lua_str(tl::words().page) + ") b:SetItemCookie(4, 8)\n"
+    "  b:AddTextItem(KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + ") b:SetItemCookie(4, 8)\n"
     "  b:AddTextItem('$PauseMenu.Restart') b:SetItemCookie(5, 4)\n"
     "  b:AddTextItem('$PauseMenu.Quit') b:SetItemCookie(6, 5)\n"
     "  if not gGameSystem:IsSubmission() then b:AddTextItem('Debug Options') b:SetItemCookie(7, 6) end\n"
@@ -1221,7 +1577,7 @@ static std::string kz_lua(void)
     "  local x = gMainMenu.Settings:GetTextLeft()\n"
     "  local lang = gGameSystem:IsSCEE() or gGameSystem:IsSCEA()\n"
     "  local S = gScreenSettings\n"
-    "  S.Quit = gMenu:AddAlignedText(x, y, 512, SUBITEM_VSPACING, 'Quit Game', 0)\n"
+    "  S.Quit = gMenu:AddAlignedText(x, y, 512, SUBITEM_VSPACING, '" + U("Quit Game") + "', 0)\n"
     "  y = y - SUBITEM_VSPACING\n"
     "  S.Statistics = gMenu:AddAlignedText(x, y, 512, SUBITEM_VSPACING, '$FrontEnd.ProfileDetailsStatistics', 0)\n"
     "  y = y - SUBITEM_VSPACING\n"
@@ -1294,7 +1650,7 @@ static std::string kz_lua(void)
     "  S.BotBattle = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.BotBattle', 2) y = y - V\n"
     "  S.Credits = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.Credits', 2) y = y - V\n"
     "  S.Intro = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.GameIntro', 2) y = y - V\n"
-    "  S.Trophies = gMenu:AddAlignedText(x, y, w, V, " + tl::lua_str(tl::words().page) + ", 2) y = y - V\n"
+    "  S.Trophies = gMenu:AddAlignedText(x, y, w, V, KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + ", 2) y = y - V\n"
     "  S.Movies2 = gMenu:AddAlignedText(x, y, w, V, 'Movies 2', 2) y = y - V\n"
     "  S.Movies1 = gMenu:AddAlignedText(x, y, w, V, 'Movies 1', 2)\n"
     "  local t = { S.Movies1, S.Movies2, S.Trophies, S.Intro, S.Credits, S.BotBattle }\n"
@@ -1311,6 +1667,7 @@ static std::string kz_lua(void)
     " local ee = ScreenExtrasEntry\n"   /* the game's Entry moves its items (by the item's width); Trophies with them */
     " ScreenExtrasEntry = function()\n"
     "  %ee()\n"
+    "  if KZTRDATA then gScreenExtras.Trophies:SetText(KZTRDATA.page) end\n"   /* made once; the language may have changed */
     "  gScreenExtras.Trophies:MoveTo(gMainMenu.Extras:GetTextRight() - 512 - 6, MAIN_ITEMS_Y - 3 * SUBITEM_VSPACING, 0)\n"
     " end\n"
     " local eu = ScreenExtrasUpdate\n"
@@ -1332,9 +1689,8 @@ static std::string kz_lua(void)
  * height, +0x12C the selected item. With no player tick for a moment (a menu,
  * a movie, a load) the pointer is free: the item under it is stepped to,
  * left click = X, right click = O, the wheel = up/down (or the selection's
- * own keys), and dragging with the left button held steps a slider.
- * ponytail: lists are taken unscrolled; a list longer than its box selects
- * by its visible rows as if the first item were on top. */
+ * own keys), and dragging with the left button held steps a slider. A list
+ * longer than its box is scrolled by the wheel only (menu_scroll.h). */
 static uint32_t s_boxes[64];
 static unsigned s_nboxes;
 
@@ -1489,38 +1845,77 @@ static bool hover_one(uint32_t sel, float vx, float vy, Goal* g)
     return true;
 }
 
-/* List boxes that are longer than their box scroll with the selection, in
- * proportion to it (the list's update, func_00263118): the target scroll is
- * (rows * row height - box height) * selected / (rows - 1), and +0xDC eases
- * toward it. The row on screen under the pointer is the one a click means;
- * hover picks the row that the scroll then leaves under the pointer, so the
- * list settles with the highlighted row where the pointer is. -1: no row. */
-static int box_row_at(uint32_t box, float vy, bool hover = false)
+/* A list longer than its box: the game scrolls it with the selection, and the
+ * mouse holds it where it stands (menu_scroll.h). s_list is the hold; the lock
+ * keeps the hold and the row it is for together, as menu_mouse writes both and
+ * the game's thread reads them. */
+static std::mutex s_list_lock;
+static menu_scroll s_list;
+
+static float box_h(uint32_t box) { return rdf(box + 0x5C) - rdf(box + 0x54); }
+/* How far the list scrolls in all; 0 when it fits, or its script gave it no
+ * scrolling (+0xE0, SetScrollable). */
+static float box_scroll_max(uint32_t box)
 {
-    const float y0 = rdf(box + 0x54), y1 = rdf(box + 0x5C);
-    const int ih = (int)rd32(box + 0x128), n = (int)rd32(box + 0x104);
-    if (vy < y0 || vy >= y1 || ih <= 0 || n <= 0) return -1;
-    const float over = (float)(n * ih) - (y1 - y0);   /* how far the list scrolls in all */
-    int r;
-    if (over <= 0 || n < 2) r = (int)((vy - y0) / ih);
-    else if (hover) r = std::min((int)((vy - y0) / (ih - over / (n - 1))), n - 1);   /* the box's foot: the last row */
-    else r = (int)((vy - y0 + rdf(box + 0xDC)) / ih);
-    return r >= 0 && r < n ? r : -1;
+    return rd32(box + 0xE0) ? menu_scroll_max((int)rd32(box + 0x104), (int)rd32(box + 0x128), box_h(box)) : 0.0f;
+}
+/* Back in play: the next menu starts with the game's scroll. */
+static void list_let_go(void) { std::lock_guard<std::mutex> g(s_list_lock); s_list = {}; }
+/* The scroll now: the mouse's, else the game's (+0xDC, eased). */
+static float box_scroll(uint32_t box)
+{
+    std::lock_guard<std::mutex> g(s_list_lock);
+    float y;
+    return menu_scroll_held(&s_list, box, (int)rd32(box + 0x12C), (int)rd32(box + 0x104), (int)rd32(box + 0x128), box_h(box), &y)
+         ? y : rdf(box + 0xDC);
+}
+/* The row on screen at vy, or -1. */
+static int box_row_at(uint32_t box, float vy)
+{
+    return menu_scroll_row(vy - rdf(box + 0x54), box_scroll(box), (int)rd32(box + 0x104), (int)rd32(box + 0x128), box_h(box));
+}
+/* The mouse selects a row, and a long list stays at `scroll`. */
+static void box_pick(uint32_t box, int row, float scroll)
+{
+    std::lock_guard<std::mutex> g(s_list_lock);
+    if (box_scroll_max(box) > 0.0f) s_list = { box, row, scroll };
+    wr32(box + 0x12C, (uint32_t)row);
 }
 
-/* gMenu:DialogBox (native func_00272670) runs its own loop until a button is
- * pressed, so menu_mouse runs on a thread of its own. The dialog is at menu
- * +0x19C: its button labels at +0x128 (count +0x12C, 0x64 each: +0x08 width,
- * +0x58 x, +0x60 the code a click gives: 200, 201...), and +0x58 the answer
- * the loop waits for (-2 until there is one). The row of buttons is at
- * y 300..355. */
-static volatile uint32_t s_dialog_menu;
+/* The list's own update (func_00263118, a virtual one): it eases the scroll
+ * (+0xDC) toward the place the selected row gives (+0x158, over all rows from
+ * end to end). While the mouse holds the list, the scroll is the mouse's. */
+static void list_box_update(ppu_context* ctx)
+{
+    const uint32_t box = (uint32_t)ctx->gpr[3];
+    func_00263118(ctx);
+    std::lock_guard<std::mutex> g(s_list_lock);
+    float y;
+    if (menu_scroll_held(&s_list, box, (int)rd32(box + 0x12C), (int)rd32(box + 0x104), (int)rd32(box + 0x128), box_h(box), &y)) {
+        wrf(box + 0xDC, y);
+        wrf(box + 0x158, y);
+    }
+}
+
+/* The menu object's natives that block the script behind a dialog or a wait
+ * (menu_front.h lists them) run a loop of their own, so menu_mouse runs on a
+ * thread of its own, and counts them here: while one runs, the menu behind is
+ * not the mouse's. Calls between them (DialogBox closes itself through
+ * func_002722F0) are direct and inside the count. */
+static std::atomic<int> s_blocking{0};
+template <void (*F)(ppu_context*)> static void blocking(ppu_context* ctx)
+{
+    s_blocking++;
+    F(ctx);
+    s_blocking--;
+}
 
 /* Option rows: gMenu:AddAttributeEdit(HD) (a value that cycles) and
  * AddAttributeSlider(HD), natives func_002750D8 / func_00275200 and
  * func_00275330 / func_00275460. A list places them in its rows, so their
- * own rectangle (+0x50) is the row. Click on a cycling value = right; the
- * wheel over either = left/right. */
+ * own rectangle (+0x50) is the row. Click on a cycling value's arrows = left /
+ * right; the wheel over a slider = left/right, over anything else in a list
+ * that scrolls it scrolls the list (menu_option.h). */
 template <void (*F)(ppu_context*), bool Slider> static void add_option(ppu_context* ctx)
 {
     F(ctx);
@@ -1536,23 +1931,64 @@ static const OptRow* option_at(float vx, float vy)
     return nullptr;
 }
 
-static void dialog_box(ppu_context* ctx)
+/* The option under the pointer: with a list in front, only inside its box (a
+ * row scrolled out of sight keeps its place above or below it). */
+static const OptRow* option_under(uint32_t box, float vx, float vy)
 {
-    s_dialog_menu = (uint32_t)ctx->gpr[3];
-    func_00272670(ctx);
-    s_dialog_menu = 0;
+    return box && box_row_at(box, vy) < 0 ? nullptr : option_at(vx, vy);
 }
 
-static bool dialog_click(float vx, float vy)
+/* The arrow of a cycling value at vx: -1 left, 1 right, 0 none, or none drawn
+ * (EnableToggle(FALSE): +0x250). The sides are the ones it is drawn from
+ * (+0x60, +0x68, moved by +0x98); +0x148 is the title, its length at +0x08. */
+static int option_arrow_at(uint32_t w, float vx)
 {
-    const uint32_t menu = s_dialog_menu, dlg = menu ? rd32(menu + 0x19C) : 0;
+    if (!vm_base[w + 0x250]) return 0;
+    const uint32_t title = rd32(w + 0x148);
+    const int align = title && rd32(title + 0x08) ? 1 : (int)rd32(w + 0x80);
+    const float dx = rdf(w + 0x98);
+    return menu_arrow_at(vx, rdf(w + 0x60) + dx, rdf(w + 0x68) + dx, rdf(w + 0x23C), align,
+                         rdf(KZ_GA(0x0025B460)), rdf(KZ_GA(0x0025B464)));   /* func_0025B480's gap and arrow width */
+}
+
+/* Neither the list nor the option in it has the row greyed out (menu_box.h). */
+static bool box_row_enabled(uint32_t box, int row, float scroll)
+{
+    const float mid = rdf(box + 0x54) + ((float)row + 0.5f) * (float)rd32(box + 0x128) - scroll;
+    return menu_box_row_enabled(vm_base, box, row) && option_enabled(option_at(0, mid));
+}
+
+/* The wheel over a long list moves the list, not the selected value: two rows
+ * a notch. The row then under the pointer is selected, or, when that one is
+ * greyed out or the pointer is beside the list, the nearest one on screen. */
+static void box_wheel(uint32_t box, float vy, int wheel)
+{
+    const int n = (int)rd32(box + 0x104), ih = (int)rd32(box + 0x128);
+    const float h = box_h(box), now = box_scroll(box), drawn = rdf(box + 0xDC);
+    const float y = menu_scroll_step(now, -2 * wheel, n, ih, h);
+    int want = menu_scroll_row(vy - rdf(box + 0x54), y, n, ih, h);
+    if (want < 0) want = (int)rd32(box + 0x12C);
+    int best = -1;
+    for (int r = 0; r < n; r++) {
+        if (!menu_scroll_visible(r, y, ih, h) || !box_row_enabled(box, r, drawn)) continue;
+        if (best < 0 || abs(r - want) < abs(best - want)) best = r;
+    }
+    if (best >= 0) box_pick(box, best, y);
+}
+
+/* A click on a dialog's button (menu +0x19C): its labels are at +0x128 (count
+ * +0x12C, 0x64 each: +0x08 width, +0x58 x, +0x60 the code a click gives: 200,
+ * 201...), in a row at y 300..355, and the answer the loop waits for at +0x58. */
+static bool dialog_click(uint32_t menu, float vx, float vy)
+{
+    const uint32_t dlg = menu ? rd32(menu + MENU_DIALOG) : 0;
     if (!dlg || vy < 295 || vy > 355) return false;
     const uint32_t labels = rd32(dlg + 0x128);
     const int n = (int)rd32(dlg + 0x12C);
     for (int i = 0; i < n && i < 8; i++) {
         const uint32_t l = labels + 0x64u * i;
         const float x = rdf(l + 0x58), w = rdf(l + 0x08);
-        if (vx >= x - 4 && vx < x + w + 28) { wr32(dlg + 0x58, rd32(l + 0x60)); return true; }
+        if (vx >= x - 4 && vx < x + w + 28) { wr32(dlg + DIALOG_ANSWER, rd32(l + 0x60)); return true; }
     }
     return false;
 }
@@ -1563,7 +1999,7 @@ static void menu_mouse(void)
     const long long t = now_ms();
     if (t < next) return;
     next = t + 8;
-    const bool ui = t - s_last_play_ms > 150;
+    const bool ui = t - s_last_play_ms > kMenuMouseMs;
     g_pad_mouse_ui = ui;
     /* 144 Hz clock: flips go through at once in play; menus, movies and loads
      * keep the 144 Hz cadence (they are not held to the game clock, and ran
@@ -1577,6 +2013,7 @@ static void menu_mouse(void)
     static bool drag_on;   /* the left button went down where dragging steps a slider */
     const unsigned pressed = b & ~prev_b;
     prev_b = b;
+    if (menu_scroll_ends(ui, w && h)) list_let_go();
     if (!ui || !w || !h) { menu_hover_reset(&hover); s_goal = {}; return; }
     /* The menus lay out on 512 x 450, over the 16:9 frame: in the middle of a
      * widescreen picture (hud.cpp widens their layout by the window's aspect
@@ -1586,6 +2023,27 @@ static void menu_mouse(void)
     else if (w * 9 > h * 16) { fw = h * 16.0f / 9.0f; fx0 = ((float)w - fw) * 0.5f; }
     else { fh = w * 9.0f / 16.0f; fy0 = ((float)h - fh) * 0.5f; }
     const float vx = (x - fx0) * 512.0f / fw, vy = (y - fy0) * 450.0f / fh;
+    static const bool fake_pos = kz_switch_on(getenv("PAD_MOUSE_POS"));   /* tests: hover every tick */
+    /* Moved by hand: not the window changing under a pointer standing still
+     * (menu_hover.h). Asked in every poll, also under a dialog: a move made
+     * there must not pick a row once it closes. */
+    const bool moved = menu_hover_moved(&hover, x, y, w, h, t, s_display_changed_ms.load(std::memory_order_relaxed)) != 0;
+    /* Only what is in front takes the mouse (menu_front.h): under a dialog the
+     * menu stays shown, and hover, the wheel and dragging had moved it. */
+    const uint32_t menu_obj = rd32(MENU_CURRENT);
+    const enum menu_front front = menu_front_now(vm_base, menu_obj, s_blocking.load());
+    if (front != MENU_FRONT_MENU) {
+        s_goal = {}; drag_on = false;
+        if (front == MENU_FRONT_DIALOG) {
+            if (pressed & 1) dialog_click(menu_obj, vx, vy);   /* a button, or nothing */
+            else if (pressed & 4) pad_inject(0x2000, 2);   /* O */
+        } else if (front == MENU_FRONT_WIDGET) {   /* the presses go to it */
+            if (pressed & 1) pad_inject(0x4000, 2);
+            else if (pressed & 4) pad_inject(0x2000, 2);
+            else if (wheel) pad_inject(wheel > 0 ? 0x0010 : 0x0040, 2);
+        }
+        return;
+    }
     /* The box shown most recently made is the one in front, if the game
      * drives it (active: menu_box.h); an inactive one (VICTORY's statistics)
      * leaves the pointer to the selections. */
@@ -1594,9 +2052,6 @@ static void menu_mouse(void)
         const uint32_t lb = s_boxes[(s_nboxes - 1 - i) % 64];
         if (lb && menu_box_drivable(rd32(lb), rdf(lb + 0x38), vm_base[lb + 0x41])) { box = lb; break; }
     }
-    static const bool fake_pos = kz_switch_on(getenv("PAD_MOUSE_POS"));   /* tests: hover every tick */
-    /* Moved by hand: not the window changing under a pointer standing still (menu_hover.h). */
-    const bool moved = menu_hover_moved(&hover, x, y, w, h, t, s_display_changed_ms.load(std::memory_order_relaxed)) != 0;
     if (moved || fake_pos) {
         Goal g = {};
         if (box) {
@@ -1604,9 +2059,9 @@ static void menu_mouse(void)
             /* Rows are drawn the full width of the screen: only y counts. The
              * row under the pointer is selected at once, as a PC menu does;
              * the list draws its highlight from the selected index. */
-            const int r = box_row_at(box, vy, true);
-            if (r >= 0 && r != (int)rd32(box + 0x12C) && option_enabled(option_at(vx, vy)) && menu_box_row_enabled(vm_base, box, r))
-                wr32(box + 0x12C, (uint32_t)r);   /* not onto a greyed row (menu_box.h) */
+            const int r = box_row_at(box, vy);
+            if (r >= 0 && option_enabled(option_at(vx, vy)) && menu_box_row_enabled(vm_base, box, r))
+                box_pick(box, r, box_scroll(box));   /* not onto a greyed row (menu_box.h) */
         } else hover_selection(vx, vy, &g);
         if (g.grp && (g.grp != s_goal.grp || g.target != s_goal.target)) {
             if (g.grp == s_goal.grp) g.at = s_goal.at;   /* a step on its way still counts */
@@ -1620,13 +2075,13 @@ hovered:
      * button after such a click stepped the selected row once more (seen
      * 2026-11-13: a click on the greyed Aspect Ratio row turned Widescreen). */
     if (pressed & 1) { drag_x = x; drag_on = false; }
-    if ((pressed & 1) && s_dialog_menu) { dialog_click(vx, vy); s_goal = {}; }  /* a dialog's button, or nothing */
-    else if ((pressed & 1) && (opt = option_at(vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
+    if ((pressed & 1) && (opt = option_under(box, vx, vy)) && !option_enabled(opt)) s_goal = {};   /* greyed out: nothing */
     else if ((pressed & 1) && box && box_row_at(box, vy) >= 0 && !menu_box_row_enabled(vm_base, box, box_row_at(box, vy))) s_goal = {};   /* a greyed list row: nothing */
     else if ((pressed & 1) && opt && !opt->slider) {
-        /* the row first, at once: the press goes to the selected row */
-        if (box) { const int r = box_row_at(box, vy); if (r >= 0) wr32(box + 0x12C, (uint32_t)r); }
-        pad_inject(0x0020, 2); s_goal = {};
+        /* only its arrows change it; the row first, at once: the press goes to the selected row */
+        if (box) { const int r = box_row_at(box, vy); if (r >= 0) box_pick(box, r, box_scroll(box)); }
+        if (const int a = option_arrow_at(opt->w, vx)) pad_inject(a > 0 ? 0x0020 : 0x0080, 2);
+        s_goal = {};
     }
     else if (pressed & 1) {   /* SDL_BUTTON_LMASK: X -- on an item, where there are items */
         Goal over = {};
@@ -1638,14 +2093,23 @@ hovered:
         drag_on = true;
     }
     else if (pressed & 4)   { pad_inject(0x2000, 2); s_goal = {}; }               /* SDL_BUTTON_RMASK: O */
-    else if (wheel && (opt = option_at(vx, vy)) && !option_enabled(opt)) {}   /* greyed out: nothing */
-    else if (wheel && opt) {   /* over an option: change it */
-        if (box) { const int r = box_row_at(box, vy); if (r >= 0) wr32(box + 0x12C, (uint32_t)r); }
-        pad_inject(wheel > 0 ? 0x0020 : 0x0080, 2);
+    else if (wheel) {
+        static long long list_ms; static float list_x, list_y;   /* when and where the wheel last scrolled a list */
+        opt = option_under(box, vx, vy);
+        switch (menu_wheel_moves(opt && opt->slider && option_enabled(opt), opt != nullptr, box && box_scroll_max(box) > 0.0f, t - list_ms,
+                                 std::max(std::fabs(vx - list_x), std::fabs(vy - list_y)))) {
+        case MENU_WHEEL_LIST: box_wheel(box, vy, wheel); list_ms = t; list_x = vx; list_y = vy; break;
+        case MENU_WHEEL_SLIDER:
+            if (box) { const int r = box_row_at(box, vy); if (r >= 0) box_pick(box, r, box_scroll(box)); }
+            pad_inject(wheel > 0 ? 0x0020 : 0x0080, 2);
+            break;
+        case MENU_WHEEL_NOTHING: break;
+        case MENU_WHEEL_KEYS:   /* the live selection's own keys, else up/down */
+            pad_inject(!box && newest_live() ? joy_mask(wheel > 0 ? newest_live()->prev : newest_live()->next)
+                                             : (wheel > 0 ? 0x0010 : 0x0040), 2);
+            break;
+        }
     }
-    else if (wheel)         /* the live selection's own keys, else up/down */
-        pad_inject(!box && newest_live() ? joy_mask(wheel > 0 ? newest_live()->prev : newest_live()->next)
-                                            : (wheel > 0 ? 0x0010 : 0x0040), 2);
     else if ((b & 1) && drag_on) {   /* dragging: a step every 20 virtual units */
         const float d = (x - drag_x) * 512.0f / fw;
         if (d >= 20 || d <= -20) { pad_inject(d > 0 ? 0x0020 : 0x0080, 2); drag_x = x; }
@@ -1726,7 +2190,10 @@ static void lua_binding(ppu_context* ctx)
             if (seen) lua_run(ctx, L, probe, "=kzpcq");
             if (!seen || s_lua_ready) {
                 /* in pieces of whole blocks (trophy_list.h): lua_run's room on the guest's stack is 15 KB */
-                static const std::vector<std::string> lua = tl::lua_blocks(kz_lua(), 12 * 1024);
+                /* shortcut: a state that has the page keeps its texts; matters once ui_text.tsv has a second language */
+                static std::map<int, std::vector<std::string>> pages;
+                std::vector<std::string>& lua = pages[ui_column()];
+                if (lua.empty()) lua = tl::lua_blocks(kz_lua(), 12 * 1024);
                 for (const std::string& piece : lua) lua_run(ctx, L, piece, "=kzpc");
                 static const bool tr = getenv("KZ_LUA_TRACE") != nullptr; static unsigned runs;
                 if (tr) fprintf(stderr, "[kz-lua] script %u in state %08X (%zu pieces)\n", ++runs, L, lua.size());
@@ -1746,12 +2213,13 @@ static void lua_binding(ppu_context* ctx)
  * kz1hd_keys.ini (VFS directory) is the key map cellPad reads (PAD_KEYMAP):
  * written with this layout the first time, then the player's to edit. The
  * targets are the PS3 pad's buttons, so the game's own button layout (Pause >
- * Controls) still applies on top. */
+ * Controls) still applies on top, and WEAPON1 to 3 (weapon_keys.h). Space is
+ * left free. A file from before 0.9.0 gets both changes (keys_ini_update). */
 static const char kKeysIni[] = "kz1hd_keys.ini";
 static const char kKeysDefault[] =
     "# Killzone HD keyboard and mouse. TARGET = input, input\n"
     "# Targets: the PS3 pad (CROSS CIRCLE SQUARE TRIANGLE L1 R1 L2 R2 L3 R3 START SELECT\n"
-    "#   UP DOWN LEFT RIGHT, LS_/RS_ UP DOWN LEFT RIGHT for the sticks).\n"
+    "#   UP DOWN LEFT RIGHT, LS_/RS_ UP DOWN LEFT RIGHT for the sticks), WEAPON1 WEAPON2 WEAPON3.\n"
     "# Inputs: key names (E, Space, Return, Escape, Tab, Backspace, Left Ctrl, Ctrl, Shift, Alt,\n"
     "#   F1...), MouseLeft, MouseRight, MouseMiddle, Mouse4, Mouse5, WheelUp, WheelDown.\n"
     "# Delete this file to get the defaults back. The mouse turns the view (options in\n"
@@ -1760,8 +2228,9 @@ static const char kKeysDefault[] =
     "LS_DOWN  = S\n"
     "LS_LEFT  = A\n"
     "LS_RIGHT = D\n"
-    "CROSS    = E, Space, Return   # action: climb, melee, vault (menus: select)\n"
+    "CROSS    = E, Return    # action: climb, melee, vault (menus: select)\n"
     "TRIANGLE = Q            # cycle weapons; hold to pick up a weapon\n"
+    KZ_WEAPON_KEY_LINES
     "CIRCLE   = X, Backspace # heat vision (Luger) (menus: back)\n"
     "SQUARE   = R            # reload\n"
     "L2       = Ctrl         # crouch\n"
@@ -1781,14 +2250,35 @@ static const char kKeysDefault[] =
     "RS_LEFT  = J\n"
     "RS_RIGHT = L\n";
 
+/* An older key map, brought to the new defaults once. Written beside it first, so a failed write loses nothing. */
+static void keys_ini_migrate(FILE* f)
+{
+    std::string old;
+    char buf[1024];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) old.append(buf, n);
+    fclose(f);
+    const std::string now = keys_ini_update(old);
+    if (now == old) return;
+    const std::string tmp = std::string(kKeysIni) + ".new";
+    FILE* w = fopen(tmp.c_str(), "w");
+    if (!w) return;
+    const bool put = fwrite(now.data(), 1, now.size(), w) == now.size();
+    std::error_code ec;
+    if ((fclose(w) == 0) && put) std::filesystem::rename(tmp, kKeysIni, ec);
+    if (!put || ec) { std::filesystem::remove(tmp, ec); return; }
+    fprintf(stderr, "[kz-keys] %s: the keys 1, 2 and 3 take a weapon in hand, and Space is free\n", kKeysIni);
+}
+
 void kz_glyphs_register(void);
 
 void kz_pc_options_register(void)
 {
     kz_glyphs_register();
-    if (FILE* f = fopen(kKeysIni, "r")) fclose(f);
+    if (FILE* f = fopen(kKeysIni, "r")) keys_ini_migrate(f);
     else if (FILE* w = fopen(kKeysIni, "w")) { fputs(kKeysDefault, w); fclose(w); }
     setenv("PAD_KEYMAP", kKeysIni, 0);
+    static const char* const weapons[] = { "WEAPON1", "WEAPON2", "WEAPON3" };
+    pad_keymap_actions(weapons, 3);
     setenv("PS3RECOMP_ESC_QUITS", "0", 0);   /* Esc pauses; closing the window quits */
     if (getenv("PAD_MOUSE_STICK")) return;
     ini_load();
@@ -1796,14 +2286,22 @@ void kz_pc_options_register(void)
     g_look_k   = (e ? (float)atof(e) : 1.0f) * KZ_LOOK_K;
     g_look_log = getenv("KZ_LOOKLOG") != nullptr;
     g_pad_mouse_direct = 1;
+    ppu_register_function(KZ_GA(0x001D39C0), draw_tracers<func_001D39C0, 0>);
+    ppu_register_function(KZ_GA(0x001D44F0), draw_tracers<func_001D44F0, 0x10>);
+    ppu_register_function(KZ_GA(0x0027E078), flash_update);
     ppu_register_function(KZ_GA(0x00291FA8), player_look);
     ppu_register_function(KZ_GA(0x00185100), lua_binding);
-    ppu_register_function(KZ_GA(0x00272670), dialog_box);
+    ppu_register_function(KZ_GA(0x00272670), blocking<func_00272670>);   /* DialogBox */
+    ppu_register_function(KZ_GA(0x00273114), blocking<func_00273114>);   /* DialogBoxOnTimer */
+    ppu_register_function(KZ_GA(0x00273140), blocking<func_00273140>);   /* DialogBoxOnHold */
+    ppu_register_function(KZ_GA(0x00273588), blocking<func_00273588>);   /* InvisibleDialogBoxOnHold */
+    ppu_register_function(KZ_GA(0x002722F0), blocking<func_002722F0>);   /* EndDialogBoxScope */
     ppu_register_function(KZ_GA(0x002750D8), add_option<func_002750D8, false>);
     ppu_register_function(KZ_GA(0x00275200), add_option<func_00275200, false>);
     ppu_register_function(KZ_GA(0x00275330), add_option<func_00275330, true>);
     ppu_register_function(KZ_GA(0x00275460), add_option<func_00275460, true>);
     std::thread([] { for (;;) { menu_mouse(); std::this_thread::sleep_for(std::chrono::milliseconds(8)); } }).detach();
+    ppu_register_function(KZ_GA(0x00263118), list_box_update);
     ppu_register_function(KZ_GA(0x00275978), add_list_box);
     ppu_register_function(KZ_GA(0x0026D03C), create_selection);
     ppu_register_function(KZ_GA(0x00276DC0), selection_update);

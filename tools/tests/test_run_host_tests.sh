@@ -3,8 +3,9 @@
 # names the failed and the missing ones and exits 1; --except leaves a listed test out and refuses one that is not
 # listed; --gh wraps each output in a log group and marks the failure; with -j the tests run at the same time (two
 # of them only pass when each sees the other running), their lines still come in the list's order, and a test named
-# in ALONE runs after them with nothing beside it.
+# in ALONE runs after them with nothing beside it; KZ_SANITIZE builds a test's program with the sanitizers.
 set -u
+unset KZ_SANITIZE   # the runs below choose it themselves (CI's sanitizers job sets it for every test)
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/tools/tests" "$T/marks"
@@ -71,6 +72,18 @@ check '[[ "$out" == "ok   tools/tests/a.sh"*"ok   tools/tests/ok.sh"*"ok   tools
 rm -f "$T"/marks/*
 WAIT=4 run
 check '[[ $rc == 1 && "$out" == *"FAIL tools/tests/a.sh"* ]]' "without -j the tests do not run at the same time: $rc $out"
+
+# KZ_SANITIZE: CC and CXX become wrappers that build with -fsanitize; a heap overrun then fails its test
+printf '#include <stdlib.h>\nint main(void) { volatile char* p = malloc(4); p[4] = 1; int r = p[4]; free((void*)p); return r - 1; }\n' \
+  >"$T/overrun.c"
+cat >"$T/tools/tests/overrun.sh" <<EOF
+"\${CC:-cc}" -O0 "$T/overrun.c" -o "$T/overrun" && "$T/overrun"
+EOF
+list overrun.sh >"$T/tools/host-tests.txt"
+CC=cc run
+check '[[ $rc == 0 ]]' "without KZ_SANITIZE the overrun goes unseen: $rc $out"
+CC=cc KZ_SANITIZE=address,undefined run
+check '[[ $rc == 1 && "$out" == *"sanitizers address,undefined"*"FAIL tools/tests/overrun.sh"* ]]' "KZ_SANITIZE: the overrun fails its test: $rc $out"
 
 echo "test_run_host_tests: $([[ $fails == 0 ]] && echo ok || echo FAIL)"
 (( fails == 0 ))

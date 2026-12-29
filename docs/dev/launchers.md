@@ -18,9 +18,13 @@ options and exit codes in [BUILDING.md](../BUILDING.md), "Starting from a launch
   (a decrypted `EBOOT.elf`, SHA-256 `c81aa91e35a76ff7d856095c392cee98bcc4b01879d7f13e5a389c6ee2d903fc` for the US
   edition, `e4fc4f13b1bd940f52c5df16f4cc4bf0af88e17f4c1d2276b877a62490c57f52` for the European one), `--psarc
   FILE`, `--rpcs3 [DIR]`, `--disc PATH` (the disc with no RPCS3 installed), or `KZ_GAME`, `KZ_EBOOT`, `KZ_PSARC`. They are kept in `work/paths.env` once the check
-  passes.
+  passes. A `--game DIR` with no `--eboot` is also passed to `firstrun.py` as `--rpcs3 DIR`; that pair (the same
+  folder twice) marks the game box, so a folder that is neither the game's nor RPCS3's is reported as "the game was
+  not found in that folder", and the one folder inside it that holds the game is used (`rpcs3_import.game_field`).
+  A game folder there with no RPCS3 that has the game says its EBOOT needs RPCS3 (exit code `NO_RPCS3`), not "not an
+  RPCS3 folder".
 - **The prepare step:** `scripts/prepare.cmd` and `scripts/prepare.sh` (`launch.py --prepare`). No window and no
-  question; `progress <0..1> <text>` lines; on a failure one `reason <text>` line at the end; exit 0 when built.
+  question; `progress <0..1> <text>` lines; on a failure one `Reason: <text>` line at the end; exit 0 when built.
   `--timeout SECS` stops it cleanly (the next run resumes). `--dlss accept` is the player's answer to NVIDIA's DLSS
   SDK licence, never given for them.
 - **The exit codes:** one table, `port/kz1hd/kz_exit.h`, for the exe and the launcher; `launch.py` reads it, and
@@ -37,8 +41,9 @@ options and exit codes in [BUILDING.md](../BUILDING.md), "Starting from a launch
   launchers offer it on Linux.
 - **`recomplauncher.json`** at the top of both folders (`tools/release/recomplauncher.py`, from
   `installer/recomplauncher.json`): the same contract in RecompLauncher's format 1. Its inputs are the game (one
-  required box: the installed folder, the disc's folder or its package, which `launch.py` sends the `--disc` way;
-  a required game input is what RecompLauncher counts as Easy Setup) and the optional decrypted EBOOT.
+  required box: a folder, a `.pkg` or an `.iso`, which `launch.py` passes to `firstrun.py --copy`, where
+  `tools/release/intake.py` names the copy and its route; a required game input is what RecompLauncher counts as Easy Setup) and the optional `.rap`
+  licence of a PlayStation Store package.
 - **How it was started:** the launcher tells the game `KZ_STARTED_BY` (the game's log has it as
   `[kz-sys] started-by:`, and the support package and the bug form take it from there): `recomplauncher` when
   `RECOMPLAUNCHER` or any `RECOMPLAUNCHER_*` variable is set (RecompLauncher sets `RECOMPLAUNCHER=1`,
@@ -67,8 +72,8 @@ make.
 
 ## RecompLauncher
 
-`recomplauncher.json` (format 1) names the game folder input (role `game`), the optional `EBOOT.elf`, the prepare
-step with its DLSS tick and its `done` file (`work/build-stamp.json`, which the first run writes only after a good build, so the launcher knows the game is built), the program to start, the saves, the log folders, the crash reports' folder (`work/crash`, with a "Crash reports" button) and the exit codes. Format 1's
+`recomplauncher.json` (format 1) names the one game input (role `game`: any copy), the optional `.rap` licence, the prepare
+step with its DLSS tick and its `done` file (`work/build-stamp.json`, which the first run writes only after a good build, so the launcher knows the game is built), the program to start (`"opens": "game"`, below), what the PC needs (`system`), the saves, the log folders, the crash reports' folder (`work/crash`, with a "Crash reports" button) and the exit codes. Format 1's
 `actions` only open or clear a folder: there is no way to run a program from one, so the support package cannot be a
 RecompLauncher button; the "Game log" button's help names `scripts/support.sh` and `scripts/support.cmd` instead.
 RecompLauncher shows the newest `.log` of the `logs` folder (`work`) with its crash report: that is `play.log`, which
@@ -76,6 +81,22 @@ keeps its name (the earlier sessions' logs go to `work/logs`). The format was re
 from RecompLauncher's developer guide; `tools/release/recomplauncher.schema.json` is written here (RecompLauncher's
 own schema is GPL-3.0 and is not copied). Before a listing: a local "Add a build" test with a release dry run's
 folder.
+
+The schema and the guide were read again on 2026-12-28 (`0ed72bb`, 0.95 Beta 3):
+
+- **`start.opens`** (new in 0.95 Beta 3) is `"game"`, "Straight to Game" on the launcher's page. After Easy Setup the
+  build is there, so `launch.py --build-if-needed` starts the game with no window to press Play in; the one question
+  and the build belong to Easy Setup's `prepare` step. A message still comes first when something is wrong (no Vulkan
+  driver, a last session that never ended). RecompLauncher does not test the line: it is the project's word, and has to
+  change if a launcher window ever comes before the game. With Easy Setup, `settings` and `saves` it makes "Full
+  Support".
+- **`system`** gives the page its System Requirements: Windows 10 (the setup's `MinVersion`), glibc 2.31 (the Zig
+  target), AVX2, and Vulkan 1.1 (the GPU anti-aliasing shaders are SPIR-V 1.3). The text repeats
+  [requirements.md](../requirements.md); change both together. No memory line: it is not measured.
+- **`prepare.version` and `prepare.timeout`** are gone from the format: every new release runs the prepare step again
+  by itself, and a step is stopped only after an hour without a line. `launch.py --timeout` stays for other callers.
+- **No update check** when `RECOMPLAUNCHER=1`: `version_check.py` does not ask, even when the player turned it on.
+- **Not used:** `handles_discord_presence` (the port sets no Discord status), `mods`, `games`.
 
 ## Checking a change
 

@@ -32,6 +32,15 @@ want() {   # want <name> <hint> <test...>: optional
   if "$@" >/dev/null 2>&1; then row ok "$name" ""; else row optional "$name" "$hint"; fi
 }
 pc() { pkg-config --exists "$1"; }
+# glslang's CMake package (glslang-dev, glslang-devel): without it CMake leaves glslang_DIR-NOTFOUND, the guest
+# programs are a stub and every frame comes out black (2026-12-09); glslangValidator alone does not show that
+glslang_dev() {
+  local d
+  for d in /usr/lib/cmake /usr/lib64/cmake /usr/lib/*-linux-gnu/cmake /usr/local/lib/cmake /usr/share/cmake; do
+    [[ -f "$d/glslang/glslang-config.cmake" || -f "$d/glslang/glslangConfig.cmake" ]] && return 0
+  done
+  return 1
+}
 py_ok() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; }
 
 need "clang, clang++"                "clang (Arch: clang)"                    command -v clang clang++
@@ -46,6 +55,7 @@ need "zlib"                          "zlib development files"                 pc
 need "Vulkan headers"                "vulkan-headers"                         test -f /usr/include/vulkan/vulkan.h
 need "Vulkan loader"                 "vulkan-icd-loader"                      pc vulkan
 need "glslang"                       "glslang (glslangValidator)"             command -v glslangValidator
+need "glslang development files"     "glslang-dev (Debian, Ubuntu), glslang-devel (Fedora), glslang (Arch)"  glslang_dev
 want "FFmpeg (movies)"               "ffmpeg; without it the movies are skipped"  pc libavcodec
 want "llvm-profdata (tools/pgo.sh)"  "llvm"                                   command -v llvm-profdata
 want "bwrap (tools/sandbox.sh)"      "bubblewrap"                             command -v bwrap

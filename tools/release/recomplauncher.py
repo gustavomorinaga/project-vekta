@@ -2,13 +2,13 @@
 """recomplauncher.json for the release folders: what a launcher such as RecompLauncher needs to set the port up and
 start it (the inputs it asks for, the prepare step, the program to start, the saves, folders and exit codes).
 
-    tools/release/recomplauncher.py [--out FILE]     write it for this tree's VERSION (default: standard output)
+    tools/release/recomplauncher.py [--out FILE]     write it (default: standard output)
     tools/release/recomplauncher.py --check          check installer/recomplauncher.json, and the file it makes
 
-One source, installer/recomplauncher.json; build() stamps prepare.version with VERSION (a new release asks the
-launcher to build again, as stale_build does in tools/release/launch.py) and fills exit_codes from port/kz1hd/
-kz_exit.h, the one exit-code table, with "ok" for 0. assemble_payload.py puts the result at the top of the Windows
-and the Linux folder (the one file serves both: start.program and prepare.program are tried in order). It is checked
+One source, installer/recomplauncher.json; build() fills exit_codes from port/kz1hd/kz_exit.h, the one exit-code
+table, with "ok" for 0. No version in it: the launcher runs the prepare step again after every new release by itself.
+assemble_payload.py puts the result at the top of the Windows and the Linux folder (the one file serves both:
+start.program and prepare.program are tried in order). It is checked
 against tools/release/recomplauncher.schema.json, the part of RecompLauncher's format 1 this project uses, written
 here from its developer guide (RecompLauncher's own schema is GPL-3.0 and is not copied); check() covers the
 draft-07 keywords that schema uses. Standard library only.
@@ -32,14 +32,10 @@ def exit_codes(root=ROOT):
     return {"0": "ok", **{code: text for code, text in rows}}
 
 
-def build(root=ROOT, version=None):
+def build(root=ROOT):
     """The recomplauncher.json document for this tree."""
     with open(os.path.join(root, SOURCE), encoding="utf-8") as f:
         doc = json.load(f)
-    if version is None:
-        with open(os.path.join(root, "VERSION"), encoding="utf-8") as f:
-            version = f.read().strip()
-    doc["prepare"]["version"] = version
     doc["exit_codes"] = exit_codes(root)
     return doc
 
@@ -111,6 +107,38 @@ def problems(root=ROOT):
     out += [f"input {i['id']}: dumps, but no file format (the launcher reads only a file whole)" for i in doc["inputs"]
             if i.get("dumps") and not any(f["type"] == "file" for f in i["formats"])]
     out += settings_problems(doc)
+    out += question_problems(doc)
+    return out
+
+
+GAME_WORDS = 50   # the game field's instruction: the one question and two short lines (0.8.x had 128 words)
+
+
+def question_problems(doc):
+    """[problem] for the one question (tools/release/oneq.py): one required game field that takes a folder, a .pkg
+    and an .iso, whose label asks oneq.QUESTION in at most GAME_WORDS words and names the RPCS3 folder as an answer
+    (the game installed in RPCS3); the .rap of a PlayStation Store package
+    is an optional key field; both reach the prepare step."""
+    out = []
+    games = [i for i in doc["inputs"] if i["role"] == "game"]
+    if len(games) != 1 or games[0].get("optional"):
+        return ["inputs: one required game field (the one question) is needed"]
+    game = games[0]
+    kinds = {(f["type"], e) for f in game["formats"] for e in (f.get("extensions") or [""])}
+    if kinds != {("folder", ""), ("file", "pkg"), ("file", "iso")}:
+        out.append(f"inputs: the game field takes a folder, a .pkg and an .iso, nothing else: {sorted(kinds)}")
+    if not game["label"].startswith("Where is your game?") or len(game["label"].split()) > GAME_WORDS:
+        out.append(f"inputs: the game field asks \"Where is your game?\" in at most {GAME_WORDS} words")
+    if "RPCS3 folder" not in game["label"]:
+        # the RPCS3 route has no field of its own: the label says that an RPCS3 folder is an answer too
+        out.append("inputs: the game field says to pick the RPCS3 folder for a game installed in RPCS3")
+    raps = [i for i in doc["inputs"] if i["id"] == "rap"]
+    if not raps or raps[0]["role"] != "key" or not raps[0].get("optional") or \
+            raps[0]["formats"] != [{"type": "file", "extensions": ["rap"]}]:
+        out.append("inputs: the .rap is an optional key field that takes a .rap file")
+    for want in ("--game={input:game}", "--rap={input:rap}"):
+        if want not in doc["prepare"]["args"]:
+            out.append(f"prepare: {want} is not passed")
     return out
 
 

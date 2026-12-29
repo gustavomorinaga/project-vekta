@@ -4,7 +4,8 @@ Native PC versions (Linux and Windows, Vulkan) of the PS3 Killzone games by stat
 [ps3recomp](https://github.com/sp00nznet/ps3recomp), starting with Killzone HD. Technical plan:
 [dev/recomp-plan.md](dev/recomp-plan.md). The port's journal: [dev/port-journal.md](dev/port-journal.md).
 
-Updated 2026-11-27 (for 0.8.0: the European edition, split screen, trophies in the game, more frame-rate limits).
+Updated 2026-12-11 (after 0.8.2: FSR Frame Generation dropped, the shadows item corrected by the frame map). Before
+that 2026-11-27, for 0.8.0 (the European edition, split screen, trophies in the game, more frame-rate limits).
 Tick items as they are done; each phase's percentage comes from its items and its weight.
 
 ## Principles
@@ -141,7 +142,7 @@ and what is left: [dev/performance.md](dev/performance.md). Recommended order:
 
 The options follow section 6 of the [plan](dev/recomp-plan.md). Cuts already decided: no screen-space reflections,
 subsurface scattering, ambient occlusion, mirrors, contact shadows or ray reconstruction (they may come back as
-improvements after parity); DLSS Frame Generation and XeSS postponed.
+improvements after parity); DLSS Frame Generation and XeSS postponed; FSR Frame Generation dropped (2026-12-09).
 
 ### Phase 7. Runtime (shared by the three games)
 - [x] SDL window with keyboard
@@ -172,6 +173,8 @@ improvements after parity); DLSS Frame Generation and XeSS postponed.
 - [x] Voice and subtitle language: System, English (US/UK), French, Spanish (the game uses one language for voice,
       subtitles and menus; System follows the PC's language, with English for languages the game lacks; the
       European edition also has German, Italian and Dutch)
+- [x] A language each for the menus, the voices and the subtitles, changed without a restart (the US edition on Linux,
+      2026-12-28; the European edition and Windows not yet run with them)
 - [x] Skip the opening movie (the logos at start stay)
 - [ ] ~~Colour precision (16-bit render targets, experimental)~~ investigated, no visible gain (2026-11-11): the game
       draws its whole scene straight into the display buffers and its own film grain already hides banding; 16-bit
@@ -209,13 +212,13 @@ improvements after parity); DLSS Frame Generation and XeSS postponed.
 - [x] Aspect ratios narrower than 16:9 (16:10, 4:3): the game's own 4:3 view (75 degrees vertical at 4:3), the HUD in
       the corners, menus and movies 16:9 with bars; a forced aspect (4:3 to 32:9) on the PC page, menus inside its box
 - [ ] HDR (brightness, paper white, tone mapping)
-- [ ] Shadows: resolution and distance; level of detail
+- [ ] Level of detail (the shadows item is gone: the five levels captured draw no shadow maps whose resolution or
+      distance could be raised, [dev/frame-map.md](dev/frame-map.md#shadows))
 - [x] Motion vectors and camera jitter (camera and per-object motion, for the temporal upscalers)
 - [x] FSR 3.1, DLSS Super Resolution and DLAA, on Linux: FSR 3.1 built in, DLSS downloaded from NVIDIA at install when
       the player accepts its licence ([dev/upscalers.md](dev/upscalers.md))
 - [x] FSR 3.1 and DLSS in the Windows build (the setup's DLSS box, unticked by default)
 - [ ] Dynamic resolution scale
-- [ ] FSR Frame Generation
 - [x] Debug menu: `KZ_DEBUG_MENU=1` turns on the game's own Debug Options in the pause menu (God Mode, Next Level, ...)
 - [x] Weapons for testing: `KZ_DEBUG_GIVE` gives the player weapons and grenades through the game's own
   `AddWeapon`/`PickupAmmo` ([dev/testing.md](dev/testing.md)).

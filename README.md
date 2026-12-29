@@ -54,19 +54,21 @@ first Killzone is fought.
 
 ## Status
 
-Latest release: <!-- release -->[v0.8.2](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.2), a pre-release<!-- /release -->. The whole campaign, levels 1 to 11, has been played from start to end on Linux and on
+Latest release: <!-- release -->[v0.9.0](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.9.0), a pre-release<!-- /release -->. The whole campaign, levels 1 to 11, has been played from start to end on Linux and on
 Windows. The levels are not yet each compared with reference footage of the PS3 game.
 
 | | | | |
 |---|---|---|---|
 | **11 of 11 levels** played from start to end, Linux and Windows (2026-11-16) · [proof](docs/STATUS.md) | **60 fps** steady by default, game logic at 60 Hz (PS3: 30) · [proof](docs/HOW-IT-WORKS.md#frame-rate-above-30) | **0 game files** in the repository or the downloads · [proof](AGENTS.md#rules-for-everyone) | **5 to 30 minutes** for the first build, once · [proof](docs/INSTALL.md) |
 
-One row per setup. *Verified* means the maintainer ran it there; *implemented* means the code is in but not run there.
+One row per setup. *Verified* means the maintainer ran it there; *reported* means players ran it there and the
+maintainer has not; *implemented* means the code is in but not run there.
 The full dated table is [docs/STATUS.md](docs/STATUS.md).
 
 | Platform | How it runs | Renderer | State | Tested on |
 |---|---|---|---|---|
 | Linux x64 | native program | Vulkan | verified: the whole campaign (2026-11-16), 60 fps steady, about 131 to 134 fps in the 144 Hz mode | NVIDIA RTX 3070 Ti, the maintainer's machine |
+| Steam Deck (SteamOS) | native program, the Linux folder | Vulkan | reported by players: runs in Game Mode and Desktop Mode, 60 fps in Levels 1 and 2, 40 to 50 in Level 3 (2026-12-05); the rest of the campaign not reported yet ([installing on a Deck](docs/INSTALL.md#steam-deck)) | players' Steam Decks ([#209](https://github.com/gustavomorinaga/project-vekta/issues/209), [#213](https://github.com/gustavomorinaga/project-vekta/issues/213)); the maintainer has none |
 | Windows x64 | native exe | Vulkan | verified: the whole campaign (2026-11-16) | the maintainer's Windows machine |
 | Linux, Windows exe | Wine or Proton | Vulkan | verified, slower (about 100 fps in Level 7) | GE-Proton 11 |
 
@@ -87,15 +89,18 @@ The full dated table is [docs/STATUS.md](docs/STATUS.md).
 
 **Install:**
 
-1. Download from <!-- release -->[v0.8.2](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.2), a pre-release<!-- /release --> on the [releases page](https://github.com/gustavomorinaga/project-vekta/releases): the **setup program**
+1. Download from <!-- release -->[v0.9.0](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.9.0), a pre-release<!-- /release --> on the [releases page](https://github.com/gustavomorinaga/project-vekta/releases): the **setup program**
    (`project-vekta-X.Y.Z-setup.exe`) or the **zip** on Windows, the **folder** (`project-vekta-X.Y.Z-linux.tar.xz`)
    on Linux. Check it against `SHA256SUMS`.
-2. Start it: the setup, `Project Vekta.exe` in the zip or `./project-vekta` in the Linux folder. When the game is in
-   your RPCS3 it is found and used. With no RPCS3, the copied Killzone Trilogy disc works too (the setup's "From my
-   disc", or `--disc FOLDER`: the official RPCS3 is downloaded to install it). Otherwise it asks
-   where your files are. You should see your files checked, with anything wrong named.
-3. Let it build, once, in 5 to 30 minutes (longer on a hard disk or an older CPU). Nothing of the game is shipped or downloaded, and nothing is written
-   into your game files.
+2. Start it: the setup, `Project Vekta.exe` in the zip or `./project-vekta` in the Linux folder. It asks one
+   question: **Where is your game?** Pick its folder, its `.pkg` or its `.iso`. A copy it finds by itself (in your
+   RPCS3, or a disc in a drive) is already filled in. A PlayStation Store `.pkg` whose `.rap` licence file is not
+   beside it: you are asked for the `.rap`. Not sure what to pick? Press **I don't know what to pick**.
+3. Check what it found: the edition, what it downloads (the official RPCS3 only when your copy needs it, NVIDIA DLSS
+   only if you ask for it), the space it needs, about how long it takes and any problem with your PC, with its fix.
+   Press **Install**. One bar shows the rest: 5 to 30 minutes,
+   longer on a hard disk or an older CPU. Nothing of the game is shipped or downloaded, and nothing is written into
+   your game files.
 4. Play: **Project Vekta** in the Start menu, or the same program again. You should see the intro movies, then the
    menus.
 
@@ -103,7 +108,7 @@ Or through a game launcher, which installs the same folders ([installing through
 
 <p align="center">
 <a href="https://recomplauncher.com/game/project-vekta"><img src="assets/press/recomplauncher/badge-dark.svg" width="313" height="56" alt="Get it on RecompLauncher"></a>
-<a href="https://quiverlauncher.com/apps/killzone-hd-project-vekta"><img src="assets/press/quiver/badge@3x.png" width="203" height="56" alt="Get it on Quiver Launcher"></a>
+<a href="https://quiverlauncher.com/apps/killzone-hd-project-vekta"><img src="assets/press/quiver/available-on-quiver.png" width="202" height="56" alt="Available on Quiver Launcher"></a>
 </p>
 
 Every step, with what you see at each: **[docs/INSTALL.md](docs/INSTALL.md)**.
@@ -112,8 +117,9 @@ Every step, with what you see at each: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## What goes online and where your data goes
 
-Nothing, unless you choose it: the port starts no connection of its own. The three you can choose, the NVIDIA DLSS
-download, the official RPCS3 for a game straight from the disc and the new-version check (off by default), and where
+Nothing, unless you choose it: the port starts no connection of its own. The four you can choose, the NVIDIA DLSS
+download, the official RPCS3 when your copy needs it (named before you press Install), one request to see that GitHub
+answers before such a download, and the new-version check (off by default), and where
 saves, settings and logs are kept:
 [docs/PRIVACY.md](docs/PRIVACY.md).
 
@@ -174,11 +180,22 @@ Next: each level compared with the PS3 game, and the rest of the plan in
 
 <p align="center"><img src="assets/divider-rule.png" width="900" alt=""></p>
 
-## Contributing
+## Help wanted
 
-Tests on other hardware, reports with logs, and fixes are welcome: [CONTRIBUTING.md](.github/CONTRIBUTING.md). The
-rules for everyone, people and AI coding agents alike, are in [AGENTS.md](AGENTS.md). People who helped:
-[CONTRIBUTORS.md](CONTRIBUTORS.md).
+Project Vekta is under active development, and it is mostly one person's work. If you want Killzone HD to be great on
+PC, **come build it with us** instead of starting from zero. You don't need to be a programmer.
+
+| You can | What helps most right now |
+|---|---|
+| Play and report | Any PC, especially AMD, Intel and Steam Deck. [Open an issue](https://github.com/gustavomorinaga/project-vekta/issues/new/choose) with your log |
+| Write code | Performance above 60 fps, HDR, DualSense, rare freezes ([issues marked "help wanted"](https://github.com/gustavomorinaga/project-vekta/labels/help%20wanted)) |
+| Compare with the PS3 | Side-by-side footage of any level, to check that ours looks and plays the same |
+
+Have a big idea, or a Killzone project of your own? Open an issue before you start. We would rather share the work than
+do it twice. Everyone who helps is credited in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
+How to build, test and send a pull request: [CONTRIBUTING.md](.github/CONTRIBUTING.md). The rules for everyone, people
+and AI coding agents alike: [AGENTS.md](AGENTS.md).
 
 <p align="center"><img src="assets/divider-rule.png" width="900" alt=""></p>
 

@@ -43,6 +43,8 @@ rd.INSTALLED = {k: (len(v), sha(v)) for k, v in FILES.items() if k != "ICON0.PNG
 rd.INSTALLED_FILES, rd.INSTALLED_BYTES = len(FILES), sum(len(v) for v in FILES.values())
 ELF = b"plain EBOOT.BIN"
 ri.EBOOT = ("EBOOT.BIN", "EBOOT.elf", len(ELF), sha(ELF))
+PLAIN = b"plain data_ps3.psarc.edat"
+ri.PSARC = ("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat", len(PLAIN), sha(PLAIN))
 rd.NEED_FREE = 0
 REAL_PIN = dict(rd.PIN)
 rd.GRACE = 1
@@ -60,7 +62,7 @@ def make_pkg(path, cid=rd.CONTENT_ID, body=b"package body"):
 
 
 # A stand-in RPCS3: --headless --installpkg writes FILES under XDG_CONFIG_HOME/rpcs3/dev_hdd0/game/NPUA80856 and a log
-# with a licence line; --decrypt makes EBOOT.elf beside its input. FAKE_MODE: ok, bad (one file differs), hang
+# with a licence line; --decrypt makes EBOOT.elf (or <name>.edat.unedat) beside its input. FAKE_MODE: ok, bad (one file differs), hang
 # (installs nothing, never ends), linger (installs, then stays running).
 FAKE = r'''#!/usr/bin/env python3
 import os, sys, time, json
@@ -92,6 +94,10 @@ if args[:2] == ["--headless", "--installpkg"]:
 for i, a in enumerate(args):
     if a == "--decrypt":
         src = args[i + 1]
+        if src.endswith(".edat"):
+            with open(src + ".unedat", "wb") as f:
+                f.write(b"plain " + os.path.basename(src).encode())
+            continue
         with open(src[: src.rfind(".")] + ".elf", "wb") as f:
             elf = os.environ.get("FAKE_ELF")   # a prepared result (the re-signed copy below)
             f.write(open(elf, "rb").read() if elf else b"plain " + os.path.basename(src).encode())
@@ -115,6 +121,16 @@ with tempfile.TemporaryDirectory() as tmp:
     pkg, code = rd.find_pkg(disc)
     check(pkg == str(disc / "PS3_EXTRA" / "D0F4" / "DATA000.PKG") and code is None, f"found in PS3_EXTRA: {pkg} {code}")
     check(rd.find_pkg(disc / "PS3_EXTRA" / "D0F4" / "DATA000.PKG")[0], "the package file itself")
+    # is_disc (the game box's and the questions' test) takes what find_pkg takes: the disc's folder, PS3_EXTRA itself,
+    # the folder holding the package and the package; a Store copy's folder (.pkg with its .rap) is not the disc
+    check(all(rd.is_disc(str(d)) for d in (disc, disc / "PS3_EXTRA", disc / "PS3_EXTRA" / "D0F4",
+                                            disc / "PS3_EXTRA" / "D0F4" / "DATA000.PKG")),
+          "the disc's folder, PS3_EXTRA, the package's folder and the package are the disc")
+    store = tmp / "store"
+    store.mkdir()
+    for n in ("game.pkg", "game.rap"):
+        (store / n).write_bytes(b"x")
+    check(not rd.is_disc(str(store)) and not rd.is_disc(str(tmp / "nowhere")), "a Store copy's folder is not the disc")
     check(rd.find_pkg(disc / "PS3_GAME" / "other.pkg") == (None, "not_pkg"), "another game's package is refused")
     (tmp / "trilogy.iso").write_bytes(b"iso")
     check(rd.find_pkg(tmp / "trilogy.iso") == (None, "iso"), "an .iso is refused with its own text")
@@ -123,13 +139,17 @@ with tempfile.TemporaryDirectory() as tmp:
     eu = tmp / "eu"
     make_pkg(eu / "PS3_EXTRA" / "D0F4" / "DATA000.PKG", cid=rd.EU_CONTENT_ID)
     check(rd.find_pkg(eu) == (None, "eu_pkg") and rd.find_pkg(eu / "PS3_EXTRA" / "D0F4" / "DATA000.PKG") == (None, "eu_pkg"),
-          "the EU edition's package is named, and sent to \"Use my RPCS3 install\"")
+          "the EU edition's package is named, with its .rap or the player's RPCS3")
 
     # ---- the disc's package, not the Store's or a damaged one
     rd.DISC_PKG = (len(data), sha(data))
     check(rd.check_pkg(pkg) is None, "the disc's package passes")
     psn = make_pkg(tmp / "psn" / "x.pkg", body=b"package BODY")
     check(len(psn) == len(data) and rd.check_pkg(str(tmp / "psn" / "x.pkg")) == "psn_pkg", "same size, other hash: Store")
+    check(rd.CONTENT_ID + ".rap" in rd.HELP["psn_pkg"] and "Where is your game?" in rd.HELP["psn_pkg"]
+          and rd.EU_CONTENT_ID + ".rap" in rd.HELP["eu_pkg"]
+          and not any(w in v for v in rd.HELP.values() for w in ("Use my RPCS3 install", "From my disc", "--copy")),
+          "a Store package without its .rap: where to put the .rap, by its name; no removed choice or flag is named")
     make_pkg(tmp / "cut" / "x.pkg", body=b"pack")
     check(rd.check_pkg(str(tmp / "cut" / "x.pkg")) == "bad_pkg", "another size: a damaged copy")
     refused = rd.prepare(str(tmp / "w-cut"), str(tmp / "cut" / "x.pkg"), exe=["unused"])
@@ -168,7 +188,12 @@ with tempfile.TemporaryDirectory() as tmp:
     check(res.get("game") == str(game) and (game / "USRDIR" / "EBOOT.BIN").is_file(), "the game is in work/prep/disc")
     check(res.get("eboot") == str(work / "prep" / "EBOOT.elf") and (work / "prep" / "EBOOT.elf").read_bytes() == ELF,
           "EBOOT.elf decrypted into work/prep")
-    check(res.get("edat", "").endswith("data_ps3.psarc.edat"), "the .edat is the installed one (the port reads it)")
+    check(res.get("edat", "").endswith("data_ps3.psarc.edat") and res.get("psarc") == str(work / "prep" / "data_ps3.psarc")
+          and res.get("pending") == "key" and "pending=key" in rd.lines(res)
+          and not (work / "prep" / "data_ps3.psarc").exists()
+          and not any("data_ps3.psarc.edat" in a for x in flog.read_text().splitlines()
+                      for a in __import__("json").loads(x)["args"]),
+          "the package's .edat (licence type 3) is left for the data step after the build: no RPCS3 run on it")
     runs = [__import__("json").loads(x) for x in flog.read_text().splitlines()]
     inst = [r for r in runs if "--installpkg" in r["args"]]
     check(inst and inst[0]["args"] == ["--headless", "--installpkg", pkg], f"exact headless argv: {inst[:1]}")
@@ -293,7 +318,8 @@ with tempfile.TemporaryDirectory() as tmp:
     c = type("C", (), {"work": str(work), "paths": {"psarc": "/old/data_ps3.psarc"}})()
     said = []
     check(firstrun.use_disc(c, str(disc), said.append) == [] and c.paths.get("eboot") == str(work / "prep" / "EBOOT.elf")
-          and c.paths.get("game") == str(game) and "psarc" not in c.paths, f"use_disc: {c.paths}")
+          and c.paths.get("game") == str(game) and c.paths.get("psarc") == str(work / "prep" / "data_ps3.psarc"),
+          f"use_disc: {c.paths}")
     saved = (work / "paths.env").read_text()
     check(str(game) in saved and "EBOOT.elf" in saved, f"use_disc saves the paths: {saved}")
     c3 = type("C", (), {"work": str(weu), "paths": {}})()
@@ -308,9 +334,13 @@ with tempfile.TemporaryDirectory() as tmp:
                        "dlss": None})()
     args = launch.firstrun_args(str(tmp), a, environ={})
     check(args == ["--disc", str(disc), "--jobs", "4"], f"the launcher passes --disc on, over --rpcs3: {args}")
-    check(launch.classify("disc", [rd.HELP["psn_pkg"]], 1) == launch.WRONG_EDITION, "the Store package: edition code")
+    check(launch.classify("disc", [rd.HELP["psn_pkg"]], 1) == launch.FILE_MISSING,
+          "the Store package without its .rap: answer the question again (72)")
+    check(launch.classify("data", ["the game did not pass the key of its data archive within 300 s"], 1)
+          == launch.EXIT["NO_DATA_KEY"][0] and launch.classify("data", [], 130) == launch.STOPPED,
+          "a failed data step: its own code (79), a stop still a stop")
     check(launch.classify("disc", [rd.HELP["no_pkg"]], 1) == launch.FILE_MISSING, "no package: the missing-file code")
-    check(launch.classify("disc", [rd.HELP["eu_pkg"]], 1) == launch.WRONG_EDITION, "the EU package: edition code")
+    check(launch.classify("disc", [rd.HELP["eu_pkg"]], 1) == launch.FILE_MISSING, "the EU package: answer again (72)")
     check("--disc" in launch.parser().format_help(), "the launcher takes --disc")
 
 # ---- unpacking RPCS3's Windows build (#202: 7-Zip installed on D:, Windows 10's tar cannot open the .7z)

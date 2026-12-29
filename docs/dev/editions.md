@@ -131,9 +131,9 @@ on that proof: the tested size, the word found through the program headers, and 
 CRC all see the file the port was made from; nothing downstream knows of such copies. It is used where an
 `EBOOT.elf` arrives: `rpcs3_import.decrypt` (both the RPCS3 and the disc route), `firstrun.py`'s `before_check` (a
 file given by hand, copied into `work/prep/EBOOT.elf`), and `tools/check-game-files.py`, which only reads and so
-names the file and what makes the tested one from it. The US EBOOT's SDK version was not measured (ASSUMPTION: the
-same 4.10); a US copy of this kind is taken only if the SHA-256 then matches, so a wrong guess refuses it and
-changes nothing else. The port's runtime does not read the word: `sys_process_get_sdk_version` answers from
+names the file and what makes the tested one from it. The US EBOOT's SDK version is the same 4.10 (`0x00410001`
+at file offset `0x5AC38C`, measured 2026-12-11 on the tested US file); a US copy of this kind is still taken only if
+the SHA-256 then matches. The port's runtime does not read the word: `sys_process_get_sdk_version` answers from
 ps3recomp's `g_ps3_sdk_version`, which the port leaves at its default.
 
 "Use my RPCS3 install" finds such an installed folder when RPCS3 has neither `NPUA80856` nor `NPEA00418`

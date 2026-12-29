@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Host test for recomplauncher.json (installer/recomplauncher.json, tools/release/recomplauncher.py and its schema):
-the source and the document it makes pass the schema and its own references; prepare.version is VERSION and the exit
+the source and the document it makes pass the schema and its own references; the exit
 codes are port/kz1hd/kz_exit.h's, 0 being "ok"; the prepare and DLSS arguments are ones tools/release/launch.py takes
-and pass on; the DLSS licence is firstrun.py's; the optional EBOOT's SHA-256 is docs/GETTING-FILES.md's; nothing in it
-asks for firmware; and the checker refuses what the schema does not allow. The programs it names are in each release
+and pass on (any copy in the game field goes to firstrun.py --copy, with the optional .rap); the game field asks the
+one question in two short lines; the DLSS licence is firstrun.py's; nothing in it asks for firmware; and the checker refuses what the schema does not allow. The programs it names are in each release
 folder's manifest: tools/tests/test_payload.py. No game data."""
 import copy
 import json
-import os
 import pathlib
 import re
 import subprocess
@@ -17,6 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
 import firstrun  # noqa: E402
 import launch  # noqa: E402
+import oneq  # noqa: E402
 import recomplauncher as rl  # noqa: E402
 
 fails = 0
@@ -33,68 +33,54 @@ r = subprocess.run([sys.executable, str(ROOT / "tools" / "release" / "recomplaun
                    capture_output=True, text=True)
 check(r.returncode == 0 and "recomplauncher.json: ok" in r.stdout, f"--check passes: {r.stdout}{r.stderr}")
 doc = rl.build()
-version = (ROOT / "VERSION").read_text().strip()
-check(doc["prepare"]["version"] == version and rl.build(version="9.9.9")["prepare"]["version"] == "9.9.9",
-      "prepare.version is the release's VERSION")
+check(not {"version", "timeout"} & set(doc["prepare"]),
+      "prepare has neither version nor timeout: RecompLauncher's schema has dropped both")
 check(doc["exit_codes"] == {"0": "ok", **{str(c): t for c, t in launch.EXIT.values()}},
       "exit_codes are kz_exit.h's table (launch.py's), and 0 is a normal quit")
 args = doc["prepare"]["args"] + doc["prepare"]["options"][0]["args"]
-filled = [a.replace("{input:game}", "/games/NPUA80856").replace("{input:eboot}", "/x/EBOOT.elf") for a in args]
+filled = [a.replace("{input:game}", "/dl/Killzone HD.pkg").replace("{input:rap}", "/dl/x.rap") for a in args]
 a = launch.parser().parse_args(["--prepare", *filled])
-check(a.prepare and a.game == "/games/NPUA80856" and a.eboot == "/x/EBOOT.elf" and a.dlss == "accept",
+check(a.prepare and a.game == "/dl/Killzone HD.pkg" and a.rap == "/dl/x.rap" and a.dlss == "accept",
       f"launch.py --prepare takes the file's arguments as filled in: {filled}")
-check(launch.firstrun_args("/nowhere", a, {})[:4] == ["--game", "/games/NPUA80856", "--eboot", "/x/EBOOT.elf"] and
-      "--dlss" in launch.firstrun_args("/nowhere", a, {}), "and passes them on to firstrun.py")
-check(all(a.endswith(("={input:game}", "={input:eboot}")) or "{" not in a for a in doc["prepare"]["args"]),
+check(launch.firstrun_args("/nowhere", a, {}) == ["--copy", "/dl/Killzone HD.pkg", "--rap", "/dl/x.rap", "--dlss",
+                                                  "accept"],
+      f"and passes them on to firstrun.py as the one question's answer: {launch.firstrun_args('/nowhere', a, {})}")
+check(all(a.endswith(("={input:game}", "={input:rap}")) or "{" not in a for a in doc["prepare"]["args"]),
       "each input is one argument (--x={input:id}), so an optional one left out leaves nothing behind")
-# The disc instead of the game folder, in the same box: a folder with PS3_GAME, or DATA000.PKG, goes the --disc way
-# (launch.is_disc), which wins over the RPCS3 route
-import tempfile  # noqa: E402
-with tempfile.TemporaryDirectory() as tmp:
-    disc_dir = pathlib.Path(tmp, "Trilogy")
-    (disc_dir / "PS3_GAME").mkdir(parents=True)
-    pkg = pathlib.Path(tmp, "DATA000.PKG")
-    pkg.write_bytes(b"")
-    installed = pathlib.Path(tmp, "NPUA80856")
-    (installed / "USRDIR").mkdir(parents=True)
-    for given in (disc_dir, pkg):
-        filled = [a.replace("{input:game}", str(given)).replace("{input:eboot}", "") for a in doc["prepare"]["args"]]
-        fa = launch.firstrun_args("/nowhere", launch.parser().parse_args(["--prepare", *filled]), {})
-        check(fa[:2] == ["--disc", os.path.abspath(given)] and "--rpcs3" not in fa and "--game" not in fa,
-              f"the disc in the game box ({given.name}) gives firstrun.py --disc: {fa}")
-    fa = launch.firstrun_args("/nowhere", launch.parser().parse_args(["--prepare", f"--game={installed}"]), {})
-    check(fa[:2] == ["--game", str(installed)] and "--disc" not in fa, f"an installed folder stays --game: {fa}")
-    # The European disc copied to the PC (BCES-01743: PS3_DISC.SFB and PS3_GAME, no PS3_EXTRA) is a disc too, and the
-    # European edition installed by RPCS3 (NPEA00418) is a game folder like the USA one
-    eu_disc = pathlib.Path(tmp, "BCES-01743")
-    (eu_disc / "PS3_GAME" / "USRDIR").mkdir(parents=True)
-    (eu_disc / "PS3_DISC.SFB").write_bytes(b"")
-    eu_installed = pathlib.Path(tmp, "NPEA00418")
-    (eu_installed / "USRDIR").mkdir(parents=True)
-    fa = launch.firstrun_args("/nowhere", launch.parser().parse_args(["--prepare", f"--game={eu_disc}"]), {})
-    check(fa[:2] == ["--disc", os.path.abspath(eu_disc)] and "--game" not in fa,
-          f"the European disc's folder in the game box gives firstrun.py --disc: {fa}")
-    fa = launch.firstrun_args("/nowhere", launch.parser().parse_args(["--prepare", f"--game={eu_installed}"]), {})
-    check(fa[:2] == ["--game", str(eu_installed)] and "--disc" not in fa, f"NPEA00418's folder stays --game: {fa}")
+# The one box takes any copy: an installed folder, a disc's folder, DATA000.PKG, a Store .pkg, an .iso; each goes to
+# firstrun.py --copy (tools/release/intake.py says what it is). The .rap field left out adds nothing.
+for given in ("/games/NPUA80856", "/discs/Trilogy", "/discs/BCES-01743", "/discs/DATA000.PKG", "/dl/kz.iso"):
+    filled = [a.replace("{input:game}", given) for a in doc["prepare"]["args"] if "{input:rap}" not in a]
+    fa = launch.firstrun_args("/nowhere", launch.parser().parse_args(["--prepare", *filled]), {})
+    check(fa == ["--copy", given], f"the game box with {given} gives firstrun.py --copy: {fa}")
+# 0.8.x's arguments (--game and --eboot, a launcher that kept them) still work: the decrypted files
+fa = launch.firstrun_args("/nowhere", launch.parser().parse_args(["--prepare", "--game=/g", "--eboot=/e.elf"]), {})
+check(fa == ["--game", "/g", "--eboot", "/e.elf"], f"0.8.x's --game and --eboot still pass on: {fa}")
 # Easy Setup (RecompLauncher's Launcher Support box, lib.rs profile_covers, as the site counts it): a required input of
 # role game or disc. 0.7.0 made both the game folder and the disc optional, and lost the tick.
-check({i["id"]: i.get("optional", False) for i in doc["inputs"]} == {"game": False, "eboot": True},
-      "one required game input (the folder, the disc or its package): RecompLauncher's Easy Setup")
+check({i["id"]: i.get("optional", False) for i in doc["inputs"]} == {"game": False, "rap": True},
+      "one required game input (any copy: the one question), and the optional .rap: RecompLauncher's Easy Setup")
 opt = doc["prepare"]["options"][0]
 check(opt["license"]["url"] == firstrun.DLSS_LICENSE_URL and opt["gpu"] == "nvidia",
       "the DLSS tick shows NVIDIA's licence, firstrun.py's link, to NVIDIA cards only")
-row = re.search(r"\| `EBOOT\.elf` \| ([\d,]+) \| `([0-9a-f]{64})` \|", (ROOT / "docs" / "GETTING-FILES.md").read_text())
-eboot = next(i for i in doc["inputs"] if i["id"] == "eboot")
-check(row and row.group(2) in eboot["label"] and row.group(1) in eboot["label"] and eboot.get("optional"),
-      "the optional EBOOT.elf names docs/GETTING-FILES.md's size and SHA-256")
 game = next(i for i in doc["inputs"] if i["id"] == "game")
-check(game["role"] == "game" and game["formats"] == [{"type": "folder"}, {"type": "file", "extensions": ["pkg"]}]
-      and "NPUA80856" in game["label"], "the game input is the NPUA80856 folder, the disc's folder or its package")
-check(all(t in game["label"] for t in ("NPEA00418", "BCES-01743")),
-      "the game box also names the European editions, the Store's (NPEA00418) and the disc (BCES-01743)")
-check(sorted(d["crc32"] for d in eboot["dumps"]) == ["801f0cc3", "e3ce792f"] and
-      {d["size"] for d in eboot["dumps"]} == {19706080} and "e4fc4f13" in eboot["label"],
-      "the optional EBOOT.elf knows the USA and the European decrypted copies")
+check(game["role"] == "game" and game["formats"] == [{"type": "folder"}, {"type": "file", "extensions": ["pkg", "iso"]}],
+      "the game input takes a folder, a .pkg or an .iso")
+words = len(game["label"].split())
+check(game["label"].startswith(oneq.QUESTION) and words <= rl.GAME_WORDS and game["label"].count(". ") + 1 <= 3,
+      f"the game field asks the one question in two short lines ({words} words; 0.8.x had 128)")
+rap = next(i for i in doc["inputs"] if i["id"] == "rap")
+check(rap["role"] == "key" and rap["formats"] == [{"type": "file", "extensions": ["rap"]}] and ".pkg" in rap["label"],
+      "the .rap field: optional, a key, a .rap file, for a PlayStation Store package")
+check(not rl.question_problems(doc), f"question_problems passes the file: {rl.question_problems(doc)}")
+for what, spoil in (("no .iso", lambda d: d["inputs"][0]["formats"][1].__setitem__("extensions", ["pkg"])),
+                    ("a long label", lambda d: d["inputs"][0].__setitem__("label", "Where is your game? " + "x " * 60)),
+                    ("no RPCS3 answer", lambda d: d["inputs"][0].__setitem__("label", "Where is your game? Pick it.")),
+                    ("no .rap argument", lambda d: d["prepare"]["args"].remove("--rap={input:rap}")),
+                    ("a required .rap", lambda d: d["inputs"][1].pop("optional"))):
+    d = copy.deepcopy(doc)
+    spoil(d)
+    check(rl.question_problems(d), f"question_problems refuses {what}")
 check(not re.search(r"firmware|dev_flash|\.pup|libsre", rl.text(doc), re.I), "nothing in it asks for firmware")
 # prepare.done: the file a finished build always leaves, so the launcher knows the game is built (RecompLauncher's
 # "No prepare.done" warning, 2026-11-20): firstrun.py's last step writes work/build-stamp.json after a good compile
@@ -104,14 +90,26 @@ check(doc["prepare"]["done"] == ["{install}/work/build-stamp.json"] and firstrun
       "prepare.done is work/build-stamp.json, which firstrun.py's last step (stamp) writes after a good build")
 check(doc["start"]["program"] == [launch_name for launch_name in ("Project Vekta.exe", "project-vekta")] and
       "args" not in doc["start"], "start: the folders' one program each, with no arguments (it plays)")
+# Straight to Game: with a build there, launch.py goes to the game with no window of its own to press Play in
+check(doc["start"]["opens"] == "game", "start.opens: Play goes straight into the game")
+# system: the same needs as the release's own files name
+zig = (ROOT / "port" / "cmake" / "zig-linux.cmake").read_text()
+glibc = re.search(r"x86_64-linux-gnu\.(\d+\.\d+)", zig).group(1)
+winmin = re.search(r"^MinVersion=(\d+)", (ROOT / "installer" / "vekta.iss").read_text(encoding="utf-8-sig"), re.M).group(1)
+needs = doc["system"]
+check(needs["linux"]["glibc"] == glibc and needs["windows"]["version"] == winmin and
+      needs["minimum"]["cpu_features"] == ["avx2"],
+      f"system: the Linux build's glibc ({glibc}), the setup's oldest Windows ({winmin}) and AVX2")
+check(all(len(v) <= 200 for lv in (needs["minimum"], needs["windows"]["minimum"], needs["linux"]["minimum"])
+          for v in lv.values() if isinstance(v, str)) and len(needs["notes"]) <= 600,
+      "system: no line is longer than RecompLauncher shows")
 
 # dumps: the launcher reads a file input whole only when it has dumps, to show "matches the verified copy"; the
 # EBOOT's is the one docs/GETTING-FILES.md names (size here; its SHA-256 is checked above), the package's the US
 # PlayStation Store one (measured from the maintainer's own copy, 2026-11-24), on the game input, whose file is the
 # package (a folder is never read whole).
 dumps = {i["id"]: i.get("dumps") for i in doc["inputs"]}
-check(dumps["eboot"][0]["size"] == int(row.group(1).replace(",", "")) and dumps["game"][0]["size"] > 10**9,
-      f"dumps: the EBOOT's size is GETTING-FILES.md's, the game input's is the package's: {dumps}")
+check(dumps["game"][0]["size"] > 10**9 and not dumps["rap"], f"dumps: the game input's is the US Store package: {dumps}")
 
 # config and settings: the PC page's file (kz1hd_pc.ini, key=value lines with no sections, in the run folder) and
 # rows that write what the game reads: each key is one the game keeps (kVideo or the mouse rows), each default is the
@@ -127,14 +125,18 @@ def table(name, text=pc):
     return re.findall(r'"([^"]*)"', m.group(1)) if m else []
 
 
+languages = re.findall(r'\{ "([a-z-]+)", "\w+", "', (ROOT / "port" / "kz1hd" / "languages.h").read_text())
+check(len(languages) == 7, f"the languages were found in languages.h: {languages}")
 tables = {"display": table("kDisplays"), "vsync": table("kVsyncs"), "anisotropic": table("kAniso"),
-          "temporal": table("kTemporal"), "speakers": table("kSpeakers"), "language": table("kLanguages"),
+          "temporal": table("kTemporal"), "speakers": table("kSpeakers"), "language": ["system", *languages],
+          "voice_language": ["menus", *(v for v in languages if v != "en-gb")],
+          "subtitle_language": ["voices", *(v for v in languages if v != "en-gb")],
           "reflex": table("kReflex"), "aspect": table("kViewAspect", aspects),
           "scale": re.findall(r"\d+", re.search(r"kScales\[\] = \{([^}]*)\}", pc).group(1)),
           "fps_limit": re.findall(r"\d+", re.search(r"kFps\[\] = \{([^}]*)\}", pc).group(1)),
           "widescreen": ["on", "off"], "intro": ["on", "off"], "trophy_notices": ["on", "off"], "trophy_sound": ["on", "off"], "upscaler": ["linear", "fsr"],
           "antialiasing": ["mlaa", "off"], "controllers": ["merged", "separate"], "overlay": ["off", "mangohud"],
-          "mouse_invert": ["0", "1"]}
+          "mouse_invert": ["0", "1"], "aim": ["toggle", "hold"], "sprint": ["hold", "toggle"]}
 check(all(len(v) >= 2 for v in tables.values()), f"the game's tables were found in pcoptions.cpp: {tables}")
 check(doc["config"] == [{"id": "main", "format": "ini", "file": [{"path": "{install}/work/vfs/kz1hd_pc.ini"}]}] and
       "{install}/work/vfs/kz1hd_pc.ini" in doc["saves"] and 'kIni = "kz1hd_pc.ini"' in pc,
@@ -168,7 +170,10 @@ check(not rl.settings_problems({"config": doc["config"], "settings": [
       "the settings checker takes a good setting and refuses a when on no key and defaults of another key")
 
 schema = json.loads((ROOT / "tools" / "release" / "recomplauncher.schema.json").read_text())
-bad = [("prepare.version", lambda d: d["prepare"].__setitem__("version", "0.6")),
+bad = [("prepare.version", lambda d: d["prepare"].__setitem__("version", "0.9.0")),
+       ("no start.opens", lambda d: d["start"].pop("opens")),
+       ("an unknown start.opens", lambda d: d["start"].__setitem__("opens", "menu")),
+       ("a system version that is no number", lambda d: d["system"]["windows"].__setitem__("version", "ten")),
        ("an unknown top-level key", lambda d: d.__setitem__("version", "1")),
        ("a role", lambda d: d["inputs"][0].__setitem__("role", "firmware")),
        ("an exit code", lambda d: d["exit_codes"].__setitem__("x", "y")),

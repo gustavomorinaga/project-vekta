@@ -15,7 +15,15 @@
  * The histogram's edges are the frame times of common refresh rates (240,
  * 165, 144, 120, 90, 60 and 30 Hz). A stutter is an interval over twice the
  * window's median. The thread table is CPU time over wall time, from
- * /proc/self/task: 100% is a thread that never waited (docs/dev/measuring.md).
+ * /proc/self/task on Linux and GetThreadTimes on Windows (perf_threads.h):
+ * 100% is a thread that never waited (docs/dev/measuring.md).
+ *
+ * KZ_STALL_MS=<frame ms>[,<wait ms>] (default 50,20; 0 turns that part off):
+ * a "[kz-stall]" line for every interval between presents of <frame ms> or
+ * more, naming what the port was doing (stall_log.h), and an "[rsx stall]"
+ * line for every single program or pipeline the RSX thread waited <wait ms>
+ * or more for (patch 2110). Always on, a window or not: a player's play.log
+ * then says whether a stutter was shaders, textures or something else.
  *
  * KZ_RENDERDOC=<n>[,<count>]: in a run started under RenderDoc
  * (renderdoccmd capture, or qrenderdoc), capture <count> frames (default 1)
@@ -32,10 +40,10 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "perf_threads.h"
+#include "stall_log.h"
 #ifdef __linux__
-#include <dirent.h>
 #include <dlfcn.h>
-#include <unistd.h>
 #endif
 #if defined(__linux__) && __has_include(<renderdoc_app.h>)
 #include <renderdoc_app.h>
@@ -43,6 +51,11 @@
 #endif
 
 extern "C" volatile unsigned kz_route_frame;   /* route.cpp */
+extern "C" volatile unsigned kz_view_3d;       /* pcoptions.cpp: 3D pictures drawn */
+extern "C" int kz_sail_movie_size(int* w, int* h);   /* sail.cpp: 1 while a movie is open */
+/* patch 2110 (rsx_draw_engine.h) */
+extern "C" void rsx_stall_read(uint64_t* ns, uint32_t* count);
+extern "C" uint64_t rsx_stall_wait_log_ns;
 
 namespace {
 
@@ -54,61 +67,10 @@ Clock::time_point s_t0, s_last;
 bool s_have_last;
 std::vector<float> s_iv;       /* the window's present intervals, ms */
 
-struct Cpu { int tid; std::string name; double secs; };
+using kz_perf::Cpu;
+using kz_perf::thread_cpu;
+using kz_perf::mem;
 std::vector<Cpu> s_cpu0;
-
-#ifdef __linux__
-/* utime + stime of every thread, from /proc/self/task/<tid>/stat */
-std::vector<Cpu> thread_cpu()
-{
-    std::vector<Cpu> v;
-    static const double hz = (double)sysconf(_SC_CLK_TCK);
-    DIR* d = opendir("/proc/self/task");
-    if (!d) return v;
-    while (dirent* e = readdir(d)) {
-        if (e->d_name[0] == '.') continue;
-        char path[64], buf[1024];
-        snprintf(path, sizeof path, "/proc/self/task/%s/stat", e->d_name);
-        FILE* f = fopen(path, "r");
-        if (!f) continue;
-        const size_t n = fread(buf, 1, sizeof buf - 1, f);
-        fclose(f);
-        buf[n] = 0;
-        /* "tid (comm) state ..." -- comm may hold spaces and parentheses */
-        char* l = strchr(buf, '(');
-        char* r = strrchr(buf, ')');
-        if (!l || !r) continue;
-        unsigned long ut = 0, st = 0;
-        /* after ") ": state, then fields 4..13, utime is field 14 */
-        if (sscanf(r + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &ut, &st) != 2) continue;
-        v.push_back({atoi(buf), std::string(l + 1, r), (ut + st) / hz});
-    }
-    closedir(d);
-    return v;
-}
-
-/* VmRSS, VmHWM (kB), Threads; the open descriptors */
-void mem(long* rss, long* hwm, long* threads, long* fds)
-{
-    *rss = *hwm = *threads = *fds = 0;
-    if (FILE* f = fopen("/proc/self/status", "r")) {
-        char line[256];
-        while (fgets(line, sizeof line, f)) {
-            sscanf(line, "VmRSS: %ld", rss);
-            sscanf(line, "VmHWM: %ld", hwm);
-            sscanf(line, "Threads: %ld", threads);
-        }
-        fclose(f);
-    }
-    if (DIR* d = opendir("/proc/self/fd")) {
-        while (dirent* e = readdir(d)) if (e->d_name[0] != '.') (*fds)++;
-        closedir(d);
-    }
-}
-#else
-std::vector<Cpu> thread_cpu() { return {}; }
-void mem(long* rss, long* hwm, long* threads, long* fds) { *rss = *hwm = *threads = *fds = 0; }
-#endif
 
 /* the fps of the slowest fraction of frames: their count over their time */
 double low_fps(const std::vector<float>& sorted, double frac)
@@ -124,10 +86,24 @@ float pct(const std::vector<float>& sorted, double p)
     return sorted[std::min(sorted.size() - 1, (size_t)(p * (sorted.size() - 1) + 0.5))];
 }
 
-void report_locked(const char* tag)
+/* a window's intervals and start, taken under s_lock; the report is made from
+ * them with s_lock released, so a present never waits for the thread table
+ * (a Toolhelp32 walk on Windows, 100 ms and more), the memory or the file */
+struct Window { std::vector<float> iv; Clock::time_point t0; std::vector<Cpu> cpu0; };
+
+Window take_locked()
 {
-    const double secs = std::chrono::duration<double>(Clock::now() - s_t0).count();
-    std::vector<float> t = s_iv;
+    Window w;
+    w.iv.swap(s_iv);
+    w.t0 = s_t0;
+    w.cpu0.swap(s_cpu0);
+    return w;
+}
+
+void report(const char* tag, const Window& w)
+{
+    const double secs = std::chrono::duration<double>(Clock::now() - w.t0).count();
+    std::vector<float> t = w.iv;
     std::sort(t.begin(), t.end());
     if (t.empty()) { fprintf(stderr, "[perf] %s: no presents in %.1f s\n", tag, secs); return; }
     const float med = pct(t, 0.5);
@@ -155,19 +131,7 @@ void report_locked(const char* tag)
     fprintf(stderr, "[perf] %s: histogram ms: %s\n", tag, h.c_str());
 
     /* each thread's CPU over the window; threads born in it count from 0 */
-    std::vector<Cpu> now = thread_cpu();
-    std::vector<std::pair<double, const Cpu*>> busy;
-    for (const Cpu& c : now) {
-        double before = 0;
-        for (const Cpu& o : s_cpu0) if (o.tid == c.tid) { before = o.secs; break; }
-        busy.push_back({(c.secs - before) / secs * 100.0, &c});
-    }
-    std::sort(busy.begin(), busy.end(), [](auto& a, auto& b) { return a.first > b.first; });
-    std::string th;
-    for (size_t i = 0; i < busy.size() && i < 10 && busy[i].first >= 1.0; i++) {
-        snprintf(buf, sizeof buf, "%s%s/%d %.1f%%", i ? ", " : "", busy[i].second->name.c_str(), busy[i].second->tid, busy[i].first);
-        th += buf;
-    }
+    const std::string th = kz_perf::thread_cpu_line(w.cpu0, thread_cpu(), secs);
     if (!th.empty()) fprintf(stderr, "[perf] %s: thread CPU: %s\n", tag, th.c_str());
     long rss, hwm, threads, fds;
     mem(&rss, &hwm, &threads, &fds);
@@ -177,19 +141,22 @@ void report_locked(const char* tag)
     if (const char* out = getenv("KZ_PERF_OUT")) {
         if (FILE* f = fopen(out, "a")) {
             fprintf(f, "# %s\n", tag);
-            for (float x : s_iv) fprintf(f, "%.3f\n", x);
+            for (float x : w.iv) fprintf(f, "%.3f\n", x);
             fclose(f);
         }
     }
 }
 
-void begin_locked()
+void begin()
 {
-    s_iv.clear();
-    s_iv.reserve(1u << 16);
+    std::vector<Cpu> cpu0 = thread_cpu();   /* before s_lock: see Window */
+    std::vector<float> iv;
+    iv.reserve(1u << 16);
+    std::lock_guard<std::mutex> g(s_lock);
+    s_iv.swap(iv);
     s_have_last = false;
     s_t0 = Clock::now();
-    s_cpu0 = thread_cpu();
+    s_cpu0.swap(cpu0);
     s_open = true;
 }
 
@@ -232,12 +199,57 @@ void renderdoc_present()
 void renderdoc_present() {}
 #endif
 
+double s_stall_ms = -1;   /* KZ_STALL_MS's frame part; -1 unread, 0 off */
+
+void stall_init()
+{
+    s_stall_ms = 50;
+    double wait_ms = 20;
+    if (const char* e = getenv("KZ_STALL_MS")) {
+        s_stall_ms = atof(e);
+        const char* c = strchr(e, ',');
+        wait_ms = c ? atof(c + 1) : (s_stall_ms > 0 ? wait_ms : 0);
+    }
+    rsx_stall_wait_log_ns = wait_ms > 0 ? (uint64_t)(wait_ms * 1e6) : 0;
+}
+
+/* at each present, on the presenting thread: the last interval's line when it was long */
+void stall_present(Clock::time_point now)
+{
+    static Clock::time_point last;
+    static uint64_t ns0[STALL_CAUSES];
+    static uint32_t n0[STALL_CAUSES];
+    static unsigned frames, view0;
+    if (s_stall_ms < 0) stall_init();
+    if (s_stall_ms <= 0) return;
+    uint64_t ns[STALL_CAUSES];
+    uint32_t n[STALL_CAUSES];
+    rsx_stall_read(ns, n);
+    const unsigned view = kz_view_3d;
+    struct stall_frame f = {};
+    f.ms = std::chrono::duration<double, std::milli>(now - last).count();
+    if (frames++ && f.ms >= s_stall_ms) {
+        for (int i = 0; i < STALL_CAUSES; i++) { f.ns[i] = ns[i] - ns0[i]; f.n[i] = n[i] - n0[i]; }
+        int w, h;
+        f.movie = kz_sail_movie_size(&w, &h);
+        f.no_3d = view == view0;
+        char line[320];
+        stall_format(line, sizeof line, std::chrono::duration<double>(now.time_since_epoch()).count(), frames, &f);
+        fprintf(stderr, "%s\n", line);
+    }
+    memcpy(ns0, ns, sizeof ns0);
+    memcpy(n0, n, sizeof n0);
+    view0 = view;
+    last = now;
+}
+
 }  // namespace
 
 /* main.cpp, each guest frame handed to the backend */
 extern "C" void kz_perf_present(void)
 {
     renderdoc_present();
+    stall_present(Clock::now());
     if (!s_open) return;
     const Clock::time_point now = Clock::now();
     std::lock_guard<std::mutex> g(s_lock);
@@ -248,32 +260,37 @@ extern "C" void kz_perf_present(void)
 
 extern "C" void kz_perf_begin(void)
 {
-    std::lock_guard<std::mutex> g(s_lock);
-    begin_locked();
+    begin();
 }
 
 extern "C" void kz_perf_report(const char* tag)
 {
-    std::lock_guard<std::mutex> g(s_lock);
-    if (!s_open) return;
-    report_locked(tag);
-    s_open = false;
+    Window w;
+    {
+        std::lock_guard<std::mutex> g(s_lock);
+        if (!s_open) return;
+        w = take_locked();
+        s_open = false;
+    }
+    report(tag, w);
 }
 
 /* main.cpp at boot: KZ_PERF_EVERY=<secs>, a window every <secs> seconds */
 extern "C" void kz_perf_init(void)
 {
+    stall_init();
     const char* e = getenv("KZ_PERF_EVERY");
     const int every = e ? atoi(e) : 0;
     if (every <= 0) return;
     std::thread([every] {
         for (unsigned n = 1;; n++) {
-            { std::lock_guard<std::mutex> g(s_lock); begin_locked(); }
+            begin();
             std::this_thread::sleep_for(std::chrono::seconds(every));
             char tag[32];
             snprintf(tag, sizeof tag, "window %u", n);
-            std::lock_guard<std::mutex> g(s_lock);
-            report_locked(tag);
+            Window w;
+            { std::lock_guard<std::mutex> g(s_lock); w = take_locked(); }
+            report(tag, w);
         }
     }).detach();
 }

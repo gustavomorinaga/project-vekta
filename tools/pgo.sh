@@ -46,7 +46,7 @@ quiet "$P/build-gen.log" ninja -C "$B"
 rm -f "$P"/*.profraw
 SAVES="$KZ_VFS/gamedata/dev_hdd0/home/00000001/savedata"
 if [ -z "${KZ_PGO_ROUTES:-}" ]; then
-    rm -rf "$SAVES/NPUA80856"
+    rm -rf "$SAVES/NPUA80856" "$SAVES/BCUS98116" "$SAVES/NPEA00418" "$SAVES/BCES01743"
     # The menus, the intro and Level 1 on a 3x guest clock; the instrumented
     # build runs at a fraction of the speed, hence the long run.
     KZ_BIN="$B/KZ1HD" KZ_PGO_DUMP=580 LLVM_PROFILE_FILE="$P/kz-%p.profraw" PS3_TIMEBASE_SCALE=3 KZ_VBLANK_HZ=240 \
@@ -59,7 +59,7 @@ else
         [ -f "$route" ] || { echo "pgo.sh: no route $route" >&2; exit 1; }
         hz=$(sed -n 's/^H tick_hz \([0-9]*\).*/\1/p' "$route" | head -n 1); hz=${hz:-30}
         # a new profile on the route's clock (the PC menu's frame-rate limit sets the game clock)
-        rm -rf "$SAVES/NPUA80856"; mkdir -p "$SAVES"
+        rm -rf "$SAVES/NPUA80856" "$SAVES/BCUS98116" "$SAVES/NPEA00418" "$SAVES/BCES01743"; mkdir -p "$SAVES"
         printf 'fps_limit=%s\nintro=off\n' "$hz" > "$KZ_VFS/kz1hd_pc.ini"
         : > "$pad"
         echo "pgo.sh: route $n: $route ($hz Hz)"

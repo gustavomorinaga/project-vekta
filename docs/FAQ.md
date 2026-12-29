@@ -42,14 +42,22 @@ folders and the launchers bring their own build tools and build it once, in 5 to
 
 ## Do I need RPCS3?
 
-Only for one step, and only if the game is installed there: the setup asks your own RPCS3 to make a decrypted copy
-of the game's EBOOT (and, for the Store copy, of its data archive). If you already have the decrypted `EBOOT.elf`,
-RPCS3 is not needed at all ([INSTALL.md](INSTALL.md)).
+For one step of the install, not to play. The port opens no encrypted file, so the install has RPCS3 make the
+decrypted copies of the game's EBOOT and, where it is encrypted, its data archive: your own RPCS3 when the game is
+installed there, or the official one, which the install downloads after telling you, for a disc copy, a `.pkg`, an
+`.iso` or a game folder copied from a PS3. If you already have the decrypted `EBOOT.elf` and `data_ps3.psarc`, RPCS3
+is not needed at all ([INSTALL.md](INSTALL.md)).
 
 ## Does it run on Linux?
 
 Yes, natively: the Linux folder (`./project-vekta`) or a build from source with `tools/install.sh`. The Windows
 program also runs under Wine and Proton, more slowly ([STATUS.md](STATUS.md)).
+
+## Does it run on the Steam Deck?
+
+Yes, players report that it does, in Game Mode and in Desktop Mode, with the same Linux folder: 60 frames per second in
+Levels 1 and 2, and 40 to 50 in Level 3. The rest of the campaign has not been reported yet, the maintainer has no Deck
+to test on, and Valve has not rated the port. How to install it there: [INSTALL.md](INSTALL.md#steam-deck).
 
 ## Can I install it from a game launcher?
 
@@ -77,8 +85,9 @@ earn one and lists them on a Trophies page. Nothing is sent to the PlayStation N
 
 ## Does anything go online?
 
-Nothing unless you choose it: the optional NVIDIA DLSS download, the official RPCS3 for a game straight from the
-disc, and the new-version check, off by default ([PRIVACY.md](PRIVACY.md)).
+Nothing unless you choose it: the optional NVIDIA DLSS download, the official RPCS3 when your copy is not in an
+RPCS3 of yours (named before you press Install), one request to see that GitHub answers before such a download, and
+the new-version check, off by default ([PRIVACY.md](PRIVACY.md)).
 
 ## Where are my saves and settings?
 

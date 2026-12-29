@@ -143,7 +143,8 @@ uint32_t kz_mp3_decode(uint8_t* ls, const kz_mp3_args* x)
         }
     }
     /* ASSUMPTION (from traces, not read out of the decoder): the firmware gives nothing for an MPEG-1 stream's first
-     * frame (every MPEG-1 stream start traced) and a full frame for an MPEG-2 one (every MPEG-2 start traced). */
+     * frame (every MPEG-1 stream start traced) and a full frame for an MPEG-2 one (every MPEG-2 start traced). What
+     * would settle it: the branch in flashMP3.pic's frame call that answers -1 (docs/dev/flashmp3-native.md). */
     if (fresh && (p[1] & 0x08)) n = 0;
     wr32(ls, x->a, (uint32_t)info.frame_bytes);
     if (n > 0) {

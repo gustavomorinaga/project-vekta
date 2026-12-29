@@ -6,29 +6,23 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Killzone HD, one of: the folder your PS3 or RPCS3 installed it in (with PARAM.SFO and USRDIR), from the USA edition (NPUA80856) or the European one (NPEA00418), version 01.00; or, with no RPCS3, a disc copied to this PC: your Killzone Trilogy disc (its folder, with PS3_GAME and PS3_EXTRA, or the Killzone HD package DATA000.PKG) or your European Killzone HD disc (BCES-01743, its folder with PS3_GAME). From the Trilogy disc or its package, the official RPCS3 is downloaded from RPCS3's own GitHub releases to install the game into the install folder, and from the European disc only to decrypt its EBOOT; on Windows 10, install 7-Zip first. A European PlayStation Store package needs its licence, so install it in your RPCS3 first and give the installed folder.",
+      "label": "Where is your game? Pick its folder, its .pkg or its .iso. Installed in RPCS3? Pick your RPCS3 folder. Not sure? Pick the top folder of your copy: the install says what it found, and downloads the official RPCS3 only if your copy needs it.",
       "role": "game",
-      "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["pkg"] }],
+      "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["pkg", "iso"] }],
       "dumps": [{ "name": "USA (PlayStation Store, NPUA80856)", "size": 3182645568, "crc32": "9de18d66" }]
     },
     {
-      "id": "eboot",
-      "label": "Optional: your decrypted EBOOT.elf (19,706,080 bytes; SHA-256 c81aa91e35a76ff7d856095c392cee98bcc4b01879d7f13e5a389c6ee2d903fc for the USA edition, e4fc4f13b1bd940f52c5df16f4cc4bf0af88e17f4c1d2276b877a62490c57f52 for the European one). Leave it out when your RPCS3 has the game: it makes this copy itself.",
-      "role": "update",
+      "id": "rap",
+      "label": "Only for a PlayStation Store .pkg: its licence file (.rap), if it is not in the same folder.",
+      "role": "key",
       "optional": true,
-      "formats": [{ "type": "file", "extensions": ["elf"] }],
-      "dumps": [
-        { "name": "USA (NPUA80856 01.00, decrypted)", "size": 19706080, "crc32": "e3ce792f" },
-        { "name": "Europe (NPEA00418 or BCES-01743 01.00, decrypted)", "size": 19706080, "crc32": "801f0cc3" }
-      ]
+      "formats": [{ "type": "file", "extensions": ["rap"] }]
     }
   ],
   "prepare": {
     "program": ["scripts/prepare.cmd", "scripts/prepare.sh"],
-    "args": ["--game={input:game}", "--eboot={input:eboot}"],
-    "label": "Checking your files and building the port on this PC (5 to 30 minutes; nothing of the game is downloaded, only the official RPCS3 when you give the disc or the package)",
-    "timeout": 7200,
-    "version": "stamped by tools/release/recomplauncher.py: the release's VERSION",
+    "args": ["--game={input:game}", "--rap={input:rap}"],
+    "label": "Getting your game ready and building the port on this PC (5 to 30 minutes). Nothing of the game is downloaded; only the official RPCS3, when your copy needs it.",
     "done": ["{install}/work/build-stamp.json"],
     "options": [
       {
@@ -43,7 +37,19 @@
     ]
   },
   "start": {
-    "program": ["Project Vekta.exe", "project-vekta"]
+    "program": ["Project Vekta.exe", "project-vekta"],
+    "opens": "game"
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "vulkan": "1.1" }, "minimum": { "os": "Windows 10 or 11, 64-bit" } },
+    "linux": { "glibc": "2.31", "graphics": { "vulkan": "1.1" }, "minimum": { "os": "64-bit Linux" } },
+    "minimum": {
+      "cpu": "Intel Haswell, AMD Excavator or newer, with AVX2, FMA and BMI2",
+      "cpu_features": ["avx2"],
+      "gpu": "A graphics card with a Vulkan driver",
+      "storage": "About 4 GB for your game files, and 6 to 10 GB free for the port, depending on your copy"
+    },
+    "notes": "Developed and tested on an NVIDIA GeForce RTX 3070 Ti. NVIDIA DLSS needs an RTX card; AMD FSR 3.1 does not."
   },
   "saves": ["{install}/work/vfs/gamedata", "{install}/work/vfs/kz1hd_pc.ini", "{install}/work/vfs/kz1hd_keys.ini"],
   "config": [
@@ -186,6 +192,26 @@
         {"label": "90%", "set": {"glow": "90"}},
         {"label": "100% (Original)", "set": {"glow": "100"}}
       ] },
+    {"id": "foliage", "label": "Foliage", "help": "PS2 Style keeps distant bushes full.", "group": "Picture", "defaults": {"foliage": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"foliage": "ps3"}},
+        {"label": "PS2 Style", "set": {"foliage": "ps2"}}
+      ] },
+    {"id": "muzzle_flash", "label": "Muzzle Flash", "group": "Picture", "defaults": {"muzzle_flash": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"muzzle_flash": "ps3"}},
+        {"label": "PS2 Style", "set": {"muzzle_flash": "ps2"}}
+      ] },
+    {"id": "eye_lamp_glow", "label": "Eye and Lamp Glow", "group": "Picture", "defaults": {"eye_lamp_glow": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"eye_lamp_glow": "ps3"}},
+        {"label": "PS2 Style", "set": {"eye_lamp_glow": "ps2"}}
+      ] },
+    {"id": "reflections", "label": "Reflections", "help": "PS2 Style puts the shine of metal, plastic and glass where the PS2 game has it.", "group": "Picture", "defaults": {"reflections": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"reflections": "ps3"}},
+        {"label": "PS2 Style", "set": {"reflections": "ps2"}}
+      ] },
     {"id": "anisotropic", "label": "Anisotropic Filtering", "group": "Picture", "defaults": {"anisotropic": "game"},
       "choices": [
         {"label": "Original", "set": {"anisotropic": "game"}},
@@ -231,6 +257,16 @@
         {"label": "Off", "set": {"mouse_invert": "0"}},
         {"label": "On", "set": {"mouse_invert": "1"}}
       ] },
+    {"id": "aim", "label": "Aim Mode", "help": "Hold aims only while the button is down. Crouch Mode is in the game: Controls, Advanced Settings.", "group": "Controls", "defaults": {"aim": "toggle"},
+      "choices": [
+        {"label": "Toggle", "set": {"aim": "toggle"}},
+        {"label": "Hold", "set": {"aim": "hold"}}
+      ] },
+    {"id": "sprint", "label": "Sprint Mode", "help": "Toggle sprints after one press, until the next one or until you stop.", "group": "Controls", "defaults": {"sprint": "hold"},
+      "choices": [
+        {"label": "Hold", "set": {"sprint": "hold"}},
+        {"label": "Toggle", "set": {"sprint": "toggle"}}
+      ] },
     {"id": "controllers", "label": "Controllers", "help": "One per Player is needed for split-screen.", "group": "Controls", "defaults": {"controllers": "merged"},
       "choices": [
         {"label": "Any is Player 1", "set": {"controllers": "merged"}},
@@ -242,13 +278,36 @@
         {"label": "5.1", "set": {"speakers": "6"}},
         {"label": "7.1", "set": {"speakers": "8"}}
       ] },
-    {"id": "language", "label": "Language", "help": "Voices, subtitles and menus.", "group": "Sound and language", "defaults": {"language": "system"},
+    {"id": "language", "label": "Menu Language", "help": "Menus, objectives and tutorials.", "group": "Sound and language", "defaults": {"language": "system"},
       "choices": [
         {"label": "System", "set": {"language": "system"}},
         {"label": "English (US)", "set": {"language": "en"}},
         {"label": "English (UK)", "set": {"language": "en-gb"}},
         {"label": "French", "set": {"language": "fr"}},
-        {"label": "Spanish", "set": {"language": "es"}}
+        {"label": "Spanish", "set": {"language": "es"}},
+        {"label": "German (European edition)", "set": {"language": "de"}},
+        {"label": "Italian (European edition)", "set": {"language": "it"}},
+        {"label": "Dutch (European edition)", "set": {"language": "nl"}}
+      ] },
+    {"id": "voice_language", "label": "Voice Language", "help": "Speech in the levels and the movies.", "group": "Sound and language", "defaults": {"voice_language": "menus"},
+      "choices": [
+        {"label": "Same as Menus", "set": {"voice_language": "menus"}},
+        {"label": "English", "set": {"voice_language": "en"}},
+        {"label": "French", "set": {"voice_language": "fr"}},
+        {"label": "Spanish", "set": {"voice_language": "es"}},
+        {"label": "German (European edition)", "set": {"voice_language": "de"}},
+        {"label": "Italian (European edition)", "set": {"voice_language": "it"}},
+        {"label": "Dutch (European edition)", "set": {"voice_language": "nl"}}
+      ] },
+    {"id": "subtitle_language", "label": "Subtitle Language", "help": "Turn subtitles on in the game: Options, Audio.", "group": "Sound and language", "defaults": {"subtitle_language": "voices"},
+      "choices": [
+        {"label": "Same as Voices", "set": {"subtitle_language": "voices"}},
+        {"label": "English", "set": {"subtitle_language": "en"}},
+        {"label": "French", "set": {"subtitle_language": "fr"}},
+        {"label": "Spanish", "set": {"subtitle_language": "es"}},
+        {"label": "German (European edition)", "set": {"subtitle_language": "de"}},
+        {"label": "Italian (European edition)", "set": {"subtitle_language": "it"}},
+        {"label": "Dutch (European edition)", "set": {"subtitle_language": "nl"}}
       ] },
     {"id": "intro", "label": "Opening Movie", "group": "Sound and language", "defaults": {"intro": "on"},
       "choices": [

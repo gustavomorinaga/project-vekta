@@ -11,6 +11,8 @@ game's Options and Pause menus, kept in `kz1hd_pc.ini`.
 - **Mouse look** with its own horizontal and vertical sensitivity and invert (`mouse_yaw`, `mouse_pitch`,
   `mouse_invert`), and the mouse works in menus and dialogs.
 - **Controller sensitivity and invert** in the game's own Pause > Controls.
+- **Hold or toggle** to aim (`aim`), to sprint (`sprint`) and to crouch (the game's own setting), each on its own, in
+  Pause > Controls > Advanced Settings.
 - **Remapping keys:** edit `kz1hd_keys.ini` (written on the first run). There is no in-game remapping page yet; it is
   planned.
 - `PAD_MOUSE_STICK=1` puts the mouse on the right stick instead of direct mouse look.
@@ -34,8 +36,10 @@ PlayStation or Nintendo.
 
 ## Text and language
 
-- Voice, subtitles and menus in English, French or Spanish, chosen on the PC page. The European edition also has
-  German, Italian and Dutch, which follow your system's language.
+- The language of the menus, of the voices and of the subtitles, each chosen on the PC page: English, French or
+  Spanish, and in the European edition also German, Italian or Dutch. So you can hear one language and read another.
+  No restart is needed: the menus change at once, the subtitles when you close the menu, and the voices with the next
+  level (or Restart) and the next movie. Subtitles are turned on in the game's own Options, Audio.
 - The trophy notice and the Trophies page are in the game's language; the notice and its sound can each be turned
   off on the PC page.
 - The game's subtitles and fonts are drawn as shipped; their size cannot be changed yet.
