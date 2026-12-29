@@ -6,6 +6,8 @@ measurements or repeating ideas already ruled out.
 Patch numbers in this note are the private series of that time, on ps3recomp v0.14.0; the patches were carried to
 v0.18.0 and renumbered for this repository ([patch-numbers.md](patch-numbers.md)).
 
+Each release measured against the one before it: [benchmarks.md](benchmarks.md).
+
 ## Where we are
 
 Picked up again on 2026-10-27 in Level 7's jungle section (the maintainer's save, about 1,000 draws per frame,

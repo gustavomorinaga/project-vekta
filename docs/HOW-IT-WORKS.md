@@ -69,5 +69,6 @@ late (`port/kz1hd/native_ppu/psgl_label_wait.cpp`, [dev/wws-jm-post.md](dev/wws-
 - [docs/dev/recomp-plan.md](dev/recomp-plan.md): the original plan and the reasoning behind it.
 - [docs/dev/port-journal.md](dev/port-journal.md): the dated journal of the port, from the first lift to the
   current state.
+- [docs/dev/benchmarks.md](dev/benchmarks.md): each release measured against the one before it.
 - [docs/dev/](dev/): performance work, the ps3recomp v0.18.0, v0.19.0 and v0.20.0 migrations, the Windows build, the WWS job manager and
   its post-processing jobs, data formats, the editions, the trophies, the launchers, and notes on other ports.
