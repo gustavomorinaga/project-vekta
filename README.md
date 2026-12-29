@@ -169,6 +169,7 @@ then `tools/play.sh` plays. Tools, every step and the Windows build: [docs/BUILD
 
 The game's PPU and SPU code is lifted to C++ and compiled with clang; the PS3's system libraries are reimplemented on
 PC APIs; the game's RSX command stream is replayed on Vulkan. Details: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+How each release compares in speed with the one before: [docs/dev/benchmarks.md](docs/dev/benchmarks.md).
 General fixes are offered to ps3recomp upstream.
 
 <p align="center"><img src="assets/divider-rule.png" width="900" alt=""></p>
