@@ -209,7 +209,7 @@ with tempfile.TemporaryDirectory() as tmp:
         oneq.nvidia_present = lambda: True
         import firstrun as fr
         real_win, real_un = launch.kzbuild.WINDOWS, fr.dlss_unavailable
-        fr.dlss_unavailable = lambda: False
+        fr.dlss_unavailable = lambda environ=None: False
         try:
             for win, script in ((True, "scripts\\run.cmd --dlss"), (False, "scripts/run.sh --dlss")):
                 launch.kzbuild.WINDOWS = win
@@ -219,6 +219,22 @@ with tempfile.TemporaryDirectory() as tmp:
                 check(len(yes) == 1 and script in yes[0], f"the DLSS question names this system's script: {yes}")
         finally:
             launch.kzbuild.WINDOWS, fr.dlss_unavailable = real_win, real_un
+        if os.name != "nt":
+            # the Linux release folder (its bundled Zig is there): never asked, its build cannot have DLSS. The folder
+            # says so, not this process's KZ_LINUX_TOOLCHAIN
+            old_tc = os.environ.pop("KZ_LINUX_TOOLCHAIN", None)
+            try:
+                for name, pinned in (("dl-folder", True), ("dl-source", False)):
+                    if pinned:
+                        (tmp / name / "work" / "toolchain-cache" / "zig").mkdir(parents=True)
+                    asked = []
+                    line = launch.dlss_question(str(tmp / name), type("U", (), {
+                        "yes_no": lambda self, t, asked=asked: asked.append(t) or True})())()
+                    check(bool(asked) != pinned and bool(line) != pinned,
+                          f"{name}: the DLSS question is {'not ' if pinned else ''}asked: {len(asked)}, {line}")
+            finally:
+                if old_tc is not None:
+                    os.environ["KZ_LINUX_TOOLCHAIN"] = old_tc
     finally:
         oneq.nvidia_present = real_np
 
