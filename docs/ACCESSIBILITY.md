@@ -11,6 +11,8 @@ game's Options and Pause menus, kept in `kz1hd_pc.ini`.
 - **Mouse look** with its own horizontal and vertical sensitivity and invert (`mouse_yaw`, `mouse_pitch`,
   `mouse_invert`), and the mouse works in menus and dialogs.
 - **Controller sensitivity and invert** in the game's own Pause > Controls.
+- **Hold or toggle** to aim (`aim`) and to crouch (the game's own setting), each on its own, in Pause > Controls >
+  Advanced Settings.
 - **Remapping keys:** edit `kz1hd_keys.ini` (written on the first run). There is no in-game remapping page yet; it is
   planned.
 - `PAD_MOUSE_STICK=1` puts the mouse on the right stick instead of direct mouse look.

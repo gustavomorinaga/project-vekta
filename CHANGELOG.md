@@ -15,6 +15,9 @@ program and folder that build it. Until a release that calls itself playable
   subtitles when you close the menu, and the voices with the next level (or Restart) and the next movie.
 - The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them.
   They are `WEAPON1`, `WEAPON2` and `WEAPON3` in `kz1hd_keys.ini`.
+- Aim Mode, in Pause > Controls > Advanced Settings: Toggle (default) is the game's own, a press aims and the next one
+  stops; Hold aims while the button is down (`aim` in `kz1hd_pc.ini`). For crouching the game already has the same
+  choice, Toggle or Hold, on that page.
 - One option for any copy of the game: `--copy PATH [--rap FILE]` (`firstrun.py`, the launchers) says what you
   pointed at (the game in your RPCS3, an installed folder, the Trilogy or European disc's folder or package, a
   PlayStation Store `.pkg` with its `.rap`, a decrypted disc image `.iso`, decrypted files) and prepares it. Store

@@ -257,6 +257,11 @@
         {"label": "Off", "set": {"mouse_invert": "0"}},
         {"label": "On", "set": {"mouse_invert": "1"}}
       ] },
+    {"id": "aim", "label": "Aim Mode", "help": "Hold aims only while the button is down. Crouch Mode is in the game: Controls, Advanced Settings.", "group": "Controls", "defaults": {"aim": "toggle"},
+      "choices": [
+        {"label": "Toggle", "set": {"aim": "toggle"}},
+        {"label": "Hold", "set": {"aim": "hold"}}
+      ] },
     {"id": "controllers", "label": "Controllers", "help": "One per Player is needed for split-screen.", "group": "Controls", "defaults": {"controllers": "merged"},
       "choices": [
         {"label": "Any is Player 1", "set": {"controllers": "merged"}},
