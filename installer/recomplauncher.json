@@ -262,6 +262,11 @@
         {"label": "Toggle", "set": {"aim": "toggle"}},
         {"label": "Hold", "set": {"aim": "hold"}}
       ] },
+    {"id": "sprint", "label": "Sprint Mode", "help": "Toggle sprints after one press, until the next one or until you stop.", "group": "Controls", "defaults": {"sprint": "hold"},
+      "choices": [
+        {"label": "Hold", "set": {"sprint": "hold"}},
+        {"label": "Toggle", "set": {"sprint": "toggle"}}
+      ] },
     {"id": "controllers", "label": "Controllers", "help": "One per Player is needed for split-screen.", "group": "Controls", "defaults": {"controllers": "merged"},
       "choices": [
         {"label": "Any is Player 1", "set": {"controllers": "merged"}},

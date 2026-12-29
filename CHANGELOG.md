@@ -18,6 +18,9 @@ program and folder that build it. Until a release that calls itself playable
 - Aim Mode, in Pause > Controls > Advanced Settings: Toggle (default) is the game's own, a press aims and the next one
   stops; Hold aims while the button is down (`aim` in `kz1hd_pc.ini`). For crouching the game already has the same
   choice, Toggle or Hold, on that page.
+- Sprint Mode, on the same page: Hold (default) is the game's own; Toggle sprints after one press (`sprint` in
+  `kz1hd_pc.ini`). The run ends with the next press, when you stop, go backward, crouch or run out of stamina, and when
+  you press aim, fire, reload or grenade. It starts again only with a new press. The game's stamina and speed stay.
 - One option for any copy of the game: `--copy PATH [--rap FILE]` (`firstrun.py`, the launchers) says what you
   pointed at (the game in your RPCS3, an installed folder, the Trilogy or European disc's folder or package, a
   PlayStation Store `.pkg` with its `.rap`, a decrypted disc image `.iso`, decrypted files) and prepares it. Store
