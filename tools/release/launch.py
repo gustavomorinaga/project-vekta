@@ -846,8 +846,10 @@ def dlss_question(root, ui):
 
     def ask_once():
         import oneq
-        if firstrun.dlss_unavailable() or not oneq.nvidia_present():
-            return None   # no NVIDIA driver on this Windows PC: DLSS could not run, so it is not asked
+        if firstrun.dlss_unavailable(firstrun_env(root)) or not oneq.nvidia_present():
+            # the Linux release folder's own toolchain cannot link DLSS (firstrun_env sets it for the build, not in
+            # this process), or no NVIDIA driver on this Windows PC: DLSS could not run, so it is not asked
+            return None
         choice = firstrun.read_dlss(work)
         if not choice:
             choice = "accept" if ui.yes_no(DLSS_GUI.format(
