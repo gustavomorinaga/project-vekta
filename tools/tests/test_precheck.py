@@ -120,12 +120,12 @@ got, res = run(Fake(kind="removable"))
 check(got["path"]["status"] == "warn" and got["path"]["fix"] == "The port is on a removable drive (an SD card or USB "
       "drive). Keep it connected while it builds and when you play." and "letter" not in got["path"]["fix"],
       f"Linux (a Steam Deck's SD card): keep it connected, no drive letters: {got['path']}")
-for where, name in (("/mnt/data/Vekta", "port folder"), ("/mnt/data/Vekta/work", "work folder")):
+for where, name in (("/mnt/data/Vekta", "port folder"), (os.path.join("/mnt/data/Vekta", "work"), "work folder")):
     got, res = run(Fake(noexec=(where,)), root="/mnt/data/Vekta")
     check(res == "fail" and got["path"]["status"] == "fail" and name in got["path"]["detail"] and
           "noexec" in got["path"]["detail"] and "home folder" in got["path"]["fix"] and sentence(got["path"]),
           f"a drive that starts no programs fails, with a fix ({name}): {got['path']}")
-got, _ = run(Fake(noexec=("/mnt/data/Vekta", "/mnt/data/Vekta/work")), root="/mnt/data/Vekta")
+got, _ = run(Fake(noexec=("/mnt/data/Vekta", os.path.join("/mnt/data/Vekta", "work"))), root="/mnt/data/Vekta")
 check(got["path"]["detail"].count("noexec") == 1, f"both folders on that drive: said once: {got['path']}")
 got, res = run(Fake(system="windows", noexec=("/games/x",)), root="/games/x")
 check(got["path"]["status"] == "ok", f"noexec is a Linux question: {got['path']}")
