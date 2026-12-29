@@ -170,7 +170,7 @@ You need Python 3.10 or newer, glibc 2.31 or newer, SDL2 and a Vulkan driver.
    With neither `zenity` nor `kdialog`, the question opens in a new terminal window. `scripts/run.sh` asks in the
    terminal. Both ways offer an applications-menu entry when the install is done.
    **If a double click opens a text editor** (GNOME's Files, for example), right-click `project-vekta` and choose
-   **Run as a Program**.
+   **Run as a Program**. A terminal opens and asks the question there.
 3. **Start `./project-vekta`** to play (`scripts/play.sh` does the same).
 
 ## Steam Deck

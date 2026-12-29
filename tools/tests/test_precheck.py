@@ -125,6 +125,8 @@ for where, name in (("/mnt/data/Vekta", "port folder"), ("/mnt/data/Vekta/work",
     check(res == "fail" and got["path"]["status"] == "fail" and name in got["path"]["detail"] and
           "noexec" in got["path"]["detail"] and "home folder" in got["path"]["fix"] and sentence(got["path"]),
           f"a drive that starts no programs fails, with a fix ({name}): {got['path']}")
+got, _ = run(Fake(noexec=("/mnt/data/Vekta", "/mnt/data/Vekta/work")), root="/mnt/data/Vekta")
+check(got["path"]["detail"].count("noexec") == 1, f"both folders on that drive: said once: {got['path']}")
 got, res = run(Fake(system="windows", noexec=("/games/x",)), root="/games/x")
 check(got["path"]["status"] == "ok", f"noexec is a Linux question: {got['path']}")
 if os.name != "nt":   # the system's own answer: the flag statvfs gives, also for a folder not made yet

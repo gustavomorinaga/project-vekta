@@ -302,8 +302,8 @@ def check_path(f, root, work, game):
     for what, path in (("port folder", root), ("work folder", work)):
         if not path:
             continue
-        if f.system() != "windows" and f.noexec(path):
-            # the bundled compiler and the built game both start from here
+        if f.system() != "windows" and f.noexec(path) and not any("(noexec" in d for d, _ in fails):
+            # the bundled compiler and the built game both start from here (said once when both are on it)
             fails.append((f"the {what} is on a drive that does not let programs start (noexec: "
                           f"{f.drive_name(path)})", "Unpack the port again on a drive that lets programs start, for "
                           "example in your home folder, and start it from there."))
