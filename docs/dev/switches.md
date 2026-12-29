@@ -29,7 +29,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_CRASH_TEST` | [crash_report.c](../../port/kz1hd/crash_report.c); [main.cpp](../../port/kz1hd/main.cpp) | [crash-reports.md](crash-reports.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_CRASH_TEST_DELAY` | [crash_report.c](../../port/kz1hd/crash_report.c) | [crash-reports.md](crash-reports.md), [testing.md](testing.md) |
 | `KZ_CRASH_WER` | [crash_report.c](../../port/kz1hd/crash_report.c) | [crash-reports.md](crash-reports.md) |
-| `KZ_DEBUG_GIVE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [trophies.md](trophies.md) |
+| `KZ_DEBUG_GIVE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_DEBUG_GOD` | [main.cpp](../../port/kz1hd/main.cpp) | [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_DEBUG_MENU` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_DEFPROG_CACHE` | [native_ppu/defprog.cpp](../../port/kz1hd/native_ppu/defprog.cpp) | [performance.md](performance.md) |
