@@ -82,7 +82,7 @@ on where you live. You decide whether to use this project; you are responsible f
 Killzone and Killzone HD are trademarks of Sony Interactive Entertainment. The project uses the names only to say
 which game the port works with. "Project Vekta" names this fan project; it is not affiliated with or endorsed by
 Sony Interactive Entertainment or Guerrilla Games. "RecompLauncher" and "Quiver Launcher" are their owners' marks,
-used as their press kit or trademark notes allow.
+used, with their badges, as each launcher allows.
 
 ## Rights holders
 

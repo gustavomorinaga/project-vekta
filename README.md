@@ -108,7 +108,7 @@ Or through a game launcher, which installs the same folders ([installing through
 
 <p align="center">
 <a href="https://recomplauncher.com/game/project-vekta"><img src="assets/press/recomplauncher/badge-dark.svg" width="313" height="56" alt="Get it on RecompLauncher"></a>
-<a href="https://quiverlauncher.com/apps/killzone-hd-project-vekta"><img src="assets/press/quiver/badge@3x.png" width="203" height="56" alt="Get it on Quiver Launcher"></a>
+<a href="https://quiverlauncher.com/apps/killzone-hd-project-vekta"><img src="assets/press/quiver/available-on-quiver.png" width="202" height="56" alt="Available on Quiver Launcher"></a>
 </p>
 
 Every step, with what you see at each: **[docs/INSTALL.md](docs/INSTALL.md)**.

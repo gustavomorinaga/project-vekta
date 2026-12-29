@@ -200,7 +200,7 @@ the frame rate.
 
 <p>
 <a href="https://recomplauncher.com/game/project-vekta"><img src="../assets/press/recomplauncher/badge-dark.svg" width="313" height="56" alt="Get it on RecompLauncher"></a>
-<a href="https://quiverlauncher.com/apps/killzone-hd-project-vekta"><img src="../assets/press/quiver/badge@3x.png" width="203" height="56" alt="Get it on Quiver Launcher"></a>
+<a href="https://quiverlauncher.com/apps/killzone-hd-project-vekta"><img src="../assets/press/quiver/available-on-quiver.png" width="202" height="56" alt="Available on Quiver Launcher"></a>
 </p>
 
 A game launcher that installs downloaded packages can install the Windows zip or the Linux folder. Each folder has
@@ -223,7 +223,7 @@ A launcher that only starts the program (Quiver) also works: the first start ask
 window. If a step fails, the launcher shows the reason;
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md) says what each one means. For launcher developers:
 [dev/launchers.md](dev/launchers.md). RecompLauncher and Quiver Launcher are third-party projects; their names and
-the RecompLauncher badge are their owners' (the badges: [assets/press/](../assets/press/)).
+their badges are their owners' (the files: [assets/press/](../assets/press/)).
 
 ## If something goes wrong
 
