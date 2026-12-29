@@ -53,6 +53,8 @@ int main(void)
     EXPECT(!menu_scroll_held(&s, 0x1000, 0, N, IH, H, &y), "a list made again with a row out of sight selected: let go");
     s = (struct menu_scroll){ 0x1000, 5, 60 };
     EXPECT(!menu_scroll_held(&s, 0x1000, 5, 8, IH, H, &y), "a list made again shorter than its box: let go");
+    EXPECT(!menu_scroll_ends(1, 1) && !menu_scroll_ends(1, 0), "in the menus, the pointer in the window or out of it: held");
+    EXPECT(menu_scroll_ends(0, 1) && menu_scroll_ends(0, 0), "back in play: let go");
     if (fails) return 1;
     puts("test_menu_scroll: ok");
     return 0;

@@ -73,4 +73,14 @@ static inline int menu_scroll_held(struct menu_scroll* s, uint32_t box, int sel,
     *y = s->y;
     return 1;
 }
+
+/* Whether the hold ends with this look at the mouse: back in play it does (the
+ * next menu starts with the game's scroll), with the pointer out of the window
+ * it does not: let go there, the list ran to the game's place for the row, up
+ * to four rows away (Options > PC and the pause menu, 2026-12-28). */
+static inline int menu_scroll_ends(int in_menus, int pointer_in_window)
+{
+    (void)pointer_in_window;
+    return !in_menus;
+}
 #endif

@@ -1928,7 +1928,8 @@ static void menu_mouse(void)
     static bool drag_on;   /* the left button went down where dragging steps a slider */
     const unsigned pressed = b & ~prev_b;
     prev_b = b;
-    if (!ui || !w || !h) { menu_hover_reset(&hover); s_goal = {}; list_let_go(); return; }
+    if (menu_scroll_ends(ui, w && h)) list_let_go();
+    if (!ui || !w || !h) { menu_hover_reset(&hover); s_goal = {}; return; }
     /* The menus lay out on 512 x 450, over the 16:9 frame: in the middle of a
      * widescreen picture (hud.cpp widens their layout by the window's aspect
      * over 16:9), else the frame as shown, with bars around it. */
