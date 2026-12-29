@@ -722,7 +722,8 @@ class LinuxUi:
         """A progress window: (show(pct, text), close()) or None when it cannot be opened."""
         if self.tool == "zenity":
             return self._zenity_progress()
-        qdbus = next((q for q in ("qdbus", "qdbus6", "qdbus-qt5") if self.which(q)), None)
+        # qdbus-qt6 and qdbus-qt5 are Fedora's names
+        qdbus = next((q for q in ("qdbus", "qdbus6", "qdbus-qt6", "qdbus-qt5") if self.which(q)), None)
         if not qdbus:
             if self.which("zenity"):
                 return LinuxUi("zenity", self.run, self.popen, self.which).progress()

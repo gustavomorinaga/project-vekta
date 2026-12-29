@@ -456,6 +456,12 @@ with tempfile.TemporaryDirectory() as tmp:
     kui = oneq.LinuxUi("kdialog", run=Run([(0, "org.kde.kdialog-1 /ProgressDialog\n")]), which=lambda t: t == "qdbus6")
     prog = kui.progress()
     check(prog is not None, "kdialog: a progress window through qdbus")
+    for name in ("qdbus", "qdbus6", "qdbus-qt6", "qdbus-qt5"):   # each distribution's name for it (Fedora: qdbus-qt6)
+        r = Run([(0, "org.kde.kdialog-1 /ProgressDialog\n")] + [(0, "")] * 2)
+        named = oneq.LinuxUi("kdialog", run=r, which=lambda t, name=name: t if t == name else None).progress()
+        if named:
+            named[0](40, "Compiling")
+        check(named is not None and any(name == str(c[0]) for c in getattr(r, "argvs", [])), f"kdialog's bar with {name}")
     Popen.made.clear()
     prog = oneq.LinuxUi("kdialog", popen=Popen, which=lambda t: t == "zenity").progress()
     check(prog is not None and Popen.made[0].argv[0] == "zenity", "kdialog without qdbus: zenity's bar when it is there")
