@@ -184,6 +184,12 @@ program and folder that build it. Until a release that calls itself playable
   messages), the mouse only works on that window. Moving it, the wheel and dragging also moved the selection of the
   menu behind. The same goes for typing a profile name and for the button remap. Keyboard and controller are
   unchanged.
+- Long lists with the mouse (Options > PC, Trophies): moving the pointer no longer scrolls the list. It only selects the
+  row under it, and the wheel scrolls, two rows a notch. The game scrolls a list with its selection, so a pointer
+  crossing a few rows moved the whole list under it. Over a slider the wheel moves the slider, as before; a turn of
+  the wheel that began on the list goes on with the list. Keyboard and controller are unchanged.
+- Options with several values: a click changes the value only on the arrows beside it, the left one back and the right
+  one on. A click anywhere on the row, and the wheel over it, changed it, and a click could only go on.
 - From the 120 limit up, a PC that does not reach the frame-rate limit no longer gives the game uneven time steps (one
   or two 1/144 s ticks a frame at about 100 fps), which made the first-person weapon stutter against the view when
   turning with the mouse. The game clock counts finer ticks there; 30, 60, Unlimited and a limit the PC holds are as
