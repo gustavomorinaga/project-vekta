@@ -265,8 +265,8 @@
 <h2 id="h-news">News</h2>
 <p class="lede">The newest release notes, newest first.</p>
 <article class="rel">
-<h3>Unreleased</h3>
-<p class="meta">not released yet</p>
+<h3>0.9.0</h3>
+<p class="meta">29 Dec 2026 · pre-release</p>
 <ul class="rlist">
 <li><span class="kind">Added</span>A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle Language) and in the launchers: play with English voices and French subtitles, for example. Each list shows the languages your copy has, now also German, Italian and Dutch in the European edition. If you had chosen a language, it stays the language of all three until you change one. No restart is needed: the menus change at once, the subtitles when you close the menu, and the voices with the next level (or Restart) and the next movie.</li>
 <li><span class="kind">Added</span>The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They are <code>WEAPON1</code>, <code>WEAPON2</code> and <code>WEAPON3</code> in <code>kz1hd_keys.ini</code>.</li>
@@ -277,7 +277,7 @@
 <li><span class="kind">Added</span>A local install record, <code>work/install-record.jsonl</code>: each install step&#x27;s start, end, time and exit code, with the entry door, the copy kind and the edition, and no paths or names. The support package carries it and says at which step the last install stopped, also one closed halfway; <code>tools/triage.py</code> shows it. Nothing is sent anywhere.</li>
 <li><span class="kind">Added</span>CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container (with the system&#x27;s clang, and with the pinned Zig the Linux folder builds with) and on Windows on another drive: everything but the final link, from a stand-in lift (<code>tools/stub_lift.py</code>, <code>tools/hostile-path-build.sh</code>; <code>KZ_NO_LINK=1</code> in <code>tools/kzbuild.py</code>).</li>
 </ul>
-<p class="small">And 57 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+<p class="small">And 58 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
 <article class="rel">
 <h3>0.8.2</h3>
@@ -317,14 +317,14 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
-<li><time>next</time><span><b>Unreleased</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
-<li><time>next</time><span><b>Unreleased</b> The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They...</span></li>
-<li><time>next</time><span><b>Unreleased</b> Aim Mode, in Pause &gt; Controls &gt; Advanced Settings: Toggle (default) is the game&#x27;s own, a press aims and the next one...</span></li>
-<li><time>next</time><span><b>Unreleased</b> Sprint Mode, on the same page: Hold (default) is the game&#x27;s own; Toggle sprints after one press (sprint in...</span></li>
-<li><time>next</time><span><b>Unreleased</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
-<li><time>next</time><span><b>Unreleased</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
-<li><time>next</time><span><b>Unreleased</b> A local install record, work/install-record.jsonl: each install step&#x27;s start, end, time and exit code, with the entry...</span></li>
-<li><time>next</time><span><b>Unreleased</b> CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container (with the...</span></li>
+<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
+<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They...</span></li>
+<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Aim Mode, in Pause &gt; Controls &gt; Advanced Settings: Toggle (default) is the game&#x27;s own, a press aims and the next one...</span></li>
+<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Sprint Mode, on the same page: Hold (default) is the game&#x27;s own; Toggle sprints after one press (sprint in...</span></li>
+<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
+<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
+<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A local install record, work/install-record.jsonl: each install step&#x27;s start, end, time and exit code, with the entry...</span></li>
+<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container (with the...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -339,10 +339,10 @@
 <h2 id="h-install">Install</h2>
 <p class="lede">The setup program or the release folders: they check your own copy and build the port on your PC.</p>
 <div class="dl">
-<p class="ver"><a href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.2">v0.8.2</a> <span>pre-release</span></p>
-<p class="small">8 Dec 2026 · playable · Windows x64 and Linux x64</p>
-<p class="btns"><a class="btn" href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.2">Download v0.8.2</a><a class="btn alt" href="https://github.com/gustavomorinaga/project-vekta/releases">All releases</a></p>
-<p>The release page has the Windows setup program (project-vekta-0.8.2-setup.exe, the easiest way on Windows), the Windows folder as a zip, the Linux folder and the source archive, and SHA256SUMS: check your download against it.</p>
+<p class="ver"><a href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.9.0">v0.9.0</a> <span>pre-release</span></p>
+<p class="small">29 Dec 2026 · playable · Windows x64 and Linux x64</p>
+<p class="btns"><a class="btn" href="https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.9.0">Download v0.9.0</a><a class="btn alt" href="https://github.com/gustavomorinaga/project-vekta/releases">All releases</a></p>
+<p>The release page has the Windows setup program (project-vekta-0.9.0-setup.exe, the easiest way on Windows), the Windows folder as a zip, the Linux folder and the source archive, and SHA256SUMS: check your download against it.</p>
 </div>
 <p>The Windows setup program, <code>Project Vekta.exe</code> in the Windows zip and <code>./project-vekta</code> in the Linux folder check your own Killzone HD files (a disc or PlayStation Store copy, or the one your RPCS3 already installed), translate the game's code and build it on your machine. Nothing of the game is shipped or downloaded, and nothing is written into your game files. What each input must contain: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/GETTING-FILES.md">Getting your files</a>.</p>
 <h3>Through a launcher</h3>
