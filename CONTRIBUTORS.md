@@ -27,6 +27,11 @@ Project Vekta is maintained by gustavomorinaga. Thanks to everyone who helped:
   support package of that freeze), LegitPavilion (#276, that freeze in the last mission, with a support package),
   bhlaab (#281, that freeze on a ladder, with a support package), JoJo2498 (#280, the weapon's uneven movement, with a
   log), DRPC87 (#121, the PC settings page scrolling too fast with the mouse).
+- **Reports from the launchers and by message:** on Quiver, Cha0z (the PC settings page hard to use with the mouse),
+  Marcio733 (60 fps on an Intel UHD 730, and the setting that gets there), eliasggs and ddorpjsqska88-hub (the whole
+  game played, and how it ran), Dregomz (stutter on an RTX 5060) and Danonymous83 (the launcher picking the wrong
+  download). Thanks also to every player who sent a report or a log through RecompLauncher, where reports carry no
+  name, and to those who wrote by email or private message: several fixes started there.
 - **Ideas and requests:** shepardcomander (#192, online multiplayer), DarthRazdor (#207, suggestions for the
   game's AI), Dan300087 (#218, an Android version, with a device offered for tests), dwells-git (#218, a macOS version),
   Laguna794 (#238, bigger subtitles), Krejsy (#248, the story in co-op), JoJo2498 (#279, choosing the controls),
