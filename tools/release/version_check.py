@@ -30,8 +30,8 @@ sys.path.insert(0, HERE)
 import https_open  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
-# The release list, not .../releases/latest: that one skips pre-releases, every version so far is one, and it answers
-# 404 (checked 2026-12-07). 30 per page, as RecompLauncher asks: the deps-* mirror releases (deps-mirror.yml, also
+# The release list, not .../releases/latest: that one skips pre-releases, every version up to 0.8.2 is
+# one, and it answered 404 then (checked 2026-12-07). 30 per page, as RecompLauncher asks: the deps-* mirror releases (deps-mirror.yml, also
 # pre-releases, no version tag) share the list, and a run of them must not push the newest version off the page.
 URL = "https://api.github.com/repos/gustavomorinaga/project-vekta/releases?per_page=30"
 AGENT = "project-vekta-version-check"

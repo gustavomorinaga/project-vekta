@@ -1,7 +1,7 @@
 # Release criteria
 
 Project Vekta has no 1.0.0 release and no date for one. Versions below 1.0.0 are previews: **v0.x = preview**,
-published as GitHub pre-releases, each saying what is missing. **v1.0.0 = the whole campaign playable start to
+published on GitHub (as pre-releases up to 0.8.2, as normal releases from 0.9.0), each saying what is missing. **v1.0.0 = the whole campaign playable start to
 finish, on Linux and on Windows, at a steady 60 frames per second on the default settings.** This list, not a date,
 is what a release is measured against. The first preview was v0.1.0 (2026-10-31).
 
@@ -36,7 +36,8 @@ is what a release is measured against. The first preview was v0.1.0 (2026-10-31)
 4. **One version string** in the tag, `CHANGELOG.md` and `CITATION.cff`.
 5. **SHA256SUMS** published beside any file the release carries.
 6. **Tags are never moved**; a fix is a new tag.
-7. **Published as a pre-release** while the version is 0.x.
+7. **Published as a normal release** from 0.9.0 (up to 0.8.2: as a pre-release). The `deps-*` mirror releases stay
+   pre-releases, so `.../releases/latest` always answers with the game.
 8. **The install matrix passed** (from 0.9.0): the release candidate's Linux folder and Windows zip, installed clean
    with each copy form the port accepts (`tools/install-matrix.py`'s scenarios: the game installed in the player's
    RPCS3 from the Store and from the Trilogy disc, the US Trilogy and European disc folders, decrypted `.iso` images,
@@ -82,7 +83,7 @@ target that branch, never `main`, and work branches are never named `release/*`.
    builds the four files, installs and uninstalls the setup program on a Windows runner, builds the Linux folder's
    toolchain in a Debian 11 container with no compiler, signs the four files' build provenance (the `attest` job:
    an attestation GitHub stores, checked there against each file) and opens a **draft**
-   pre-release with them. Read the draft and publish it by hand.
+   release with them. Read the draft and publish it by hand.
 4. Publishing runs `.github/workflows/release-check.yml`, which checks the published release against the tag
    (`tools/release/release_check.py`): title, pre-release flag, the files, their sums, and the links.
 5. After publishing, merge `release/vX.Y.Z` into `main` through a pull request ("Release vX.Y.Z"), so `main` holds

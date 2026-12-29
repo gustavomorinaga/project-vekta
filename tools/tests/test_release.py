@@ -267,6 +267,10 @@ with tempfile.TemporaryDirectory() as tmp:
                          ({"name": "Release"}, "a title that is not the tag"),
                          ({"assets": [{"name": src}]}, "missing assets")]:
         check(release_check.check_release(dict(rel, **change), f"v{v}", v), f"{what} is reported")
+    new = dict(rel, tag_name="v0.9.0", name="v0.9.0", body="Project Vekta 0.9.0",
+               assets=[{"name": n} for n in release_check.expected_assets("0.9.0")])
+    check(not release_check.check_release(dict(new, prerelease=False), "v0.9.0", "0.9.0") and
+          release_check.check_release(new, "v0.9.0", "0.9.0"), "from 0.9.0 a normal release passes and a pre-release is reported")
     check(release_check.check_release(rel, "v0.4.1", v), "a tag that is not VERSION is reported")
     check(f"{src}.sha256" in release_check.expected_assets(v) and
           pack_source.name("0.8.0") + ".sha256" not in release_check.expected_assets("0.8.0") and
