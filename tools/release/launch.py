@@ -941,6 +941,27 @@ def _pid_alive(pid):
         return True
 
 
+def offer_menu_entry(root, ui, environ=None):
+    """After an install in zenity's or kdialog's window: offer the applications-menu entry, as scripts/run.sh does in
+    a terminal. Not in the Steam Deck's Game Mode (no such menu), nor when the entry already starts this folder."""
+    import firstrun
+    environ = os.environ if environ is None else environ
+    if kzbuild.WINDOWS or "gamescope" in environ.get("XDG_CURRENT_DESKTOP", "").lower():
+        return
+    try:
+        with open(firstrun.desktop_path(), encoding="utf-8") as f:
+            if f.read() == firstrun.desktop_entry(root):
+                return
+    except (OSError, ValueError):
+        pass
+    if not ui.yes_no("Project Vekta is installed. Add it to the applications menu?"):
+        return
+    try:
+        firstrun.install_desktop(root)
+    except OSError as err:
+        ui.info(f"The menu entry could not be written: {err}\n\nThe game starts all the same.", error=True)
+
+
 def ask_first(root, a=None):
     """The launcher's first start with nothing given or saved: the one question (oneq.choose) in the system's own
     window (WinUi on Windows; zenity or kdialog on Linux with no terminal), or the first run's console questions in
@@ -973,6 +994,7 @@ def ask_first(root, a=None):
     args = choice.args + (["--jobs", str(a.jobs)] if getattr(a, "jobs", None) else [])
     rc, result, reasons = run_build(root, args, ui)
     if rc == 0 and "ok=1" in result:
+        offer_menu_entry(root, ui)
         return 0
     step = re.search(r"step=(\S+)", result)
     code = classify(step.group(1) if step else "", reasons, rc)

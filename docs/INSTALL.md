@@ -161,13 +161,16 @@ there. If the small window cannot open, the console asks instead.
 The file is `project-vekta-X.Y.Z-linux.tar.xz` (a `.tar.gz` up to 0.6.0). It has its own compiler and build tools.
 You need Python 3.10 or newer, glibc 2.31 or newer, SDL2 and a Vulkan driver.
 
-1. **Unpack it:** `tar xf project-vekta-X.Y.Z-linux.tar.xz`.
+1. **Unpack it:** `tar xf project-vekta-X.Y.Z-linux.tar.xz`, in your home folder or on another drive that lets
+   programs start. On a drive mounted with `noexec` Linux says "Permission denied".
 2. **Start `./project-vekta`** (from a terminal, a file manager, a menu or Steam). It asks "Where is your game?".
    In a terminal you type or paste the path. With no terminal (the Steam Deck, a file manager) a window asks
    instead, made with `zenity` or `kdialog`: pick a copy found, a folder or a `.pkg`/`.iso` file. It then shows what
    it found and has **Install**, and a progress window runs while it builds. Every message is shown in a window too.
    With neither `zenity` nor `kdialog`, the question opens in a new terminal window. `scripts/run.sh` asks in the
-   terminal and at the end offers an applications-menu entry.
+   terminal. Both ways offer an applications-menu entry when the install is done.
+   **If a double click opens a text editor** (GNOME's Files, for example), right-click `project-vekta` and choose
+   **Run as a Program**.
 3. **Start `./project-vekta`** to play (`scripts/play.sh` does the same).
 
 ## Steam Deck

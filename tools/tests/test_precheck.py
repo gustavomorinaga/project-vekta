@@ -33,7 +33,7 @@ class Fake(precheck.Facts):
     def __init__(self, **kw):
         super().__init__(environ=kw.pop("environ", {}))
         self.a = dict(system="linux", free=100 * GIB, kind="fixed", ram=16 * GIB, cpu=3, need=3, vulkan=True,
-                      vc=[], tools=["tar.exe"], build=22631, github=None, py=(3, 12, 1), sdl2=True, drives={})
+                      vc=[], tools=["tar.exe"], build=22631, github=None, py=(3, 12, 1), sdl2=True, drives={}, noexec=())
         self.a.update(kw)
         self.asked_github = 0
 
@@ -52,6 +52,9 @@ class Fake(precheck.Facts):
     def drive_kind(self, path):
         k = self.a["kind"]
         return k(path) if callable(k) else k
+
+    def noexec(self, path):
+        return path in self.a["noexec"]
 
     def available_ram(self):
         return self.a["ram"]
@@ -117,6 +120,21 @@ got, res = run(Fake(kind="removable"))
 check(got["path"]["status"] == "warn" and got["path"]["fix"] == "The port is on a removable drive (an SD card or USB "
       "drive). Keep it connected while it builds and when you play." and "letter" not in got["path"]["fix"],
       f"Linux (a Steam Deck's SD card): keep it connected, no drive letters: {got['path']}")
+for where, name in (("/mnt/data/Vekta", "port folder"), ("/mnt/data/Vekta/work", "work folder")):
+    got, res = run(Fake(noexec=(where,)), root="/mnt/data/Vekta")
+    check(res == "fail" and got["path"]["status"] == "fail" and name in got["path"]["detail"] and
+          "noexec" in got["path"]["detail"] and "home folder" in got["path"]["fix"] and sentence(got["path"]),
+          f"a drive that starts no programs fails, with a fix ({name}): {got['path']}")
+got, res = run(Fake(system="windows", noexec=("/games/x",)), root="/games/x")
+check(got["path"]["status"] == "ok", f"noexec is a Linux question: {got['path']}")
+if os.name != "nt":   # the system's own answer: the flag statvfs gives, also for a folder not made yet
+    real_statvfs = os.statvfs
+    try:
+        for flag, want in ((os.ST_NOEXEC, True), (0, False)):
+            os.statvfs = lambda p, flag=flag: type("S", (), {"f_flag": flag | os.ST_NOSUID})()
+            check(precheck.Facts().noexec("/no/such/folder") is want, f"statvfs flag {flag}: noexec is {want}")
+    finally:
+        os.statvfs = real_statvfs
 got, _ = run(Fake(kind=lambda p: "removable" if p.startswith("/media") else "fixed"), game="/media/usb/BCES01743")
 check(got["path"]["status"] == "ok" and "copies it" in got["path"]["detail"],
       f"the game on a removable drive is said, not refused (the install copies it): {got['path']}")

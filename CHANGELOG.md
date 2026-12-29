@@ -23,7 +23,7 @@ program and folder that build it. Until a release that calls itself playable
   (`tools/release/intake.py`, [docs/GETTING-FILES.md](docs/GETTING-FILES.md#which-copy-to-point-at)). Tried
   with real copies on Windows and Linux; a US Store package and an original encrypted image are not tried yet.
 - The PC exam before every install (`tools/release/precheck.py`): in a few seconds and before any download it checks
-  the install folder (`[ ] ;`, OneDrive, a removable drive), the free space for your copy, the memory per build job,
+  the install folder (`[ ] ;`, OneDrive, a removable drive, on Linux a drive that lets no program start), the free space for your copy, the memory per build job,
   the processor (x86-64-v3), the Vulkan driver, on Windows Microsoft's Visual C++ runtime that RPCS3 needs and how
   RPCS3's download will be unpacked, on Linux Python 3.10 and SDL2, and, only after Install and when a download is
   needed, whether GitHub answers. Each problem comes with one sentence that says what to do. It runs by itself
@@ -36,6 +36,8 @@ program and folder that build it. Until a release that calls itself playable
   the system's clang, and with the pinned Zig the Linux folder builds with) and on Windows on another drive:
   everything but the final link, from a stand-in lift (`tools/stub_lift.py`, `tools/hostile-path-build.sh`;
   `KZ_NO_LINK=1` in `tools/kzbuild.py`).
+- Linux: an install made in a window (started from a file manager or Steam) now offers the applications-menu entry
+  when it is done, as the one in a terminal does.
 - `tools/install-matrix.py`: every accepted copy form through a clean install of a release candidate, in Linux
   containers and a Windows virtual machine: the one question as the doors ask it, then the install up to the end of
   the compile; a new release gate ([docs/RELEASE-CRITERIA.md](docs/RELEASE-CRITERIA.md)).
