@@ -10,9 +10,9 @@ in a value. Exit 0 for ok and warn, 1 for fail, 2 for bad arguments. The items:
 
   path       the port folder, its work folder and the game: [ ] or ; in the path (CMake stops on them), inside
              OneDrive (it locks the build's files), a PC clock behind the port's files (check-game-files.py's
-             place_problems: the same checks the first run's check step makes, #84, #193), and a removable or network
-             drive (warn: a drive letter that changes moves the install, #193; the game on one is copied first by the
-             install). Spaces and letters outside ASCII are fine since #84, #130, #195 and #196: not checked
+             place_problems: the same checks the first run's check step makes, #84, #193), on Linux a drive mounted
+             noexec (fail: the compiler and the game could not start), and a removable or network drive (warn: a drive
+             letter that changes moves the install, #193; the game on one is copied first by the install). Spaces and letters outside ASCII are fine since #84, #130, #195 and #196: not checked
   space      free space on each drive against what the install writes there: the work folder's drive needs the build
              (BUILD_BYTES) plus --need-bytes (what tools/release/intake.py says the copy's route needs: the RPCS3
              download, an extraction, the decrypted EBOOT and archive); without --need-bytes, DEFAULT_BYTES
@@ -170,6 +170,15 @@ class Facts:
             return "removable"
         return "fixed"
 
+    def noexec(self, path):
+        """Whether the drive is mounted so that no program on it can start (Linux's noexec)."""
+        if os.name == "nt":
+            return False
+        try:
+            return bool(os.statvfs(existing(path)).f_flag & os.ST_NOEXEC)
+        except OSError:
+            return False
+
     def available_ram(self):
         return firstrun().available_ram()
 
@@ -293,6 +302,11 @@ def check_path(f, root, work, game):
     for what, path in (("port folder", root), ("work folder", work)):
         if not path:
             continue
+        if f.system() != "windows" and f.noexec(path) and not any("(noexec" in d for d, _ in fails):
+            # the bundled compiler and the built game both start from here (said once when both are on it)
+            fails.append((f"the {what} is on a drive that does not let programs start (noexec: "
+                          f"{f.drive_name(path)})", "Unpack the port again on a drive that lets programs start, for "
+                          "example in your home folder, and start it from there."))
         kind = f.drive_kind(path)
         if kind == "removable" and f.system() != "windows":
             # a Steam Deck's SD card is the usual place: no drive letter to change, it only has to stay in

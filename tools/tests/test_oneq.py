@@ -579,6 +579,33 @@ with tempfile.TemporaryDirectory() as tmp:
         launch.run_build = lambda root, args, ui=None: builds.append((args, ui)) or (0, "RESULT ok=1 step=-", [])
         check(launch.ask_first(str(lroot), A()) == 0 and builds[-1][0] == ["--copy", "/g.iso"] and
               isinstance(builds[-1][1], Gui), "a window: the answer goes to firstrun.py --copy, with the window's bar")
+        # the applications-menu entry, offered in the window too (only scripts/run.sh in a terminal had it)
+        old_env = {k: os.environ.get(k) for k in ("XDG_DATA_HOME", "XDG_CURRENT_DESKTOP")}
+        os.environ["XDG_DATA_HOME"] = str(lroot / "data")
+        os.environ["XDG_CURRENT_DESKTOP"] = "GNOME"
+        entry = lroot / "data" / "applications" / "project-vekta.desktop"
+        try:
+            Gui.asked.clear()
+            check(launch.ask_first(str(lroot), A()) == 0 and "applications menu" in Gui.asked[-1] and
+                  not entry.exists(), "a finished install in a window offers the menu entry; no: none is written")
+            Gui.yes_no = lambda self, text: Gui.asked.append(text) or True
+            check(launch.ask_first(str(lroot), A()) == 0 and str(lroot) in entry.read_text(encoding="utf-8"),
+                  "yes: the entry that starts this folder is written")
+            Gui.asked.clear()
+            check(launch.ask_first(str(lroot), A()) == 0 and not Gui.asked, "already there: not asked again")
+            entry.unlink()
+            os.environ["XDG_CURRENT_DESKTOP"] = "gamescope"
+            check(launch.ask_first(str(lroot), A()) == 0 and not Gui.asked, "the Deck's Game Mode: not asked")
+            os.environ["XDG_CURRENT_DESKTOP"] = "GNOME"
+            (lroot / "file").write_text("")
+            os.environ["XDG_DATA_HOME"] = str(lroot / "file")
+            Gui.infos.clear()
+            check(launch.ask_first(str(lroot), A()) == 0 and "could not be written" in Gui.infos[-1],
+                  "an entry that cannot be written is told, and the game still starts")
+        finally:
+            Gui.yes_no = lambda self, text: Gui.asked.append(text) and False
+            for k, v in old_env.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         launch.run_build = lambda root, args, ui=None: (1, "RESULT ok=0 step=check", ["MISSING EBOOT.elf"])
         packages = []
         real_sp = launch.support_package
