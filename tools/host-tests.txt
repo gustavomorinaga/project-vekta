@@ -163,3 +163,4 @@ tools/tests/test_frame_clock_wait.sh
 tools/tests/test_fpw_steps.py
 tools/tests/test_tick_fine.sh
 tools/tests/test_aim_hold.sh
+tools/tests/test_sprint_toggle.sh

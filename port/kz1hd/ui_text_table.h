@@ -51,6 +51,7 @@ inline constexpr const char* kUiText[][kUiCols] = {
     { "Mouse Up/Down Sensitivity" },
     { "Mouse Invert Look" },
     { "Aim Mode" },
+    { "Sprint Mode" },
     { "Stereo" },
     { "Audio Output" },
     { "Menu Language" },

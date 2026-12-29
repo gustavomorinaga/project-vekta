@@ -17,8 +17,8 @@
  * ControllerConfig class ('ControllerConfig.YawSensitivity'). Three attributes
  * are added to that class here (MouseYawSensitivity, MousePitchSensitivity,
  * MouseInvert) with host getters and setters, and a few lines of Lua run in the
- * menu's state put them in the list, with Aim Mode (AimToggle, aim_hold.h). The values live in kz1hd_pc.ini in the
- * VFS directory, not in the game's save.
+ * menu's state put them in the list, with Aim Mode (AimToggle, aim_hold.h) and Sprint Mode
+ * (SprintToggle, sprint_toggle.h). The values live in kz1hd_pc.ini in the VFS directory, not in the game's save.
  *
  * PC screen. Options > PC (frontend) and Pause > PC: display mode,
  * resolution, V-Sync, frame-rate limit, controllers and the mouse, as
@@ -59,6 +59,7 @@
 #include "flash_view.h"  /* PS2 Style muzzle flashes and glows */
 #include "shine.h"       /* PS2 Style reflections */
 #include "aim_hold.h"    /* aim while the button is held */
+#include "sprint_toggle.h"  /* sprint with one press */
 #include "edition.h"     /* KZ_GA: guest addresses in this build's edition */
 #include "menu_box.h"    /* the list box the mouse drives */
 #include "menu_front.h"  /* a dialog over the menu: the mouse drives only what is in front */
@@ -109,6 +110,7 @@ static const char* kIni = "kz1hd_pc.ini";   /* in the VFS directory (tools/run.s
 static float s_yaw = 0.5f, s_pitch = 0.5f;
 static int   s_invert;
 static bool  s_aim_hold;   /* aim = hold */
+static bool  s_sprint_toggle;   /* sprint = toggle */
 
 /* kz1hd_pc.ini holds key=value lines; every key is kept, whoever owns it. */
 static std::map<std::string, std::string> s_ini;
@@ -145,7 +147,7 @@ static void ini_load(void)
     ini_read();
     auto num = [](const char* k, float d) { auto it = s_ini.find(k); return it == s_ini.end() ? d : (float)atof(it->second.c_str()); };
     s_yaw = num("mouse_yaw", s_yaw); s_pitch = num("mouse_pitch", s_pitch); s_invert = num("mouse_invert", 0) != 0;
-    s_aim_hold = s_ini["aim"] == "hold";
+    s_aim_hold = s_ini["aim"] == "hold"; s_sprint_toggle = s_ini["sprint"] == "toggle";
 }
 static void ini_save(void)
 {
@@ -241,6 +243,8 @@ static void ini_save(void)
  *   aim        = toggle | hold   (ENHANCEMENT: hold aims while the button is down, both players; toggle: the game's,
  *                             a press aims and the next one stops. aim_hold.h, applied at once. Crouching has the
  *                             same choice in the game itself, kept in its profile)
+ *   sprint     = hold | toggle   (ENHANCEMENT: toggle sprints after one press, until the next one, a stop or an
+ *                             exhausted player, both players; hold: the game's. sprint_toggle.h, applied at once)
  *   trophy_notices = on | off   (ENHANCEMENT: the card shown when a trophy unlocks, trophy_notice.cpp;
  *                             applied at once)
  *   trophy_sound   = on | off   (its sound; greyed out while trophy_notices is off; applied at once)
@@ -261,7 +265,7 @@ static const struct { const char* key; const char* def; } kVideo[] = {
     { "voice_language", "menus" }, { "subtitle_language", "voices" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
     { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
-    { "aim", "toggle" },
+    { "aim", "toggle" }, { "sprint", "hold" },
 };
 /* MangoHUD with a preset for recording the game's progress: frame rate and
  * frame time, CPU per core, GPU, memory, resolution and driver. A
@@ -520,17 +524,46 @@ static int weapon_type(uint32_t actor)
     return res ? (int)rd32(res + 0x14) : 0;
 }
 
-/* The game's controller tick, with the zoom button made into holding when the player asked for it (aim_hold.h). */
+/* The game's controller tick, with the zoom button made into holding (aim_hold.h) and the sprint button into a toggle
+ * (sprint_toggle.h) when the player asked for it. */
 static void controller_tick(ppu_context* ctx, uint32_t obj)
 {
     static int logged[4];
+    static struct sprint_toggle sprint[4];
     const uint32_t index = rd32(obj + 0x1C);
-    if (!s_aim_hold || index > 3) { func_00291FA8(ctx); return; }
-    vm_base[obj + 0x5C] = AIM_UNREAD;
+    if ((!s_aim_hold && !s_sprint_toggle) || index > 3) { func_00291FA8(ctx); return; }
+    if (s_aim_hold) vm_base[obj + 0x5C] = AIM_UNREAD;
+    if (s_sprint_toggle) vm_base[obj + 0x64] = SPRINT_UNREAD;
     func_00291FA8(ctx);
-    /* 40 ms: the pad may be polled once more before menu_mouse hands the mouse back */
-    const int button = index == 0 && s_last_play_ms - s_resumed_ms < 40 ? AIM_UNREAD : vm_base[obj + 0x5C];
     const uint32_t player = rd32(obj + 0x18), actor = player ? rd32(player + 0x31C) : 0;
+    /* 40 ms: the pad may be polled once more before menu_mouse hands the mouse back */
+    const int button = s_aim_hold && index == 0 && s_last_play_ms - s_resumed_ms < 40 ? AIM_UNREAD : vm_base[obj + 0x5C];
+    if (s_sprint_toggle) {
+        static int zoom[4];   /* the zoom button before: with aim = hold +0x5D does not say it */
+        const auto pressed = [obj](uint32_t at) { return vm_base[obj + at] && !vm_base[obj + at + 1]; };
+        const int down = button == AIM_UNREAD ? zoom[index] : button;
+        static uint32_t clock_at[4];
+        const uint32_t clk = rd32(0x828734), at = clk && clk < 0xF0000000u ? rd32(clk + 0x6C) : 0;   /* the clock object's ticks */
+        sprint_seen seen = {};
+        seen.dt = std::min((float)(at - clock_at[index]) / (float)(g_kz_tick_hz > 0 ? g_kz_tick_hz : 30), 0.1f);   /* no pause in it */
+        clock_at[index] = at;
+        seen.button = vm_base[obj + 0x65] == SPRINT_UNREAD ? vm_base[obj + 0x64] : SPRINT_UNREAD;
+        seen.moving = actor && vm_base[obj + 0x2C];
+        seen.forward = rdf(obj + 0x30);
+        seen.other = pressed(0x48) || pressed(0x4A) || pressed(0x4C) || pressed(0x52) || (down && !zoom[index]);
+        if (actor) {
+            seen.stance = rd32(actor + 0x45C) ? 0 : (int)rd32(actor + 0x354);   /* 0: on a ladder or a mounted gun */
+            seen.run = rd32(player + 0x30) >> 2 & 1;
+            seen.stamina = rdf(player + 0x30C);
+        }
+        zoom[index] = down;
+        const int was = sprint[index].on;
+        vm_base[obj + 0x64] = (uint8_t)sprint_step(&sprint[index], seen);
+        vm_base[obj + 0x65] = (uint8_t)was;
+        if (g_look_log && was != sprint[index].on)
+            fprintf(stderr, "[kz-sprint] player %u: %s\n", index + 1, was ? "stop" : "sprint");
+    }
+    if (!s_aim_hold) return;
     const int state = actor ? (int)rd32(actor + 0x438) : 0;
     vm_base[obj + 0x5C] = actor && aim_press(button, state, rdf(actor + 0x430), vm_base[actor + 0x68],
                                              aim_scope_walk(weapon_type(actor), vm_base[obj + 0x2C], rdf(obj + 0x30)));
@@ -620,6 +653,9 @@ static void set_inv(ppu_context* c) { attr_log("set_inv", c); if ((int32_t)c->gp
 static void get_aim(ppu_context* c) { attr_log("get_aim", c); vm_base[(uint32_t)c->gpr[4]] = !s_aim_hold; }
 static void set_aim(ppu_context* c) { attr_log("set_aim", c); if ((int32_t)c->gpr[5] != 2) return;
     s_aim_hold = vm_base[(uint32_t)c->gpr[4]] == 0; s_ini["aim"] = s_aim_hold ? "hold" : "toggle"; ini_write(); }
+static void get_sprint(ppu_context* c) { attr_log("get_sprint", c); vm_base[(uint32_t)c->gpr[4]] = s_sprint_toggle; }
+static void set_sprint(ppu_context* c) { attr_log("set_sprint", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_sprint_toggle = vm_base[(uint32_t)c->gpr[4]] != 0; s_ini["sprint"] = s_sprint_toggle ? "toggle" : "hold"; ini_write(); }
 
 /* The PC settings (kz1hd_pc.ini), as float attributes whose values are the
  * choices' indices, changed while running. */
@@ -1176,6 +1212,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kClass,    "MousePitchSensitivity", kFloatVtbl, get_pitch,   set_pitch },
         { kClass,    "MouseInvert",           kBoolVtbl,  get_inv,     set_inv },
         { kClass,    "AimToggle",             kBoolVtbl,  get_aim,     set_aim },
+        { kClass,    "SprintToggle",          kBoolVtbl,  get_sprint,  set_sprint },
         { kSysClass, "Display",               kFloatVtbl, get_display, set_display },
         { kSysClass, "Resolution",            kFloatVtbl, get_res,     set_res },
         { kSysClass, "VSync",                 kFloatVtbl, get_vsync,   set_vsync },
@@ -1246,8 +1283,8 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
 
 /* Lua (4.0) run in every state the generic binding (func_00185100) is
  * called from; each part waits, by its guard, for the script it changes:
- *   - Pause > Controls > Advanced Settings: the list made eleven rows long, with
- *     the mouse's sensitivity and invert and Aim Mode added;
+ *   - Pause > Controls > Advanced Settings: the list made twelve rows long, with
+ *     the mouse's sensitivity and invert, Aim Mode and Sprint Mode added;
  *   - the pause menu: a "PC" item after Controls, opening the PC screen;
  *   - the frontend's Options: a "PC" item above Audio, the same screen.
  * The PC screen's rows are attributes added to ControllerConfig (above), on
@@ -1366,6 +1403,7 @@ static std::string kz_lua(void)
     "  b:SetItem(9, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'ControllerConfig.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
     /* the values are the texts of the game's own crouch row, in every language it has */
     "  b:SetItem(10, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'ControllerConfig.AimToggle|true;false|$ControllerConfig.CrouchToggleModeToggle;$ControllerConfig.CrouchToggleModeHold', '" + U("Aim Mode") + "'))\n"
+    "  b:SetItem(11, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'ControllerConfig.SprintToggle|true;false|$ControllerConfig.CrouchToggleModeToggle;$ControllerConfig.CrouchToggleModeHold', '" + U("Sprint Mode") + "'))\n"
     " end\n"
     " ControllerConfigAdvancedInit = function()\n"
     "  gMenu:SetAdjust(ADJUST_TO_TOP)\n"
@@ -1374,9 +1412,9 @@ static std::string kz_lua(void)
     "  gMenu:SetTextFormat(gTypefaces.ItemList, LEFT, CENTER)\n"
     "  local y = B.B2.first_item_y\n"
     "  if gGameSystem:IsWideScreen() then y = y - 30 end\n"
-    "  gControllerAdvanced.ListBox = gMenu:AddListBox(B.B2.item_x, y, B.B2.item_width, 11 * 30)\n"
+    "  gControllerAdvanced.ListBox = gMenu:AddListBox(B.B2.item_x, y, B.B2.item_width, 12 * 27)\n"   /* twelve of the game's 30 end below the picture */
     "  gControllerAdvanced.ListBox:SetBackgroundImagesHD('Ingame_background', 'Ingame_background_selected', 'Ingame_background', B.B2.background_x_offset, B.B2.background_y_offset)\n"
-    "  gControllerAdvanced.ListBox:SetItemHeight(30)\n"
+    "  gControllerAdvanced.ListBox:SetItemHeight(27)\n"
     " end\n"
     "end\n"
     /* The Trophies page (trophy_list.h), in the pause menu and in the frontend's Extras: KZTRDATA is handed in by the
