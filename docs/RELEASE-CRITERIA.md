@@ -7,6 +7,10 @@ is what a release is measured against. The first preview was v0.1.0 (2026-10-31)
 
 ## Gates for a v0.x tag (preview)
 
+Gates 1 to 7, 10 and 11 hold in every version. Two run only in some (the maintainer's decision, 2026-12-30): the
+install matrix (gate 8) when the version touches the install, and the soak (gate 9) in the 0.10.x versions. The
+release's pull request says, for each of the two, whether it ran and why.
+
 1. **CI green** on the commit that is tagged.
 2. **A build anyone can repeat:** the tagged commit builds from the player's own files with the steps in
    [BUILDING.md](BUILDING.md), on a machine other than the maintainer's. **Relaxed for v0.1.0 only** (the
@@ -38,24 +42,60 @@ is what a release is measured against. The first preview was v0.1.0 (2026-10-31)
 6. **Tags are never moved**; a fix is a new tag.
 7. **Published as a normal release** from 0.9.0 (up to 0.8.2: as a pre-release). The `deps-*` mirror releases stay
    pre-releases, so `.../releases/latest` always answers with the game.
-8. **The install matrix passed** (from 0.9.0): the release candidate's Linux folder and Windows zip, installed clean
-   with each copy form the port accepts (`tools/install-matrix.py`'s scenarios: the game installed in the player's
-   RPCS3 from the Store and from the Trilogy disc, the US Trilogy and European disc folders, decrypted `.iso` images,
-   Store `.pkg` files with their `.rap`, an installed folder copied out, a disc listed in RPCS3's `games.yml`, and
-   decrypted files), in a folder with a space and an accent, are taken by the doors' one question (`oneq.py find`
-   answers, and `oneq.py check` on the copy answers `result=ok` and `block=0`) and reach the end of the compile in
-   the Linux containers and in the Windows virtual machine; every scenario that does not ends in a message that
-   says what to do, and none ends silently (no RESULT line or no install record). The machines have no GPU: the way
-   to the menu is checked on the machines that have one (gate 2). Run on the matrix host, one build at a time (it
-   holds the main checkout's `work/build.lock`, or `--lock FILE`): `tools/install-matrix.py --config FILE
-   --windows` (`--dry-run` first: it prints every command and starts nothing; the Windows VM is started only by
-   `--windows`, and shut down after its scenarios, also when the run is stopped, and seen off: forced off when it
-   stays on). The summary
-   (`work/install-matrix/<time>/summary.md`) goes into the release's pull request. A scenario the matrix could not
-   run (exit 3, a copy not configured) is checked by hand with the same steps, and the pull request says which.
+8. **The install matrix passed, when the version touches the install** (from 0.9.0; since 0.9.1 only then). A version
+   touches the install when anything changed since the previous version's tag in:
+   - `installer/`;
+   - `tools/release/`, except the files no install runs and no download is made with: the version bump, the notes and
+     the checks of a published release (`bump_version.py`, `release_notes.py`, `release_check.py`) and the project
+     page's tools (`site_images.py`, `check_site.py`, `stage_site.py`);
+   - `tools/kzbuild.py`, `tools/install.sh` and the tools the build steps run (`tools/check-game-files.py`,
+     `tools/edition_map.py`, `tools/psarc_ls.py`, `tools/extract_spu_modules.py`);
+   - the toolchain pins: `tools/release/toolchain.json` and `tools/release/zig/` (both already in `tools/release/`),
+     `port/cmake/`, and the pinned commit of `third_party/ps3recomp`.
+
+   This lists what changed there; in doubt, the matrix runs:
+
+   ```bash
+   git diff --stat vPREVIOUS HEAD -- installer tools/release tools/kzbuild.py tools/install.sh \
+     tools/check-game-files.py tools/edition_map.py tools/psarc_ls.py tools/extract_spu_modules.py \
+     port/cmake third_party/ps3recomp
+   ```
+
+   The release's pull request says which way it went: the matrix's summary, or that the matrix was not run, with that
+   command's output.
+
+   The matrix passes when the release candidate's Linux folder and Windows zip, installed clean with each copy form the
+   port accepts (`tools/install-matrix.py`'s scenarios: the game installed in the player's RPCS3 from the Store and from
+   the Trilogy disc, the US Trilogy and European disc folders, decrypted `.iso` images, Store `.pkg` files with their
+   `.rap`, an installed folder copied out, a disc listed in RPCS3's `games.yml`, and decrypted files), in a folder with
+   a space and an accent, are taken by the doors' one question (`oneq.py find` answers, and `oneq.py check` on the copy
+   answers `result=ok` and `block=0`) and reach the end of the compile in the Linux containers and in the Windows
+   virtual machine; every scenario that does not ends in a message that says what to do, and none ends silently (no
+   RESULT line or no install record). The machines have no GPU: the way to the menu is checked on the machines that have
+   one (gate 2). Run on the matrix host, one build at a time (it holds the main checkout's `work/build.lock`, or `--lock
+   FILE`): `tools/install-matrix.py --config FILE --windows` (`--dry-run` first: it prints every command and starts
+   nothing; the Windows VM is started only by `--windows`, and shut down after its scenarios, also when the run is
+   stopped, and seen off: forced off when it stays on). The summary (`work/install-matrix/<time>/summary.md`) goes into
+   the release's pull request. A scenario the matrix could not run (exit 3, a copy not configured) is checked by hand
+   with the same steps, and the pull request says which.
    CI's `hostile-path-linux` (the system's clang and the release folder's pinned Zig) and `hostile-path-windows` jobs
    (every pull request) cover the folder name without the game: everything but the final link builds from a
    stand-in lift (`tools/hostile-path-build.sh`).
+9. **The 4-hour soak, in the 0.10.x versions only:** a recorded route replayed in a loop for 4 hours on the release
+   candidate (`tools/perf/soak.sh`; [dev/measuring.md](dev/measuring.md), "Soak tests"). Its figures (growth of memory,
+   threads and descriptors per hour, fps per loop) go into the release's pull request. Other versions do not run it.
+10. **The final test passed**, an automatic run on the maintainer's Linux machine, on the release candidate:
+    - the build, and the host tests (`tools/run-host-tests.sh`);
+    - the 4 replay routes the registry marks `ab` (`tools/perf/routes.tsv`), A/B against the previous release
+      (`tools/perf/ab.sh`);
+    - a replay with PS2 Style on, and one in French;
+    - the campaign's 36 sections (`tools/perf/sweep.py`), and one split-screen match;
+    - the Linux folder check (`tools/release/check_linux_folder.sh`);
+    - from 0.9.1, the update: the release candidate installed over the previous version.
+
+    The release's pull request gives each result, failures included.
+11. **A short session on the maintainer's Windows:** the release candidate installed and played by hand. It does not
+    take the place of gate 2's other machine.
 
 ## How a release is made
 
@@ -77,8 +117,9 @@ target that branch, never `main`, and work branches are never named `release/*`.
 1. With the gates above met, on an up-to-date `release/vX.Y.Z`: `python3 tools/release/bump_version.py X.Y.Z`. It
    writes `VERSION`, `CITATION.cff`, the README's release link and the `CHANGELOG.md` entry (from `## [Unreleased]`),
    regenerates the project page and checks the version mentions and the release notes.
-2. Commit that ("Release vX.Y.Z"), merge it into `release/vX.Y.Z` through a pull request, then tag the merge commit
-   `vX.Y.Z` and push the tag. A tag never moves: a later fix is a new version.
+2. Commit that ("Release vX.Y.Z"), merge it into `release/vX.Y.Z` through a pull request that gives the results of the
+   gates and says whether gates 8 and 9 ran, then tag the merge commit `vX.Y.Z` and push the tag. A tag never moves: a
+   later fix is a new version.
 3. `.github/workflows/release.yml` checks the tag against `VERSION`, writes the notes from the `CHANGELOG.md` entry,
    builds the four files, installs and uninstalls the setup program on a Windows runner, builds the Linux folder's
    toolchain in a Debian 11 container with no compiler, signs the four files' build provenance (the `attest` job:
