@@ -7,6 +7,11 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
+  first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
+  they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.
+
 ## [0.9.0] - 2026-12-29 (pre-release)
 
 ### Added
