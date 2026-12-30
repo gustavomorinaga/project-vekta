@@ -73,7 +73,7 @@ are off by default; display and input improvements may be on.
 | Muzzle Flash | PS3 Style | `muzzle_flash = ps2` makes the PS2 game's flashes from the HD data, in memory, gives tracers their 30 Hz length at any rate, and brings back the sparks of bullets on barbed wire. See [BUILDING.md](BUILDING.md) for the weapons it covers. |
 | Eye and Lamp Glow | PS3 Style | `eye_lamp_glow = ps2` lets the glow of the Helghast's eyes, lamps and signs fade as it turns away from the camera, as in the PS2 game; from the next start. See [BUILDING.md](BUILDING.md). |
 | Reflections | PS3 Style | `reflections = ps2` puts the shine of metal, plastic and glass where the PS2 game has it; the HD game has one kind upside down and mirrored, and the other the same all over a surface. It applies at once. See [BUILDING.md](BUILDING.md). |
-| Skip the opening movie (the logos stay) | off | `intro = off`, `KZ_SKIP_INTRO=1` |
+| Skip the opening movie, or the health notice, the logos and the movie | off | `intro = off` skips the movie (`KZ_SKIP_INTRO=1`), `intro = skip` all of them (`KZ_SKIP_INTRO=2`); the profile is loaded first, as always (Linux, US edition, 2026-12-30: with a save and without one, Continue and a changed setting; not tried: Windows, the European edition) |
 | Statistics overlay (MangoHUD, Linux) | off | `overlay = mangohud`, `KZ_MANGOHUD=1` |
 | Quit Game in the Options sub-menu; closing the window waits for a save in progress | on | |
 | The game's own Debug Options in the pause menu (God Mode, Next Level, ...) | off | `KZ_DEBUG_MENU=1` |

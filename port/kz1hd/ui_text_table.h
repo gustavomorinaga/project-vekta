@@ -61,6 +61,7 @@ inline constexpr const char* kUiText[][kUiCols] = {
     { "Voice Language" },
     { "Subtitle Language" },
     { "Opening Movie" },
+    { "Off, No Logos" },
     { "Trophy Notices" },
     { "Trophy Sound" },
     { "PS3 Style" },

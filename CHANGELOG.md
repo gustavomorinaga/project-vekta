@@ -7,6 +7,11 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Added
+- Opening Movie, on the PC page (Options > PC) and in the launchers, has a third choice, Off, No Logos (`intro = skip`
+  in `kz1hd_pc.ini`): the game goes to the main menu once your profile is loaded, without the health notice, the logos
+  and the movie. The default stays On, and Off still skips only the movie.
+
 ## [0.9.0] - 2026-12-29 (pre-release)
 
 ### Added
