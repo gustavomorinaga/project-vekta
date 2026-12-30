@@ -481,6 +481,22 @@ with tempfile.TemporaryDirectory() as tmp:
         rc = launch.run(argv, cwd, e, log, poll=0.05)
         check(rc == 0 and launch.window_closed(log),
               "Quit Game seconds after the start is the player's choice, not a failed start (2026-11-19 report)")
+        # a quit that takes a while (a save being written, a slow graphics driver) keeps the game's own code (#121)
+        for code in (0, launch.EXIT["GPU_LOST"][0]):
+            exe.write_text(f'#!/bin/sh\necho "[kz] quitting (x)"\nsleep 0.5\necho saved\nexit {code}\n')
+            rc = launch.run(argv, cwd, e, log, poll=0.05)
+            text = pathlib.Path(log).read_text()
+            check(rc == code and "saved" in text and "[launcher]" not in text,
+                  f"a game still quitting is not killed: exit {rc}, want {code}: {text}")
+        exe.write_text('#!/bin/sh\necho "[kz] quitting (window closed)"\nsleep 1.5\necho saved\n')
+        subprocess.run(["sh", str(ROOT / "tools" / "play.sh")], capture_output=True, timeout=60,
+                       env=dict(env, KZ_BIN=str(exe), KZ_WORK=str(w), KZ_VFS=cwd))
+        check("saved" in pathlib.Path(log).read_text(), "tools/play.sh lets it finish too")
+        exe.write_text('#!/bin/sh\necho "[kz] quitting (Quit Game)"\nexec sleep 30\n')
+        t0 = time.monotonic()
+        rc = launch.run(argv, cwd, e, log, poll=0.05, grace=0.3)
+        check(rc not in (0, None) and time.monotonic() - t0 < 10 and "stopped it" in pathlib.Path(log).read_text(),
+              f"one that never ends is stopped, and the log says so: {rc}")
         exe.write_text('#!/bin/sh\necho "ERROR: could not load the EBOOT"\nexit 1\n')
         argv, cwd, e, log = launch.plan(str(root), env)
         t0 = time.monotonic()

@@ -7,6 +7,13 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- Leaving through Quit Game, or closing the window, no longer sometimes counts as a failure in RecompLauncher
+  ("exit 1"). Project Vekta's launcher looks at the log once a second and stopped a game that had said it was quitting
+  but was still closing, which could also cut short a save being written; it now lets the game finish, for up to 15
+  seconds, and `tools/play.sh` does the same. On Windows the game also ends without waiting for the graphics driver's
+  own clean-up (#121).
+
 ## [0.9.0] - 2026-12-29 (pre-release)
 
 ### Added

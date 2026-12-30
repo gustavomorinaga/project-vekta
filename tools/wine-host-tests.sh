@@ -78,6 +78,9 @@ if build fake_rpcs3_console -std=gnu17 -mwindows "$KZ_ROOT/tools/tests/fake_rpcs
 else
   echo "FAIL test_console_feed (build)"; tail -5 "$O/test_console_feed.build.log"; failed+=(test_console_feed)
 fi
+# the exit code of a quit (port/kz1hd/quit_exit.h, #121): kept when a DLL ends the process at its detach
+build quit_detach_dll -std=gnu17 -shared -DKZ_TEST_DLL -I "$KZ_ROOT/port/kz1hd" "$KZ_ROOT/tools/tests/test_quit_exit.c"
+run test_quit_exit -std=gnu17 -I "$KZ_ROOT/port/kz1hd" "$KZ_ROOT/tools/tests/test_quit_exit.c"
 # Windows display scaling (port/kz1hd/win_dpi.h): per-monitor DPI aware once SDL's video starts
 run test_win_dpi -std=gnu17 -I "$KZ_ROOT/port/kz1hd" -I "$SD/include" -I "$SD/include/SDL2" \
   "$KZ_ROOT/tools/tests/test_win_dpi.c" -L "$SD/lib" -lSDL2
