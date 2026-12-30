@@ -159,7 +159,8 @@ there. If the small window cannot open, the console asks instead.
 ## Linux: the folder
 
 The file is `project-vekta-X.Y.Z-linux.tar.xz` (a `.tar.gz` up to 0.6.0). It has its own compiler and build tools.
-You need Python 3.10 or newer, glibc 2.31 or newer, SDL2 and a Vulkan driver.
+You need Python 3.10 or newer, glibc 2.31 or newer, SDL2 and a Vulkan driver. Without SDL2 the install stops before
+the build and says the command that installs it.
 
 1. **Unpack it:** `tar xf project-vekta-X.Y.Z-linux.tar.xz`, in your home folder or on another drive that lets
    programs start. On a drive mounted with `noexec` Linux says "Permission denied".

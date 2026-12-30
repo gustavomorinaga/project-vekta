@@ -80,9 +80,9 @@ IDS = [s[0] for s in SCENARIOS]
 # lines). An RPCS3 folder (--rpcs3 scenarios) is also given to the search, as "Advanced: my RPCS3 is in another
 # place" does; the decrypted files are checked as the setup's Advanced does (--decrypted on the game folder).
 DOOR_FILES = ("find.txt", "check.txt")
-PREPARE = {"apt": "apt-get update -qq && apt-get install -y -qq python3 xz-utils ca-certificates >/dev/null",
-           "dnf": "dnf install -y -q python3 xz ca-certificates >/dev/null",
-           "pacman": "pacman -Sy --noconfirm --quiet python xz >/dev/null"}
+PREPARE = {"apt": "apt-get update -qq && apt-get install -y -qq python3 xz-utils ca-certificates libsdl2-2.0-0 >/dev/null",
+           "dnf": "dnf install -y -q python3 xz ca-certificates SDL2 >/dev/null",
+           "pacman": "pacman -Sy --noconfirm --quiet python xz sdl2 >/dev/null"}
 EXAMPLE = {
     "linux_release": "/path/to/project-vekta-X.Y.Z-linux.tar.xz",
     "windows_release": "/path/to/project-vekta-X.Y.Z-windows.zip",

@@ -174,11 +174,16 @@ check(got["cpu"]["status"] == "fail" and "AVX2" in got["cpu"]["detail"] and res 
 got, _ = run(Fake(cpu=None))
 check(got["cpu"]["status"] == "ok" and "not checked" in got["cpu"]["detail"], f"CPU not known: {got['cpu']}")
 
-# vulkan, sdl2: warn (the build does not need them, the game does); python below 3.10 fails
-got, _ = run(Fake(vulkan=False, sdl2=False, py=(3, 9, 18)))
+# vulkan: warn (the build does not need it, the game does); python below 3.10 fails
+got, _ = run(Fake(vulkan=False, py=(3, 9, 18)))
 check(got["vulkan"]["status"] == "warn" and "driver" in got["vulkan"]["fix"], f"no Vulkan loader warns: {got['vulkan']}")
-check(got["sdl2"]["status"] == "warn" and "libsdl2" in got["sdl2"]["fix"], f"no SDL2 warns: {got['sdl2']}")
 check(got["python"]["status"] == "fail" and "3.10" in got["python"]["fix"], f"Python 3.9 fails: {got['python']}")
+
+# sdl2: the game is linked to it and cannot start without it: fail before the long build, with each package's command
+got, res = run(Fake(sdl2=False))
+check(got["sdl2"]["status"] == res == "fail" and sentence(got["sdl2"]) and
+      all(c in got["sdl2"]["fix"] for c in ("apt install libsdl2-2.0-0", "dnf install SDL2", "pacman -S sdl2",
+                                            "zypper install libSDL2-2_0-0")), f"no SDL2 fails: {got['sdl2']}")
 
 # Windows: vcruntime and unpack, no python/sdl2 items
 got, res = run(Fake(system="windows", vc=["msvcp140.dll"], tools=[], build=19045))
