@@ -1,6 +1,6 @@
 # Security policy
 
-This project is a work-in-progress PC port; its releases are pre-releases. Security fixes go to the latest `main` and the next release.
+This project is a work-in-progress PC port; its releases below 1.0.0 are previews. Security fixes go to the latest `main` and the next release.
 
 ## Reporting a vulnerability
 
