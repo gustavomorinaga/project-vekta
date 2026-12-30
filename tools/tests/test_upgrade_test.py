@@ -187,6 +187,13 @@ with tempfile.TemporaryDirectory() as t:
     check(rc == 0 and not (t / "signal" / up.matrix.HOSTILE).exists(), f"a signal does not cut the cleanup short: {rc}")
     check(up.processes(str(t)) == {}, f"no process is left: {up.processes(str(t))}")
 
+    # someone looking at the folder while the test runs (a shell in it, a log open) is not a process of the test's
+    for home, ours in ((t / "home", True), (t.parent / "elsewhere", False)):
+        looker = subprocess.Popen(["sleep", "60"], cwd=t, env={"PATH": os.environ["PATH"], "HOME": str(home)})
+        check((looker.pid in up.processes(str(t))) == ours, f"HOME {home}: ours {ours}")
+        looker.kill()
+        looker.wait()
+
     # both locks or none: with bench.lock busy, build.lock is let go
     import fcntl
     with open(t / "locks" / "bench.lock", "a") as busy, open(t / "locks" / "build.lock", "a") as free:

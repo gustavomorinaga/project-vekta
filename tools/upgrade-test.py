@@ -27,8 +27,8 @@ the prepared copy of the game was not made again; only the steps whose inputs di
 
 It holds work/build.lock and work/bench.lock of the main checkout (or of --locks DIR) while the previous version
 installs (its last step starts the game with no window) and while the launcher runs, waits for them at most LOCK_WAIT
-each time, and gives every other wait a limit too. The logs of each part go to OUT/<part>/; the install folder (about
-8 GB) is deleted at the end, unless --keep. A copy that is a disc image or a package makes the previous version download the
+each time, and gives every other wait a limit too. The logs of each part go to OUT/<part>/; the install folder is
+deleted at the end, unless --keep. A copy that is a disc image or a package makes the previous version download the
 official RPCS3, as it does for a player. No sound (SDL_AUDIODRIVER=dummy, unless set). --dry-run prints the plan and
 runs, downloads and locks nothing.
 Exit 0 = PASS, 1 = FAIL, 2 = bad arguments or not started (space, archives). Standard library only; Linux only.
@@ -65,7 +65,7 @@ _spec.loader.exec_module(matrix)   # its folder name (HOSTILE), its lock and its
 PREVIOUS = "0.9.0"
 RELEASES = "https://github.com/gustavomorinaga/project-vekta/releases/download"
 JOBS = 4
-MIN_FREE = 25 << 30         # bytes free before it starts: the install takes about 12 GB
+MIN_FREE = 25 << 30         # bytes free before it starts: a disc image's install asks for about 10 GB (docs/INSTALL.md)
 LOCK_WAIT = 4 * 3600        # seconds, for each lock
 BUILD_WAIT = 3600           # the previous version's install; the launcher's rebuild up to the game's start
 MENU_WAIT = 300             # the game's start to the menu
@@ -148,16 +148,18 @@ def prepared(root):
 
 
 def processes(folder):
-    """{pid: argv} of the processes that run a program or a script of this throwaway folder, or in it: all ours."""
+    """{pid: argv} of the processes this test started: those whose HOME is in the throwaway folder (Test.env). Someone
+    reading a log there, or a shell in it, is not one."""
     out = {}
     for pid in filter(str.isdigit, os.listdir("/proc")):
         try:
             with open(f"/proc/{pid}/cmdline", "rb") as f:
                 argv = [os.fsdecode(a) for a in f.read().split(b"\0")]
-            cwd = os.readlink(f"/proc/{pid}/cwd")
+            with open(f"/proc/{pid}/environ", "rb") as f:
+                env = f.read().split(b"\0")
         except OSError:
             continue
-        if int(pid) != os.getpid() and any(p == folder or p.startswith(folder + os.sep) for p in [cwd, *argv[:2]]):
+        if any(v.startswith(b"HOME=" + os.fsencode(folder) + b"/") for v in env):
             out[int(pid)] = argv
     return out
 
@@ -335,7 +337,7 @@ class Test:
                 raise Stop(f"the launcher did not end within {QUIT_WAIT} s of the game's SIGTERM") from None
         finally:
             self.stop_all()
-            p.wait()
+            p.wait(QUIT_WAIT)
             reader.join(5)
             os.close(master)
             self.keep_logs(part)
@@ -462,7 +464,7 @@ def main(argv=None):
                                                  "work/upgrade-test/<time>)")
     ap.add_argument("--locks", metavar="DIR", default=os.path.dirname(matrix.default_lock()),
                     help="the folder of build.lock and bench.lock (default: the main checkout's work)")
-    ap.add_argument("--keep", action="store_true", help="keep the install folder (about 12 GB)")
+    ap.add_argument("--keep", action="store_true", help="keep the install folder")
     ap.add_argument("--dry-run", action="store_true", help="print the plan; run, download and lock nothing")
     a = ap.parse_args(argv)
     a.out = os.path.realpath(a.out or os.path.join(ROOT, "work", "upgrade-test",
