@@ -1,0 +1,190 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Wed, 30 Dec 2026 15:42:00 -0300
+Subject: [PATCH] cellPad: SDL's search for controllers runs on its own thread
+
+Symptom: on one Windows PC the game stood still for 15 to 30 s on its title
+screen at every start. The hang report showed the title's main thread in
+cellPadInit -> SDL -> DINPUT8.dll -> HID.DLL.
+
+Cause: SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) looks for every input device
+before it returns, and a USB device that does not answer makes Windows wait
+for it, once for each of its interfaces.
+
+Fix: the call runs on a thread of its own. cellPadInit waits for it for 500 ms
+at most, so on a healthy system the controllers are there when it returns, as
+before. After that the title goes on: the ports read as with no controller
+plugged in, the keyboard and mouse work, and the first poll after the end of
+the search opens the controllers as if they had just been plugged in.
+
+- No SDL joystick call is made during the search: SDL holds its joystick lock
+  all the while, so the call would only move the wait. SDL2 2.32.10's event
+  loop keeps away from that lock until the subsystem is up; SDL3 3.4's (under
+  sdl2-compat) does not, so SDL_AUTO_UPDATE_JOYSTICKS is off until then.
+  Measured on Linux with a device made to answer after 3 s: the worst
+  SDL_PollEvent took 3034 ms with it on, 1 ms with it off.
+- On Windows the thread stays when the search is over and answers messages.
+  SDL's helper window, which its DirectInput driver needs to open a
+  controller, belongs to it and goes away with it, and a message sent to it
+  from the thread that polls waits for the owner (both seen under Wine with
+  SDL2 2.32.10; the wait has no end when the thread only sleeps). SDL now also
+  gets Windows' device messages, which nobody may have read before
+  (ASSUMPTION, as in patch 4012): by its source, a device that comes or goes
+  makes it look again 300 ms and 2 s later too.
+- On macOS nothing changes: IOKit reports to the run loop of the thread that
+  started SDL.
+
+Seen in Killzone HD on Linux, no window, with the first look at an input
+device made to take 20 s: before, frame 69 took 19213 ms; now 530 ms, and a
+virtual Xbox controller is connected when the search ends, 20 s later. Without
+the slow device cellPadInit took 38 ms and the controller was there at once.
+
+Not run on the PC that showed it. A device that comes or goes later still
+makes SDL search again on the thread that polls.
+---
+ libs/input/cellPad.c | 102 ++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 95 insertions(+), 7 deletions(-)
+
+diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
+index 38daaf2..3423c52 100644
+--- a/libs/input/cellPad.c
++++ b/libs/input/cellPad.c
+@@ -110,7 +110,9 @@ static SDL_JoystickID      s_sdl_ids[PAD_MAX_HOST_PORTS] = { -1, -1, -1, -1 };
+ static SDL_JoystickGUID    s_sdl_last_guid[PAD_MAX_HOST_PORTS];
+ static int                 s_sdl_had[PAD_MAX_HOST_PORTS];
+ static unsigned long long  s_sdl_scan_ms;   /* last device-list scan (pad_now_ms) */
+-static int s_sdl_inited = 0;
++static int s_sdl_inited = 0;   /* SDL's search for controllers was started (pad_sdl_start) */
++static int s_sdl_found;        /* ... and has ended; written by its thread */
++static int s_sdl_pending;      /* ... and no poll has seen its end yet; under the poll lock */
+ #endif
+ 
+ /* A port with no device behind it: nothing pressed and both sticks CENTRED.
+@@ -847,11 +849,27 @@ static void pad_sdl_hotplug(int force)
+     pad_sdl_scan();
+ }
+ 
++/* Has SDL's search for controllers ended? Under the poll lock. Until it has,
++ * no SDL joystick call may be made: SDL holds its joystick lock during the
++ * search, so the call would wait as long as the search does. */
++static int pad_sdl_ready(void)
++{
++    if (!s_sdl_pending) return 1;
++    if (!__atomic_load_n(&s_sdl_found, __ATOMIC_ACQUIRE)) return 0;
++    s_sdl_pending = 0;
++    SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "1");   /* SDL's default again, see pad_sdl_start */
++    pad_virtual_attach();
++    s_sdl_scan_ms = 0;   /* the next look at the device list is now */
++    return 1;
++}
++
+ static void pad_poll_sdl2(void)
+ {
+-    SDL_GameControllerUpdate();
+-    pad_virtual_feed();
+-    pad_sdl_hotplug(0);
++    if (pad_sdl_ready()) {
++        SDL_GameControllerUpdate();
++        pad_virtual_feed();
++        pad_sdl_hotplug(0);
++    }
+ 
+     for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
+         SDL_GameController* gc = s_sdl_controllers[i];
+@@ -984,6 +1002,73 @@ static void pad_sdl_platform_hints(void)
+ #endif
+ }
+ 
++/* ---- SDL's search for controllers, on a thread of its own -----------------
++ * SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) asks the system about every input
++ * device before it returns. On one Windows PC a USB device that did not answer
++ * held it in DINPUT8.dll and HID.DLL, and the title stood still inside
++ * cellPadInit for 15 to 30 s at every start. SDL's lists of devices to ignore
++ * do not help: its DirectInput driver looks at them after reading the names.
++ *
++ * So the search has its own thread. cellPadInit waits for it for
++ * PAD_SDL_START_WAIT_MS at most: on a healthy system it ends well within that,
++ * and the title finds its controllers connected at start, as before. A longer
++ * search goes on behind the title. Meanwhile the ports read as they do with no
++ * controller plugged in (port 0 is the keyboard and mouse), and the first poll
++ * after its end opens the controllers as if they had just been plugged in.
++ * ASSUMPTION: 500 ms; cellPadInit took 38 ms on one Linux PC and 26 ms under
++ * Wine, a healthy Windows PC was not measured.
++ *
++ * Only the first search is moved. When a device comes or goes later, SDL
++ * searches again inside SDL_GameControllerUpdate, on the thread that polls. */
++#define PAD_SDL_START_WAIT_MS 500
++
++static int SDLCALL pad_sdl_search(void* arg)
++{
++    const unsigned long long t0 = pad_now_ms();
++    SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
++    const unsigned long long ms = pad_now_ms() - t0;
++    __atomic_store_n(&s_sdl_found, 1, __ATOMIC_RELEASE);
++    if (ms >= PAD_SDL_START_WAIT_MS)
++        fprintf(stderr, "[cellPad] SDL's search for controllers took %llu ms\n", ms);
++#ifdef _WIN32
++    /* Windows destroys a thread's windows, and may end its COM apartment, with
++     * the thread. SDL made both here and needs them later (DirectInput opens a
++     * controller with SDL's helper window), so the thread stays, and answers
++     * the windows' messages: a SendMessage to one from the thread that polls
++     * would wait for that, for ever if this thread only slept. */
++    for (MSG m; arg;) if (GetMessageA(&m, NULL, 0, 0) > 0) DispatchMessageA(&m);
++#else
++    (void)arg;
++#endif
++    return 0;
++}
++
++static void pad_sdl_start(void)
++{
++#ifdef __APPLE__
++    /* IOKit reports devices to the run loop of the thread that started SDL. */
++    SDL_Thread* th = NULL;
++#else
++    /* SDL3 (under sdl2-compat) updates the joysticks from the window's event
++     * loop as soon as the search has begun, and waits there for its lock: no
++     * keyboard or mouse until the end. pad_sdl_ready turns it on again. */
++    SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
++    static int own_thread = 1;
++    SDL_Thread* th = SDL_CreateThread(pad_sdl_search, "pad search", &own_thread);
++#endif
++    if (!th) { pad_sdl_search(NULL); return; }
++    SDL_DetachThread(th);
++    const unsigned long long t0 = pad_now_ms();
++    while (!__atomic_load_n(&s_sdl_found, __ATOMIC_ACQUIRE)) {
++        if (pad_now_ms() - t0 >= PAD_SDL_START_WAIT_MS) {
++            fprintf(stderr, "[cellPad] SDL is still searching for controllers after %d ms (a USB device that does not "
++                            "answer?); the title goes on without one until it ends\n", PAD_SDL_START_WAIT_MS);
++            return;
++        }
++        SDL_Delay(1);
++    }
++}
++
+ static void pad_init_backend(void)
+ {
+     if (!s_sdl_inited) {
+@@ -1020,16 +1105,19 @@ static void pad_init_backend(void)
+             SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
+             SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
+             pad_sdl_platform_hints();
+-            SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
++            s_sdl_found = 0;
++            pad_sdl_start();
++        } else {
++            s_sdl_found = 1;
+         }
+-        pad_virtual_attach();
++        s_sdl_pending = 1;
+         s_sdl_inited = 1;
+     }
+     memset(s_sdl_controllers, 0, sizeof(s_sdl_controllers));
+     for (int p = 0; p < PAD_MAX_HOST_PORTS; p++) s_sdl_ids[p] = -1;
+ 
+     /* Open any controllers already connected */
+-    pad_sdl_hotplug(1);
++    if (pad_sdl_ready()) pad_sdl_hotplug(1);
+ }
+ 
+ static void pad_shutdown_backend(void)
