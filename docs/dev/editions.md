@@ -105,17 +105,18 @@ Checked 2026-11-24 on Linux (RTX 3070 Ti):
 ## Its languages, Aim Mode and Sprint Mode in the running game
 
 Checked 2026-12-30 on Linux (RTX 4050 Laptop) with `tools/tests/ingame_language_aim.py`, on a build of 0.9.0's code with
-the EU lift, a fresh profile, the 60 fps limit and scripted input. It reads the game's memory and log, so what follows
-is what the game had loaded and shown; nobody listened to the voices.
+the EU lift, a fresh profile, God mode, the 60 fps limit and scripted input. It reads the game's memory and log, so what
+follows is what the game had loaded and shown; nobody listened to the voices.
 
 - Menus: each of the six Menu Languages chosen on the PC page put all of that language's own front-end texts in memory
-  at once. The PC page's line of key hints, already on the screen, stayed in the language the page was opened in.
+  at once (of the five not used since the start, none or one text was there before). The PC page's line of key hints,
+  already on the screen, stayed in the language the page was opened in.
 - Movies: with the menus in English, French, Italian, German, Spanish and Dutch the game itself picks the opening
   movie's audio streams 1, 2, 3, 4, 5 and 1, the ones `languages.h` gives; `voice_language` picks the same ones.
 - Level 1 with German menus, English voices and French subtitles: its 29 spoken lines came from the English lumps and
   each had the French text of the copy, one of them seen on the screen. Every Subtitle Language chosen in the pause
   menu left the lines alone while the menu was open and changed all 29 when it closed. A new Voice Language came with
-  Restart, in the movie and the level.
+  Restart, in the movie and the level: German, Italian, Dutch, French and Spanish.
 - The same in a two-player match (72 lines), with two changes of all three languages and a Restart each.
 - The Dutch lumps name the English recordings (`localized/english/`) and the archive has no Dutch ones: Dutch voices
   are English speech, by the game's own files.

@@ -146,8 +146,8 @@ developers are linked.
   input); not compared against RPCS3 or a PS3. A fix for split screen would be an opt-in enhancement.
 - **The European edition is not yet played through (2026-11-25).** Every level of NPEA00418 and of the European
   disc loads and reaches play on Linux, its six languages were checked there on 2026-12-30 (menus, voices and subtitles
-  in Level 1 and a split-screen match; nobody has listened to the voices yet), and on Windows the setup built both
-  and reached the menu (a virtual machine). A save was loaded back on a real Windows with the European disc on
+  in Level 1, mixes of them in a split-screen match; nobody has listened to the voices yet), and on Windows the setup
+  built both and reached the menu (a virtual machine). A save was loaded back on a real Windows with the European disc on
   2026-12-23 (the next level stayed unlocked after a restart; 0.9.0's fix for #219). Not yet checked: play past each
   level's start ([dev/editions.md](dev/editions.md)). Dutch as the Voice Language is English speech: the game has Dutch
   texts and subtitles but no Dutch recordings.
