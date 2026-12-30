@@ -309,10 +309,11 @@
         {"label": "Italian (European edition)", "set": {"subtitle_language": "it"}},
         {"label": "Dutch (European edition)", "set": {"subtitle_language": "nl"}}
       ] },
-    {"id": "intro", "label": "Opening Movie", "group": "Sound and language", "defaults": {"intro": "on"},
+    {"id": "intro", "label": "Opening Movie", "help": "Off, No Logos also skips the health notice and the logos at start.", "group": "Sound and language", "defaults": {"intro": "on"},
       "choices": [
         {"label": "On", "set": {"intro": "on"}},
-        {"label": "Off", "set": {"intro": "off"}}
+        {"label": "Off", "set": {"intro": "off"}},
+        {"label": "Off, No Logos", "set": {"intro": "skip"}}
       ] },
     {"id": "trophy_notices", "label": "Trophy Notices", "help": "A card at the top right when you earn a trophy.", "group": "Sound and language", "defaults": {"trophy_notices": "on"},
       "choices": [

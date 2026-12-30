@@ -76,6 +76,7 @@
 #include "languages_api.h"
 #include "res_list.h"    /* the sizes the Resolution row offers */
 #include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
+#include "intro_skip.h"  /* the start-up screens skipped */
 #include "sys_info.h"    /* kz_sys_pair: the session header's settings line */
 #include "display_seq.h" /* KZ_TEST_DISPLAY_SEQ */
 #include "weapon_keys.h" /* 1, 2 and 3 take a weapon in hand; the key map's update */
@@ -201,7 +202,9 @@ static void ini_save(void)
  *   eye_lamp_glow = ps3 | ps2  (the glow of the Helghast's eyes, lamps and signs; at the
  *                              next start: glow_patches.h)
  *   reflections = ps3 | ps2   (where the shine of metal, plastic and glass is; at once: shine.h)
- *   intro      = on | off   (the opening movie at start-up; off: skipped, KZ_SKIP_INTRO)
+ *   intro      = on | off | skip   (the start-up screens; off: without the opening movie, KZ_SKIP_INTRO=1; skip:
+ *                             ENHANCEMENT: without the health notice, the logos and the movie, KZ_SKIP_INTRO=2.
+ *                             intro_skip.h)
  *   anisotropic = game | off | 2 | 4 | 8 | 16   (game: what each texture asks for, as on
  *                                             the PS3; a number raises mipmapped textures
  *                                             to it; applied at once, rsx_vulkan_set_aniso,
@@ -447,6 +450,7 @@ extern "C" void kz_pc_settings_env(void)
     s_ps2_glow = s_ini["eye_lamp_glow"] == "ps2";
     kz_flash_view_install(s_ps2_flash ? &s_ps2_flash : nullptr, s_ps2_glow ? &s_ps2_glow : nullptr);
     if (s_ini["intro"] == "off") setenv("KZ_SKIP_INTRO", "1", 0);   /* sail.cpp */
+    if (s_ini["intro"] == "skip") setenv("KZ_SKIP_INTRO", "2", 0);   /* lua_binding */
     notice_apply();
     { const std::string& a = s_ini["anisotropic"];
       setenv("PS3RECOMP_VK_ANISO", a == "off" ? "1" : a == "game" ? "0" : a.c_str(), 0); }
@@ -1087,9 +1091,10 @@ static void set_style(ppu_context* c) { attr_log("set_style", c); if ((int32_t)c
     for (const char* key : kStyleKeys) s_ini[key] = k == 2 ? "ps2" : "ps3";
     ini_write(); foliage_apply(); shine_apply(); }
 
-static void get_intro(ppu_context* c) { attr_log("get_intro", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["intro"] != "off"; }
+static const char* const kIntros[] = { "on", "off", "skip" };
+static void get_intro(ppu_context* c) { attr_log("get_intro", c); wrf((uint32_t)c->gpr[4], (float)pick(s_ini["intro"], kIntros, 3)); }
 static void set_intro(ppu_context* c) { attr_log("set_intro", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["intro"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); }
+    s_ini["intro"] = kIntros[std::clamp((int)lroundf(in_f(c)), 0, 2)]; ini_write(); }
 /* The post rows (post.h): the strengths as 0-10 (0 % to 100 %), the
  * anti-aliasing as 0 the game's MLAA, 1 off; all applied at once. */
 static void post_apply(void)
@@ -1238,7 +1243,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "MuzzleFlash",           kBoolVtbl,  get_flash,   set_flash },
         { kSysClass, "EyeLampGlow",           kBoolVtbl,  get_eyes,    set_eyes },
         { kSysClass, "Reflections",           kBoolVtbl,  get_shine,   set_shine },
-        { kSysClass, "IntroMovie",            kBoolVtbl,  get_intro,   set_intro },
+        { kSysClass, "IntroMovie",            kFloatVtbl, get_intro,   set_intro },
         { kSysClass, "TrophyNotices",         kBoolVtbl,  get_tnotice, set_tnotice },
         { kSysClass, "TrophySound",           kBoolVtbl,  get_tsound,  set_tsound },
         { kSysClass, "Anisotropic",           kFloatVtbl, get_aniso,   set_aniso },
@@ -1376,7 +1381,7 @@ static std::string kz_lua(void)
     "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
     "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
     "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
-    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
+    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|0.0;1.0;2.0|$Conditions.On$;$Conditions.Off$;" + U("Off, No Logos") + "', '" + U("Opening Movie") + rs + "'))\n"
     "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
     "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
     "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
@@ -2202,6 +2207,14 @@ static void lua_binding(ppu_context* ctx)
             /* KZ_DEBUG_GIVE (testing; debug_give.h): weapons for the player, once a state has one */
             static const std::string give = debug_give_lua(getenv("KZ_DEBUG_GIVE"));
             if (!give.empty()) lua_run(ctx, L, give, "=kzgive");
+            busy = false;
+        }
+        static bool intro_skip = kz_intro_mode(getenv("KZ_SKIP_INTRO")) == KZ_INTRO_SKIP;
+        if (intro_skip) {   /* the start-up screens end at the logos (intro_skip.h) */
+            busy = true;
+            s_lua_ready = false;
+            lua_run(ctx, L, KZ_INTRO_SKIP_LUA, "=kzintro");
+            intro_skip = !s_lua_ready;
             busy = false;
         }
     }

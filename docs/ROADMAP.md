@@ -175,7 +175,7 @@ improvements after parity); DLSS Frame Generation and XeSS postponed; FSR Frame 
       European edition also has German, Italian and Dutch)
 - [x] A language each for the menus, the voices and the subtitles, changed without a restart (the US edition on Linux,
       2026-12-28; the European edition and Windows not yet run with them)
-- [x] Skip the opening movie (the logos at start stay)
+- [x] Skip the opening movie, or the health notice, the logos and the movie
 - [ ] ~~Colour precision (16-bit render targets, experimental)~~ investigated, no visible gain (2026-11-11): the game
       draws its whole scene straight into the display buffers and its own film grain already hides banding; 16-bit
       targets with dithering made no difference in a Level 1 A/B or a full playthrough. Not merged; the work and

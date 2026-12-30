@@ -111,7 +111,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_SCRIPT_SMOOTH` | [native_ppu/script_update.cpp](../../port/kz1hd/native_ppu/script_update.cpp) | [testing.md](testing.md) |
 | `KZ_SKIN_SYNC_AT` | [native/jm.c](../../port/kz1hd/native/jm.c) | [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_SKIN_SYNC_US` | [native/jm.c](../../port/kz1hd/native/jm.c) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
-| `KZ_SKIP_INTRO` | [sail.cpp](../../port/kz1hd/sail.cpp) | [FEATURES.md](../FEATURES.md) |
+| `KZ_SKIP_INTRO` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); [sail.cpp](../../port/kz1hd/sail.cpp) | [FEATURES.md](../FEATURES.md) |
 | `KZ_STALL_MS` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md), [tooling.md](tooling.md) |
 | `KZ_STARTED_BY` | [sys_info.c](../../port/kz1hd/sys_info.c) | [crash-reports.md](crash-reports.md), [launchers.md](launchers.md) |
 | `KZ_STATS` | [main.cpp](../../port/kz1hd/main.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [weapon-skin-sync.md](weapon-skin-sync.md), [wws-jm-post.md](wws-jm-post.md) |
