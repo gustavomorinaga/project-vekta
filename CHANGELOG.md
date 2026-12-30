@@ -7,6 +7,14 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more
+  seconds (15 when the file cannot be read at all); after that the port renames the save's folder (for example
+  `BCUS98116.damaged-` and the date and time, beside the original) and the game starts with a new profile. Nothing in
+  the old folder is deleted or changed.
+- A save folder that holds `PROFILE.SAV` but no `PARAM.SFO`, for example after putting back only that file from a
+  backup, is loaded. Before, the game took it for an empty one and saved a new profile over it (patch 3053).
+
 ## [0.9.0] - 2026-12-29 (pre-release)
 
 ### Added

@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Wed, 30 Dec 2026 17:38:17 -0300
+Subject: [PATCH] cellSaveData: a save without its PARAM.SFO is not new data
+
+Symptom: a save folder that holds the title's file but no PARAM.SFO (a player
+put back only the data file from a backup, or the folder was cut short) was
+reported with isNewData=1. The title then made a new save and wrote it over the
+file.
+
+Cause: dir_has_save looked for PARAM.SFO only.
+
+Fix: a folder that holds any file of the title's own counts as a save too. An
+empty folder, or one with only PARAM.PFD, is still new data.
+
+Killzone HD, 2026-12-30: with PROFILE.SAV alone in BCUS98116 the game loads it.
+---
+ libs/system/cellSaveData.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/libs/system/cellSaveData.c b/libs/system/cellSaveData.c
+index 6eb46cc..f408aa8 100644
+--- a/libs/system/cellSaveData.c
++++ b/libs/system/cellSaveData.c
+@@ -128,14 +128,19 @@ static int dir_exists(const char* path)
+  * CELL_SAVEDATA_CBRESULT_ERR_BROKEN (-3), because we had told it isNewData=0 --
+  * "your save is there" -- and then handed it a directory with nothing in it.
+  * Reporting isNewData=1 for that case is both true and the answer that lets a
+- * title create the save it was looking for. */
++ * title create the save it was looking for.
++ *
++ * The title's own files without a PARAM.SFO are a save too (a player put back
++ * only the data file, or a save was cut short): called new, the title writes a
++ * fresh save over them. */
++static u32 enumerate_save_files(const char* save_path, CellSaveDataFileStat* fileList, u32 max);
+ static int dir_has_save(const char* path)
+ {
+     if (!dir_exists(path)) return 0;
+     char sfo[1024];
+     snprintf(sfo, sizeof(sfo), "%s/PARAM.SFO", path);
+     HOST_STAT_T st;
+-    return HOST_STAT(sfo, &st) == 0;
++    return HOST_STAT(sfo, &st) == 0 || enumerate_save_files(path, NULL, 0) > 0;
+ }
+ 
+ 

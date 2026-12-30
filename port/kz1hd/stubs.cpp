@@ -8,11 +8,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
 #include <string>
 
 #include "ppu_recomp.h"
 #include "spu_context.h"
 #include "trophies.h"     /* kz_trophies_register */
+#include "save_damaged.h"  /* a damaged PROFILE.SAV is moved aside */
 #include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
 
 extern "C" {
@@ -20,6 +22,40 @@ void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
 }
 static void level_unlocked(ppu_context* ctx) { ctx->gpr[3] = 1; }
 static void not_submission(ppu_context* ctx) { ctx->gpr[3] = 0; }
+
+/* func_0002BBEC(button r3, save job r4): the answer to the save thread's dialogs. When the game asked whether to load a
+ * damaged save again (job+0x234 is 3) and the answers have been YES for a while, the save folder is moved aside before
+ * the game tries once more (save_damaged.h). job+0x14 is the request, which starts with the folder's name. job+0x20
+ * counts the files read (func_0002B750); the game never sets it back for a retry, which then reads nothing and checks
+ * the same bytes again, so it is set back here: a file that was only busy is read again. */
+static void save_dialog_answer(ppu_context* ctx)
+{
+    static kz_save_retry s_retry;
+    const uint32_t job = (uint32_t)ctx->gpr[4];
+    if ((uint32_t)ctx->gpr[3] == 1 && vm_read32(job + 0x234) == 3) {
+        vm_write32(job + 0x20, 0);
+        const auto now = std::chrono::steady_clock::now().time_since_epoch();
+        /* job+0x28: what cellSaveDataAutoLoad2 returned. The game does not look at it here. */
+        const bool unread = vm_read32(job + 0x28) == KZ_SAVE_ACCESS_ERROR;
+        if (kz_save_retry_over(&s_retry, (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(now).count(),
+                               unread ? KZ_SAVE_UNREAD_MS : KZ_SAVE_RETRY_MS)) {
+            s_retry.asked = 0;   /* a rename that failed is tried again after another wait */
+            const char* why = unread ? "cannot be read" : "is damaged";
+            /* the folder cellSaveData.c saves in ($PS3_GAMEDATA_ROOT, else ./gamedata) */
+            const char* data = getenv("PS3_GAMEDATA_ROOT");
+            const std::string root = std::string(data && *data ? data : "./gamedata") + "/dev_hdd0/home/00000001/savedata";
+            const char* name = (const char*)vm_base + vm_read32(job + 0x14);
+            char to[1200];
+            if (kz_save_move_aside(root.c_str(), name, time(nullptr), to, sizeof to) == 0)
+                fprintf(stderr, "[kz] save: the profile in %s/%.32s %s; the folder is kept as %s and the game starts with "
+                                "a new profile\n", root.c_str(), name, why, to);
+            else
+                fprintf(stderr, "[kz] save: the profile in %s/%.32s %s and the folder could not be renamed (in use, or a "
+                                "read-only drive?); trying again\n", root.c_str(), name, why);
+        }
+    }
+    func_0002BBEC(ctx);
+}
 
 extern "C" {
 extern volatile int g_spu_float_mode;   /* spu_channels.c */
@@ -82,6 +118,7 @@ extern "C" void ps3_load_prx_modules(void)
      * binding is the member function 0x002AE1C4 (return 1; IsCDBuild beside it
      * returns 0), reached through its pointer at 0x00549BC0. */
     if (kz_switch_on(getenv("KZ_DEBUG_MENU"))) ppu_register_function(KZ_GA(0x002AE1C4), not_submission);
+    ppu_register_function(KZ_GA(0x0002BBEC), save_dialog_answer);
     kz_pc_options_register();
     kz_hud_register();
     kz_route_register();   /* route.cpp: KZ_ROUTE_REC / KZ_ROUTE_PLAY */

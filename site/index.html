@@ -288,6 +288,14 @@
 <h2 id="h-news">News</h2>
 <p class="lede">The newest release notes, newest first.</p>
 <article class="rel">
+<h3>Unreleased</h3>
+<p class="meta">not released yet</p>
+<ul class="rlist">
+<li><span class="kind">Fixed</span>A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more seconds (15 when the file cannot be read at all); after that the port renames the save&#x27;s folder (for example <code>BCUS98116.damaged-</code> and the date and time, beside the original) and the game starts with a new profile. Nothing in the old folder is deleted or changed.</li>
+<li><span class="kind">Fixed</span>A save folder that holds <code>PROFILE.SAV</code> but no <code>PARAM.SFO</code>, for example after putting back only that file from a backup, is loaded. Before, the game took it for an empty one and saved a new profile over it (patch 3053).</li>
+</ul>
+</article>
+<article class="rel">
 <h3>0.9.0</h3>
 <p class="meta">29 Dec 2026 · pre-release</p>
 <ul class="rlist">
@@ -317,21 +325,6 @@
 </ul>
 <p class="small">And 1 more item in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
-<article class="rel">
-<h3>0.8.1</h3>
-<p class="meta">2 Dec 2026 · pre-release</p>
-<ul class="rlist">
-<li><span class="kind">Fixed</span>Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for example a game launcher&#x27;s &quot;Recomp Library&quot; folder): SDL2&#x27;s install could not make its <code>libSDL2.so</code> link there (#195).</li>
-<li><span class="kind">Fixed</span>A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a saved path was on another drive than the old folder (RPCS3&#x27;s game folder on D:, the port moved from C:): the setup waited two minutes, said &quot;the build did not start&quot; with an empty log, and its Yes opened C:\Windows\System32. The saved paths that pointed into the old folder now point to the new one, also when the build folder was deleted (work/paths.env now remembers its folder). Windows and Linux.</li>
-<li><span class="kind">Fixed</span>An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where the folder is now, and the game files it remembers inside the old folder are taken from the new one. An update whose folder is there shows the page too, filled in with that folder and a note that the update goes there (#202; before, the page was hidden on an update).</li>
-<li><span class="kind">Fixed</span>The setup&#x27;s build page no longer stays on &quot;Preparing the game&#x27;s data&quot; after a build that finished (#193): its last status lines could be lost while the setup was reading the file, and Stop then did nothing. The result is written again until it lands, the page also reads it from the build&#x27;s log, and Stop stops waiting after 30 s.</li>
-<li><span class="kind">Fixed</span>Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in work/logs/firstrun-crash.log; with no log yet, the setup&#x27;s Yes opens work\logs. A missing file saved inside another copy of the port folder is named as a moved folder, with how to give the files again.</li>
-<li><span class="kind">Fixed</span>The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</li>
-<li><span class="kind">Fixed</span>The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in Skirmish on Park Terminal, on Windows): the &quot;frame done&quot; signals in the skipped part are still given to the game, so it loses a frame instead of waiting forever (#199).</li>
-<li><span class="kind">Fixed</span>At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause menu or another menu closes, a checkpoint loads or a level starts: the game clock&#x27;s rate is now set in all five places the game reads it, not in one.</li>
-</ul>
-<p class="small">And 8 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
-</article>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">The whole changelog<span aria-hidden="true"> &gt;</span></a></p>
 </section>
 <section id="progress" class="sec" aria-labelledby="h-progress">
@@ -340,14 +333,14 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more...</span></li>
+<li><time>next</time><span><b>Unreleased</b> A save folder that holds PROFILE.SAV but no PARAM.SFO, for example after putting back only that file from a backup, is...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Aim Mode, in Pause &gt; Controls &gt; Advanced Settings: Toggle (default) is the game&#x27;s own, a press aims and the next one...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Sprint Mode, on the same page: Hold (default) is the game&#x27;s own; Toggle sprints after one press (sprint in...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
-<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A local install record, work/install-record.jsonl: each install step&#x27;s start, end, time and exit code, with the entry...</span></li>
-<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container (with the...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -458,8 +451,8 @@ tools/install.sh</pre>
 <section id="about" class="sec" aria-labelledby="h-about">
 <h2 id="h-about">About</h2>
 <p class="lede">Built on ps3recomp v0.20.0: PPU and SPU code lifted to C++, the RSX command stream replayed on Vulkan.</p>
-<p class="meta">how it works · ps3recomp v0.20.0 · 210 patches</p>
-<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.20.0 with 210 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
+<p class="meta">how it works · ps3recomp v0.20.0 · 211 patches</p>
+<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.20.0 with 211 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
 <p>It follows <a href="https://github.com/undecuple/project-helghast">Project Helghast</a> and <a href="https://github.com/undecuple/project-pyrrhus">Project Pyrrhus</a>, the same method applied to Killzone 3 and Killzone 2, and reuses their general runtime work. About <strong>65 %</strong> of Killzone HD is done, and 43 % of the whole trilogy plan; what comes next: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/ROADMAP.md">the roadmap</a>.</p>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/HOW-IT-WORKS.md">The technical overview<span aria-hidden="true"> &gt;</span></a></p>
 </section>

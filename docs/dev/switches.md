@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-261 switches: 117 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+262 switches: 118 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -217,6 +217,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_WINDOW_THREAD` | patch 2090 |  |
 | `PS3RECOMP_WTRACK` | patch 3031 | [patch-numbers.md](patch-numbers.md), [ps3recomp-v020-migration.md](ps3recomp-v020-migration.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |
 | `PS3_EDAT_CACHE` | patch 4014 |  |
+| `PS3_GAMEDATA_ROOT` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |
 | `PS3_GCM_MAX_QUEUED_FLIPS` | patch 2012 | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [patch-numbers.md](patch-numbers.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [windows-build.md](windows-build.md) |
 | `PS3_HDD1_ROOT` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `PS3_LANG` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); [trophy_list.h](../../port/kz1hd/trophy_list.h); patch 5002, 5004 | [editions.md](editions.md), [trophies.md](trophies.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |
