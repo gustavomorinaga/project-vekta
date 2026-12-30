@@ -38,6 +38,7 @@ the processes you started yourself.
 | Does the game still boot and reach a level? | `PS3RECOMP_VK_WINDOW=0 tools/run.sh <s> <log>` with `PAD_SCRIPT` | [testing.md](testing.md) |
 | Do the frame-rate limits and the game clock hold? | `tools/tests/ingame_fps_limits.py` | its docstring |
 | Does the internal resolution follow the settings? | `tools/tests/ingame_internal_res.py` | its docstring |
+| Do the language settings, Aim Mode and Sprint Mode work, in either edition? | `tools/tests/ingame_language_aim.py` | its docstring |
 | Does every campaign section and multiplayer map still load and play? | `tools/perf/sweep.py` (`tools/perf/sweep.tsv`) | [perf-bench.md](perf-bench.md), "The sweep" |
 | Does a picture match? | `PS3RECOMP_VK_DUMP`, `tools/ppm_sheet.py` | [testing.md](testing.md), "Pictures" |
 | Does the Vulkan use pass validation? | `PS3RECOMP_VK_VALIDATION=1` | [testing.md](testing.md) |

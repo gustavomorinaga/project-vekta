@@ -145,10 +145,12 @@ developers are linked.
   measured. Found by reading the game's code and counting calls per frame in four Two Players runs and one one-player run (Linux, scripted
   input); not compared against RPCS3 or a PS3. A fix for split screen would be an opt-in enhancement.
 - **The European edition is not yet played through (2026-11-25).** Every level of NPEA00418 and of the European
-  disc loads and reaches play on Linux, the German and Italian menus were seen, and on Windows the setup built both
+  disc loads and reaches play on Linux, its six languages were checked there on 2026-12-30 (menus, voices and subtitles
+  in Level 1 and a split-screen match; nobody has listened to the voices yet), and on Windows the setup built both
   and reached the menu (a virtual machine). A save was loaded back on a real Windows with the European disc on
   2026-12-23 (the next level stayed unlocked after a restart; 0.9.0's fix for #219). Not yet checked: play past each
-  level's start, and its Dutch, French and Spanish ([dev/editions.md](dev/editions.md)).
+  level's start ([dev/editions.md](dev/editions.md)). Dutch as the Voice Language is English speech: the game has Dutch
+  texts and subtitles but no Dutch recordings.
 - **Trophies (2026-11-27).** The notice, its sound and the Trophies page were checked on Linux only, not yet on
   Windows, and no trophy has yet been earned live with RecompLauncher itself (its channel was checked with a stand-in
   launcher). Without the game's trophy set (`TROPDIR` in the game folder, [GETTING-FILES.md](GETTING-FILES.md)),
