@@ -27,7 +27,9 @@ int main()
     is("not a language", lang::game_name("menus") || lang::game_name("") || lang::game_name("FR") ? "a name" : "none", "none");
 
     is("the movies' streams", std::to_string(lang::movie_track("English")) + std::to_string(lang::movie_track("French")) +
-       std::to_string(lang::movie_track("Dutch")) + std::to_string(lang::movie_track("")), "1210");
+       std::to_string(lang::movie_track("Italian")) + std::to_string(lang::movie_track("German")) +
+       std::to_string(lang::movie_track("Spanish")) + std::to_string(lang::movie_track("Dutch")) +
+       std::to_string(lang::movie_track("")), "1234510");
     is("a level's speech", lang::speech_lump("$Language$.Story.Level_1_1", "French"), "French.Story.Level_1_1");
     is("the shouts", lang::speech_lump("ISA.3rd.Luger.$Language$", "English"), "ISA.3rd.Luger.English");
     is("a lump without a language", lang::speech_lump("Level.1.Trenches", "French"), "");
