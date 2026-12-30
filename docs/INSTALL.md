@@ -166,8 +166,9 @@ the build and says the command that installs it.
    programs start. On a drive mounted with `noexec` Linux says "Permission denied".
 2. **Start `./project-vekta`** (from a terminal, a file manager, a menu or Steam). It asks "Where is your game?".
    In a terminal you type or paste the path. With no terminal (the Steam Deck, a file manager) a window asks
-   instead, made with `zenity` or `kdialog`: pick a copy found, a folder or a `.pkg`/`.iso` file (the picker opens where you picked last time). It then shows what
-   it found and has **Install**, and a progress window runs while it builds. Every message is shown in a window too.
+   instead, made with `zenity` or `kdialog`: pick a copy found, a folder or a `.pkg`/`.iso` file (the
+   picker opens where you picked last time). It then shows what it found and has **Install**, and a progress window
+   runs while it builds. Every message is shown in a window too.
    With neither `zenity` nor `kdialog`, the question opens in a new terminal window. `scripts/run.sh` asks in the
    terminal. Both ways offer an applications-menu entry when the install is done.
    **If a double click opens a text editor** (GNOME's Files, for example), right-click `project-vekta` and choose

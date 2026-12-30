@@ -30,7 +30,8 @@ bug report. The codes and their one-line texts are `port/kz1hd/kz_exit.h` (the s
 
 `tools/release/precheck.py` (since 0.9.0) examines the PC in a few seconds, before anything is downloaded, and says
 for each problem what to do. `fail`: the install cannot work until it is fixed; `warn`: it can go on. It runs by
-itself before every install, whichever way you install: its warnings are on the screen before Install, and it runs
+itself before an install, except when the decrypted files are given as options (`--game`, `--eboot`, `--psarc`) and
+on a rebuild from the files used last time: its warnings are on the screen before Install, and it runs
 again when the install starts (also from a launcher's prepare step, a silent setup and `--copy`), where a `fail`
 stops the install with its fix (`RESULT ok=0 step=precheck` in the newest `work/logs/firstrun-*.log`, which also
 lists the warnings).
