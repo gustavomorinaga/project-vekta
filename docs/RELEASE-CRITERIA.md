@@ -53,16 +53,19 @@ release's pull request says, for each of the two, whether it ran and why.
    - the toolchain pins: `tools/release/toolchain.json` and `tools/release/zig/` (both already in `tools/release/`),
      `port/cmake/`, and the pinned commit of `third_party/ps3recomp`.
 
-   This lists what changed there; in doubt, the matrix runs:
+   This lists what changed there, and prints nothing when the version does not touch the install; in doubt, the matrix
+   runs:
 
    ```bash
    git diff --stat vPREVIOUS HEAD -- installer tools/release tools/kzbuild.py tools/install.sh \
      tools/check-game-files.py tools/edition_map.py tools/psarc_ls.py tools/extract_spu_modules.py \
-     port/cmake third_party/ps3recomp
+     port/cmake third_party/ps3recomp \
+     ':!tools/release/bump_version.py' ':!tools/release/release_notes.py' ':!tools/release/release_check.py' \
+     ':!tools/release/site_images.py' ':!tools/release/check_site.py' ':!tools/release/stage_site.py'
    ```
 
-   The release's pull request says which way it went: the matrix's summary, or that the matrix was not run, with that
-   command's output.
+   The release's pull request says which way it went: that command's output, and the matrix's summary or that the
+   matrix was not run.
 
    The matrix passes when the release candidate's Linux folder and Windows zip, installed clean with each copy form the
    port accepts (`tools/install-matrix.py`'s scenarios: the game installed in the player's RPCS3 from the Store and from
