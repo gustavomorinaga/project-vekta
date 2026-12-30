@@ -6,8 +6,9 @@ tools/play.sh does the same and stays the documented way.
 
 The paths are tools/kzbuild.py's (tools/env.sh's): the build (KZ_BIN, default work/build-win/KZ1HD.exe on Windows,
 work/build/KZ1HD elsewhere) and the run folder (KZ_VFS, default work/vfs). The game runs from the run folder with tools/play.sh's settings (each one a default:
-the environment wins) and its log goes to work/play.log. When the window closes the game is stopped, as play.sh
-does. Without a build or a run folder it says which step is missing (run.cmd, or tools/install.sh).
+the environment wins) and its log goes to work/play.log. When the window closes the game quits; one still running
+QUIT_GRACE seconds after its quit line is stopped, as play.sh does. Without a build or a run folder it says which step
+is missing (run.cmd, or tools/install.sh).
 Where the saves and settings go (kz1hd_pc.ini, kz1hd_keys.ini, gamedata/): the game runs from that folder. In a
 copy the setup program installed (vekta-install.ini next to run.cmd) it is %APPDATA%/Project Vekta, unless the install
 is portable ([install] portable=1): then it is the run folder, as in a Git clone or the Windows zip. Saves an earlier
@@ -106,6 +107,8 @@ NOT_PREPARED, WRONG_EDITION, FILE_MISSING, NO_RPCS3, BUILD_FAILED, NO_VULKAN, ST
 EXE_LINES = {EXIT_CPU: ("[kz] CPU check: ", "[kz] CPU check: "),
              EXIT_EBOOT: ("[kz] EBOOT check: This build", "[kz] EBOOT check: "),
              NO_VULKAN: ("[kz] Vulkan check: ", "[kz] Vulkan check: ")}
+QUIT_GRACE = 15                     # seconds a game that said it is quitting gets to end by itself (main.cpp
+                                    # kz_quit waits up to 5 s for a save being written), before it is killed
 EARLY_EXIT = 20                     # seconds: a game that ends sooner, its window not closed, did not start
 GPU_LOST = sessions.gpu_lost_code(EXIT)   # 78, KZ_EXIT_GPU_LOST (kz_exit.h, once the Vulkan diagnostics add it)
 ISSUE_FORM = "https://github.com/gustavomorinaga/project-vekta/issues/new"
@@ -278,7 +281,7 @@ def closed_since(log, seen):
     return any(c in data for c in CLOSED)
 
 
-def run(argv, cwd, env, log, poll=1.0):
+def run(argv, cwd, env, log, poll=1.0, grace=QUIT_GRACE):
     """Runs the game; its output goes to log (on Windows the exe writes KZ_LOG itself)."""
     own = env.get("KZ_LOG") == log
     if own:
@@ -287,11 +290,22 @@ def run(argv, cwd, env, log, poll=1.0):
         open(log, "wb").close()
     with open(os.devnull if own else log, "wb") as out:
         p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT)
-        # The window closing leaves the process running headless: stop it then.
+        # A game that quits ends by itself, with its own exit code: a kill right after its quit line made that code 1
+        # (Windows) or -9, and could cut a save short (#121). One that does not end, or goes on without a window, is
+        # stopped here.
         seen = [0, b""]
         while p.poll() is None:
             if closed_since(log, seen):
-                p.kill()
+                quitting = sessions.scan(log)["quit"]
+                try:
+                    p.wait(grace if quitting else 0)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    if quitting:   # the exit code below is then the kill's, not the game's
+                        p.wait()
+                        with open(log, "ab") as f:
+                            f.write(f"[launcher] the game had not ended {grace} s after its quit line: "
+                                    "stopped it\n".encode())
                 break
             time.sleep(poll)
         return p.wait()

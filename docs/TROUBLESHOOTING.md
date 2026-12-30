@@ -57,7 +57,8 @@ when not ok, `fix=`; the last line is `result=ok`, `warn` or `fail`.
   launcher, `kz1hd.log` beside `KZ1HD.exe`). After the session the launcher writes your home folder as `~` in it,
   folds a run of one repeated line into that line with `[repeated N times]`, and adds the line
   `[launcher] session ended: exit <code> (<meaning>) after <N> s, <kind>` (kinds: clean, quit, crash, hang-killed,
-  gpu-lost, killed, failed).
+  gpu-lost, killed, failed). After Quit Game the code is 0. A line before it, `[launcher] the game had not ended 15 s
+  after its quit line: stopped it`, means the game hung while quitting, and the code is then the stop's (1 on Windows).
 - `work/logs/play-YYYYmmdd-HHMMSS.log`: the earlier sessions, named by when they started: the five newest, and the
   three newest that ended in a crash, a hang or a lost GPU.
 - `work/logs/sessions.jsonl`: one line per session: start and end, seconds, exit code, kind, version and the crash

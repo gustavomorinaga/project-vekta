@@ -56,6 +56,12 @@ while kill -0 $pid 2>/dev/null; do
     grep -aq 'window closed\|window disabled' "$KZ_WORK/play.log" 2>/dev/null && break
     sleep 1
 done
+# It quits by itself first (main.cpp kz_quit), which waits up to 5 s for a save being written: only a game that has
+# not ended by then is stopped.
+n=0
+while [ $n -lt 15 ] && kill -0 $pid 2>/dev/null && grep -aqF '[kz] quitting (' "$KZ_WORK/play.log"; do
+    sleep 1; n=$((n + 1))
+done
 kill -9 $pid 2>/dev/null
 # the exe's own reasons for not starting (port/kz1hd/kz_exit.h: the CPU check, the EBOOT check), said here too
 grep -a '^\[kz\] \(CPU\|EBOOT\) check: [A-Z]' "$KZ_WORK/play.log" >&2
