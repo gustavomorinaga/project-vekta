@@ -51,6 +51,7 @@ GAME = 0x00828734                           # the game object; +0xCC its languag
 TALK = (0x0055A460, 0x0055A4F8, 0x0055A590, 0x0056DC50)   # native_ppu/subtitle.cpp; US addresses
 RADIO, LIST_BOX = 0x0056AB70, 0x00567340
 HEAP = (0x10000000, 0x30000000)
+SAVES = "gamedata/dev_hdd0/home/00000001/savedata"
 L3, R3 = 0x80, 0x100                        # SDL_CONTROLLER_BUTTON_LEFTSTICK, _RIGHTSTICK as masks
 
 results = []
@@ -75,7 +76,7 @@ class Game:
         open(self.pad, "w").close()
         for i in range(2):
             self.virtual(pad=i)
-        shutil.rmtree(os.path.join(a.vfs, "gamedata/dev_hdd0/home/00000001/savedata"), ignore_errors=True)
+        shutil.rmtree(os.path.join(a.vfs, SAVES), ignore_errors=True)
         with contextlib.suppress(FileNotFoundError):
             os.remove(os.path.join(a.vfs, "kz1hd_keys.ini"))
         self.ini_path = os.path.join(a.vfs, "kz1hd_pc.ini")
@@ -88,7 +89,8 @@ class Game:
                 {k: v for k, v in os.environ.items() if k not in ("PS3_LANG", "WAYLAND_DISPLAY", "DISPLAY")},
                 PS3RECOMP_VK_WINDOW="1" if display else "0", GCM_PARK_SKIP="1", PS3RECOMP_VK_GUEST_PROGRAMS="1",
                 KZ_PTRACER="1", KZ_LOOKLOG="1", KZ_STATS="1", KZ_DEBUG_GOD="1", KZ_DEBUG_MENU="1", KZ_UNLOCK_LEVELS="1",
-                PAD_FILE=self.pad, PAD_VIRTUAL_FILE=self.vpad[0], PAD_VIRTUAL_FILE_1=self.vpad[1], PS3RECOMP_VK_DUMP=self.dump + "/f%06u.ppm", PS3RECOMP_VK_DUMP_TRIGGER=self.dump + "/go",
+                PAD_FILE=self.pad, PAD_VIRTUAL_FILE=self.vpad[0], PAD_VIRTUAL_FILE_1=self.vpad[1],
+                PS3RECOMP_VK_DUMP=self.dump + "/f%06u.ppm", PS3RECOMP_VK_DUMP_TRIGGER=self.dump + "/go",
                 LD_LIBRARY_PATH=os.path.join(os.path.dirname(a.bin), "lib"),
                 **({"DISPLAY": display, "SDL_VIDEODRIVER": "x11"} if display else {}), **env))
         self.mem = None
@@ -379,17 +381,23 @@ def run_campaign(a):
         g.press(X, 2)
         g.press(X, 2.5)
         # Menu Language: at once
+        def there():
+            heap = g.heap()
+            return sum(any(v in d for _, d in heap) for v in own)
+        been = {"en"}
         for k in [k for k in a.langs if k != "en"] + ["en", "de" if a.eu else "es"]:
             name, start = LANGS[k][0], g.end()
+            others = {v for o in a.langs if o != k for v in table(a, LANGS[o][0]).values()}
+            own = [v for v in table(a, name).values() if len(v) >= 12 and v not in others]
+            before = there()   # a language not chosen before is not there yet (a text or two may be: part of another's)
             g.choose(LANG_ROW, "language", k)
             g.wait(rf"\[kz\] menus: {name}", 5, start)
             time.sleep(0.5)
-            heap = g.heap()
-            others = {v for o in a.langs if o != k for v in table(a, LANGS[o][0]).values()}
-            own = [v for v in table(a, name).values() if len(v) >= 12 and v not in others]
-            there = sum(any(v in d for _, d in heap) for v in own)
-            ok(run, f"Menu Language {name}, at once", g.language() == name and own and there == len(own),
-               f"the game says {g.language()}, {there} of {len(own)} of its own texts in memory")
+            after = there()
+            ok(run, f"Menu Language {name}, at once",
+               g.language() == name and own and after == len(own) and (k in been or 10 * before < len(own)),
+               f"the game says {g.language()}, {after} of {len(own)} of its own texts in memory, {before} before")
+            been.add(k)
             g.shot("menus-" + k)
         menus = g.ini()["language"]
         g.choose(VOICE_ROW, "voice_language", "en")
@@ -435,7 +443,8 @@ def run_campaign(a):
         # Voice Language: with the next level; until then the subtitles that follow the voices follow the old ones
         said = "English"
         steps = [("es", "de", "voices"), ("it", "menus", "voices"), ("nl", "menus", "en")] if a.eu else [
-            ("es", "fr", "voices"), ("fr", "menus", "voices")]
+            ("es", "fr", "voices")]
+        steps += [("fr", "menus", "voices"), ("en", "es", "voices")]
         for menus, voice, sub in steps:
             g.pause(3)
             g.choose(LANG_ROW, "language", menus)
@@ -672,13 +681,17 @@ def main():
     ap.add_argument("--lock", default=os.environ.get("BENCH_LOCK", os.path.join(ROOT, "work/bench.lock")))
     a = ap.parse_args()
     a.vfs, a.out, a.bin = (os.path.abspath(p) for p in (a.vfs, a.out, a.bin))
+    work = os.environ.get("KZ_WORK") or os.path.join(ROOT, "work")
+    if os.path.realpath(os.path.join(a.vfs, SAVES)) == os.path.realpath(os.path.join(work, "vfs", SAVES)):
+        sys.exit("--vfs is the player's run folder: use a test copy")
     os.makedirs(a.out, exist_ok=True)
     setup(a)
     with open(a.lock, "a") as lock:
         for name in a.runs.split(","):
             fcntl.flock(lock, fcntl.LOCK_EX)   # one game at a time; given back between the runs
             try:
-                {"movies": run_movies, "campaign": run_campaign, "split": run_split, "pads": run_pads, "keys": run_keys}[name](a)
+                {"movies": run_movies, "campaign": run_campaign, "split": run_split, "pads": run_pads,
+                 "keys": run_keys}[name](a)
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
     bad = [r for r in results if not r[2]]
