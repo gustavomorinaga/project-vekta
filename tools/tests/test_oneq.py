@@ -426,6 +426,34 @@ with tempfile.TemporaryDirectory() as tmp:
     check(len(starts) == 2 and all(os.path.dirname(s) == home and os.path.basename(s) for s in starts) and
           sum(a.startswith("--file-filter=") for a in r.argvs[1]) == 1,
           f"zenity's pickers open in the home folder, with one filter: {r.argvs}")
+    # the pickers open where the last pick was made, also in a later run; home when that folder is gone
+    pw, dl, disc = (os.path.join(tmp, n) for n in ("picks", "Jogos A\u00e7\u00e3o", "disc"))
+    for d in (pw, dl, disc):
+        os.makedirs(d)
+    iso = os.path.join(dl, "kz.iso")
+    pathlib.Path(iso).touch()
+
+    def opened(tool, reply, folder):
+        run_ = Run([reply])
+        ui_ = oneq.pick_ui(pw, False, disp, lambda t: t == tool, windows=False)
+        ui_.run = run_
+        ui_.pick_folder("x") if folder else ui_.pick_file("x", ["iso"])
+        argv = run_.argvs[0]
+        return next((os.path.dirname(a[len("--filename="):]) for a in argv if a.startswith("--filename=")), argv[4])
+    for tool in ("zenity", "kdialog"):
+        got = [opened(tool, (0, iso + "\n"), False), opened(tool, (1, ""), True), opened(tool, (0, disc + "\n"), True),
+               opened(tool, (1, ""), False)]
+        check(got == [home, dl, dl, disc], f"{tool}: the next picker opens where the last pick was made: {got}")
+        os.rmdir(disc)
+        check(opened(tool, (1, ""), True) == home, f"{tool}: the last folder is gone: the home folder")
+        os.makedirs(disc)
+        os.remove(os.path.join(pw, oneq.LAST_FOLDER))
+    pathlib.Path(pw, oneq.LAST_FOLDER).write_bytes(b"\xff\x00")
+    check(opened("zenity", (1, ""), True) == home, "a damaged last-folder file: the home folder")
+    os.remove(os.path.join(pw, oneq.LAST_FOLDER))
+    os.rmdir(pw)
+    check(oneq.LinuxUi("zenity", run=Run([(0, iso + "\n")]), work=pw).pick_file("x", ["iso"]) == iso,
+          "a work folder that cannot be written loses no answer")
 
     class Popen:
         made = []

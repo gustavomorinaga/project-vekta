@@ -10,6 +10,8 @@ program and folder that build it. Until a release that calls itself playable
 ### Changed
 - Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It
   was only a warning, and the game then did not start after the build.
+- Linux: the install's file and folder windows open in the folder where you picked last time (kept in
+  `work/last-folder`), not always in your home folder.
 
 ## [0.9.0] - 2026-12-29 (pre-release)
 
