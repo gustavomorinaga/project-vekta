@@ -7,8 +7,13 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
+
+#include "ui_text_table.h"
+
+#define UI_NAME(s) s   // a text of ui_text.tsv looked up later: tools/ui_text.py looks for it
 
 namespace tl {
 
@@ -16,48 +21,69 @@ namespace tl {
 enum { kPlatinum = 1, kGold = 2, kSilver = 3, kBronze = 4 };
 
 // The words the notice and the page show, in the language the game is told (PS3_LANG, a CELL_SYSUTIL_LANG_* number
-// or its code, as sceNpTrophy picks the TRP's names), English for the others. Escapes keep the source ASCII.
+// or its code, as sceNpTrophy picks the TRP's names), English for the others. They are rows of ui_text.tsv like the
+// PC page's texts, UTF-8.
 struct Words {
     const char *trophy, *trophies, *grade[4];   // grade: bronze, silver, gold, platinum
     const char *locked, *hidden, *page;   // page: the menus' item
     const char* missing;   // the page without a trophy set (no TROPHY.TRP; docs/GETTING-FILES.md)
 };
 
-inline const Words& words_for(const char* lang)
+// The Words with each text as get(English text) gives it.
+template <class Get>
+Words make_words(Get&& get)
 {
-    static const Words en = { "TROPHY", "TROPHIES", { "BRONZE", "SILVER", "GOLD", "PLATINUM" }, "Locked",
-                              "Hidden trophy", "Trophies", "Trophy set not found: see GETTING-FILES" },
-        fr = { "TROPH\xC3\x89""E", "TROPH\xC3\x89""ES", { "BRONZE", "ARGENT", "OR", "PLATINE" },
-               "Verrouill\xC3\xA9", "Troph\xC3\xA9""e cach\xC3\xA9""e", "Troph\xC3\xA9""es",
-               "Liste des troph\xC3\xA9""es introuvable : voir GETTING-FILES" },
-        es = { "TROFEO", "TROFEOS", { "BRONCE", "PLATA", "ORO", "PLATINO" }, "Bloqueado", "Trofeo oculto", "Trofeos",
-               "No se encontr\xC3\xB3 la lista de trofeos: ver GETTING-FILES" },
-        de = { "TROPH\xC3\x84""E", "TROPH\xC3\x84""EN", { "BRONZE", "SILBER", "GOLD", "PLATIN" }, "Gesperrt",
-               "Versteckte Troph\xC3\xA4""e", "Troph\xC3\xA4""en",
-               "Troph\xC3\xA4""enliste nicht gefunden: siehe GETTING-FILES" },
-        it = { "TROFEO", "TROFEI", { "BRONZO", "ARGENTO", "ORO", "PLATINO" }, "Bloccato", "Trofeo nascosto", "Trofei",
-               "Elenco dei trofei non trovato: vedi GETTING-FILES" },
-        nl = { "TROFEE", "TROFEE\xC3\x8BN", { "BRONS", "ZILVER", "GOUD", "PLATINA" }, "Vergrendeld",
-               "Verborgen trofee", "Trofee\xC3\xABn",
-               "Trofee\xC3\xABnlijst niet gevonden: zie GETTING-FILES" };
-    static const Words* const by_id[7] = { &en, &en, &fr, &es, &de, &it, &nl };   // 2 fr ... 6 nl
-    static const char* const codes[7] = { "ja", "en", "fr", "es", "de", "it", "nl" };
-    if (!lang || !*lang) return en;
-    char* end = nullptr;
-    const long n = std::strtol(lang, &end, 10);
-    if (end && !*end) return n >= 0 && n < 7 ? *by_id[n] : en;
-    for (int i = 2; i < 7; i++) {
-        const char* a = lang;
-        const char* b = codes[i];
-        while (*a && *b && (*a | 0x20) == *b) { a++; b++; }
-        if (!*a && !*b) return *by_id[i];
-    }
+    return { get(UI_NAME("TROPHY")), get(UI_NAME("TROPHIES")),
+             { get(UI_NAME("BRONZE")), get(UI_NAME("SILVER")), get(UI_NAME("GOLD")), get(UI_NAME("PLATINUM")) },
+             get(UI_NAME("Locked")), get(UI_NAME("Hidden trophy")), get(UI_NAME("Trophies")),
+             get(UI_NAME("Trophy set not found: see GETTING-FILES")) };
+}
+
+// The text in column c of ui_text.tsv, UTF-8; the English one for an empty cell or a text without a row.
+inline const char* ui_cell(const char* en, int c)
+{
+    for (const auto& row : kUiText)
+        if (!std::strcmp(row[0], en)) return row[c] && *row[c] ? row[c] : row[0];
     return en;
 }
 
-// The language chosen while the game runs (a string that stays, null until then), over PS3_LANG.
+// The table's column for PS3_LANG's form ("fr", "FR", "2"); 0, English, for one it lacks or none.
+inline int ui_column(const char* lang)
+{
+    static const char* const codes[] = { "ja", "en", "fr", "es", "de", "it", "nl", "pt", "ru", "ko", "zh-t", "zh-s",
+                                         "fi", "sv", "da", "no", "pl", "pt-br", "en-gb", "tr" };   // CELL_SYSUTIL_LANG_*
+    if (!lang || !*lang) return 0;
+    char* end = nullptr;
+    const long n = std::strtol(lang, &end, 10);
+    if (end && !*end) lang = n >= 0 && n < (long)(sizeof codes / sizeof *codes) ? codes[n] : "";
+    for (int c = 1; c < kUiCols; c++) {
+        const char *a = lang, *b = kUiCodes[c];
+        while (*a && *b && (*a >= 'A' && *a <= 'Z' ? *a + 32 : *a) == *b) { a++; b++; }
+        if (!*a && !*b) return c;
+    }
+    return 0;
+}
+
+inline const Words& words_for(const char* lang)
+{
+    static const std::vector<Words> all = [] {
+        std::vector<Words> v;
+        for (int c = 0; c < kUiCols; c++) v.push_back(make_words([c](const char* en) { return ui_cell(en, c); }));
+        return v;
+    }();
+    return all[(size_t)ui_column(lang)];
+}
+
+// The language chosen while the game runs (a string that stays, null until then), over PS3_LANG; and over both the
+// words of a translation pack (text_pack.h; never freed, the notice's thread may still hold them).
 inline std::atomic<const char*> g_lang{ nullptr };
-inline const Words& words() { const char* l = g_lang.load(); return words_for(l ? l : std::getenv("PS3_LANG")); }
+inline std::atomic<const Words*> g_pack_words{ nullptr };
+inline const Words& words()
+{
+    if (const Words* p = g_pack_words.load()) return *p;
+    const char* l = g_lang.load();
+    return words_for(l ? l : std::getenv("PS3_LANG"));
+}
 
 inline int grade_index(int g) { return g == kPlatinum ? 3 : g == kGold ? 2 : g == kSilver ? 1 : 0; }
 
@@ -118,11 +144,11 @@ inline std::string latin1(const std::string& s)
     return o;
 }
 
-// A Lua string literal between single quotes, in Latin-1 (latin1).
-inline std::string lua_str(const std::string& s)
+// A Lua string literal between single quotes, of text already in Latin-1; lua_str takes UTF-8.
+inline std::string lua_quote(const std::string& s)
 {
     std::string o = "'";
-    for (char c : latin1(s)) {
+    for (char c : s) {
         if (c == '\\' || c == '\'') { o += '\\'; o += c; }
         else if (c == '\n') o += "\\n";
         else if (c == '\r') {}
@@ -130,6 +156,7 @@ inline std::string lua_str(const std::string& s)
     }
     return o + "'";
 }
+inline std::string lua_str(const std::string& s) { return lua_quote(latin1(s)); }
 
 // The Lua that hands the page to a state: KZTRDATA = { n, got, page, title, [i] = { l, v, d } }, in pieces of at most
 // max_bytes (the port runs each from a hook, on the guest's stack). The page's own script (pcoptions.cpp) reads it.

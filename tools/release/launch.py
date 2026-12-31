@@ -8,7 +8,7 @@ The paths are tools/kzbuild.py's (tools/env.sh's): the build (KZ_BIN, default wo
 work/build/KZ1HD elsewhere) and the run folder (KZ_VFS, default work/vfs). The game runs from the run folder with tools/play.sh's settings (each one a default:
 the environment wins) and its log goes to work/play.log. When the window closes the game is stopped, as play.sh
 does. Without a build or a run folder it says which step is missing (run.cmd, or tools/install.sh).
-Where the saves and settings go (kz1hd_pc.ini, kz1hd_keys.ini, gamedata/): the game runs from that folder. In a
+Where the saves and settings go (kz1hd_pc.ini, kz1hd_keys.ini, gamedata/, translations/): the game runs from that folder. In a
 copy the setup program installed (vekta-install.ini next to run.cmd) it is %APPDATA%/Project Vekta, unless the install
 is portable ([install] portable=1): then it is the run folder, as in a Git clone or the Windows zip. Saves an earlier
 version left in the run folder are moved there once (migrate), never over a file already there.
@@ -83,7 +83,8 @@ FIXED = [("PS3RECOMP_VK_WINDOW", "1"), ("PS3_TITLE", "Killzone HD")]
 CLOSED = (b"window closed", b"window disabled", b"[kz] quitting (")
 INSTALL_INI = "vekta-install.ini"   # the setup program writes it in the install folder ([INI] in installer/vekta.iss)
 SAVE_FOLDER = "Project Vekta"       # under %APPDATA% when the install is not portable
-PLAYER_FILES = ("kz1hd_pc.ini", "kz1hd_keys.ini", "gamedata")   # what the game writes in the folder it runs from
+# what the game writes, and the translation packs it reads (docs/TRANSLATING.md), in the folder it runs from
+PLAYER_FILES = ("kz1hd_pc.ini", "kz1hd_keys.ini", "gamedata", "translations")
 # The exit codes, the one table (port/kz1hd/kz_exit.h: KZ1HD's own and this launcher's, each with the line the player
 # is told). Read from there, so the exe, this file, the docs and recomplauncher.json never disagree.
 KZ_EXIT_H = os.path.join(os.path.dirname(os.path.dirname(HERE)), "port", "kz1hd", "kz_exit.h")

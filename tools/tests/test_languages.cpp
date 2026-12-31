@@ -46,12 +46,16 @@ int main()
     is("... the level's lines stay with the voices heard", sp.in_level(), "English");
     is("the console's language", std::string(lang::system_name(2)) + lang::system_name(18) + lang::system_name(17), "FrenchEnglishEnglish");
 
-    is("an English text", ui::text("Display Mode", 0), "Display Mode");
-    is("a text without a row", ui::text("English (UK)", 0), "English (UK)");
-    is("for the script: Latin-1, escaped", ui::text("Fran\xC3\xA7" "ais d'ici", 0), "Fran\xE7" "ais d\\'ici");
-    is("a list", ui::list("Window;Borderless;Fullscreen", 0), "Window;Borderless;Fullscreen");
-    is("no code, an unknown one", std::to_string(ui::column(nullptr)) + std::to_string(ui::column("xx")), "00");
-    for (int c = 0; c < kUiCols; c++) is("a column by its code", std::to_string(ui::column(kUiCodes[c])), std::to_string(c));
+    const auto en = ui::column(0);
+    is("an English text", ui::text("Display Mode", en), "Display Mode");
+    is("a text without a row", ui::text("English (UK)", en), "English (UK)");
+    is("for the script: Latin-1, escaped", ui::text("Fran\xC3\xA7" "ais d'ici", en), "Fran\xE7" "ais d\\'ici");
+    is("a list", ui::list("Window;Borderless;Fullscreen", en), "Window;Borderless;Fullscreen");
+    is("another column", ui::list("Locked;Trophies", ui::column(tl::ui_column("fr"))), "Verrouill\xE9;Troph\xE9" "es");
+    is("an empty cell", ui::text("Display Mode", ui::column(tl::ui_column("fr"))), "Display Mode");
+    is("no code, an unknown one, English (UK)", std::to_string(tl::ui_column(nullptr)) + std::to_string(tl::ui_column("xx")) +
+       std::to_string(tl::ui_column("en-gb")), "000");
+    for (int c = 0; c < kUiCols; c++) is("a column by its code", std::to_string(tl::ui_column(kUiCodes[c])), std::to_string(c));
     if (!fails) puts("languages: all good");
     return fails != 0;
 }

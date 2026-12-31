@@ -65,7 +65,7 @@ The values to request for its 4.0 beta catalog entry, which only matter there:
 |---|---|
 | `preferredExecutables` | `Project Vekta.exe` (Windows), `project-vekta` (Linux) |
 | `setupFiles` | the game folder: a folder that contains `PARAM.SFO` and `USRDIR`, passed as `--game <folder>`; and, optional, `EBOOT.elf`, passed as `--eboot <file>`, SHA-256 `c81aa91e35a76ff7d856095c392cee98bcc4b01879d7f13e5a389c6ee2d903fc` |
-| `saves.locations` | rooted at the app folder: `work/vfs/gamedata`, `work/vfs/kz1hd_pc.ini`, `work/vfs/kz1hd_keys.ini` |
+| `saves.locations` | rooted at the app folder: `work/vfs/gamedata`, `work/vfs/kz1hd_pc.ini`, `work/vfs/kz1hd_keys.ini`, `work/vfs/translations` |
 
 No firmware file is asked for. Nothing has been sent to Quiver's maintainers; the request is the maintainer's to
 make.

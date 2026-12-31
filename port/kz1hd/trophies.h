@@ -20,7 +20,8 @@ void kz_notice_add(int id, int grade, const char* name, int got, int total);
 // again then).
 unsigned kz_trophy_gen(void);
 
-// The names, the notice and the page in another language from now on ("fr", as PS3_LANG; a string that stays).
+// The names, the notice and the page in another language from now on ("fr", as PS3_LANG; a string that stays), and in
+// the translation pack the menus use now (kz_menu_pack).
 void kz_trophy_language(const char* code);
 
 #ifdef __cplusplus

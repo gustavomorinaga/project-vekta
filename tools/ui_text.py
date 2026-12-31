@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Writes port/kz1hd/ui_text_table.h from port/kz1hd/ui_text.tsv, the port's own menu texts by language.
+"""Writes port/kz1hd/ui_text_table.h from port/kz1hd/ui_text.tsv, the port's own texts (the PC page, the trophies)
+by language.
 
 Usage: tools/ui_text.py [--check]     (--check writes nothing and fails when the header is not up to date)
 
 The table is UTF-8 with tabs: the first row names the columns (en, then kz1hd_pc.ini codes such as fr or pt-br), each
-other row is one text. Checked: every text the code names with U("..."), UI_NAME("...") or UL("a;b;c") has a row and no row is left
-unused, no text twice, no character the menu reads as markup, and no letter the game's fonts lack (Latin-1 only).
+other row is one text. An empty cell shows the English. Checked: every text the code names with U("..."), UI_NAME("...")
+or UL("a;b;c") has a row and no row is left unused, no text twice, no character the menu reads as markup, and no letter the game's fonts lack (Latin-1 only).
 """
 import re
 import sys
@@ -14,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TSV = ROOT / 'port' / 'kz1hd' / 'ui_text.tsv'
 OUT = ROOT / 'port' / 'kz1hd' / 'ui_text_table.h'
-SOURCES = [ROOT / 'port' / 'kz1hd' / 'pcoptions.cpp']
+SOURCES = [ROOT / 'port' / 'kz1hd' / n for n in ('pcoptions.cpp', 'trophy_list.h')]
 
 
 def used(text):

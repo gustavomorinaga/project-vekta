@@ -51,7 +51,7 @@
     },
     "notes": "Developed and tested on an NVIDIA GeForce RTX 3070 Ti. NVIDIA DLSS needs an RTX card; AMD FSR 3.1 does not."
   },
-  "saves": ["{install}/work/vfs/gamedata", "{install}/work/vfs/kz1hd_pc.ini", "{install}/work/vfs/kz1hd_keys.ini"],
+  "saves": ["{install}/work/vfs/gamedata", "{install}/work/vfs/kz1hd_pc.ini", "{install}/work/vfs/kz1hd_keys.ini", "{install}/work/vfs/translations"],
   "config": [
     { "id": "main", "format": "ini", "file": [{ "path": "{install}/work/vfs/kz1hd_pc.ini" }] }
   ],

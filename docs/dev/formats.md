@@ -458,7 +458,14 @@ Third-person animations used: `crouch_combat_zero_heading`, `stand_fire_zero`,
   `dialogueStruct` maps a dialogue id (`01_01_San_1`) to speaker + talk state;
   `StartDialogue` finds the speaker (`gAIManager:FindIndividual`) and calls `AddTalkState`.
 - The names are the same in every language (2,229 lines in English, French and Spanish, US data, 2026-12-28), so a
-  line's name is the key to swap its subtitle: `KZ_SUBTITLE_PACK` (`port/kz1hd/subtitle_pack.h`).
+  line's name is the key to swap its subtitle: `KZ_SUBTITLE_PACK` (`port/kz1hd/subtitle_pack.h`) and the translation packs
+  (`port/kz1hd/text_pack.h`, [TRANSLATING.md](../TRANSLATING.md)).
+- Menu texts: `Localized/<Language>/<Table>/SimpleText.dat` is `u32 id, u32 length, key, u32 length, text` until the
+  end, little-endian, Latin-1 (1,792 texts in English, US data, 2026-12-31). A script names one `$Table.Key`.
+  `Localizer::LoadSimpleText` (`0x1A8C4C`) reads a table into a hash table (`+0x14` entries `{u32 hash, String key,
+  String text}`, `+0x1C` their number less one) and keeps the first of two equal keys; `KZLocalizer`, in the game object
+  at `+0xC4`, holds the language's name (`+0x08`) and the tables, and `SetLanguageName` (`0x242D90`) reads them
+  again for another name. `native_ppu/localizer.cpp` puts a pack's texts in after each read.
 - `RadioMessage` objects, in the same `Custom.<Language>.*` lumps, are the other lines with a subtitle: 149 per
   language (US data, 2026-12-28), names again the same in every language. Unlike the talk states they start without a
   list length; in memory the subtitle is at `+0x18` and the sound at `+0x1C` (vtable `0x56AB70`).

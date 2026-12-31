@@ -11,10 +11,13 @@
  *
  * KZ_VOICE_LANGUAGE, KZ_SUBTITLE_LANGUAGE (default none): the game's name of the language (English, French, Spanish,
  * German, Italian, Dutch); none, or one the copy lacks: the voices follow the menus, the subtitles follow the voices.
+ * KZ_SUBTITLE_LANGUAGE also takes a translation pack, pack:<id> (text_pack.h).
  */
 #include "languages.h"
 #include "languages_api.h"
 #include "game_archive.h"
+#include "text_pack.h"
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
@@ -43,12 +46,62 @@ static bool has(const std::string& prefix, const char* game)
 bool kz_language_menus(const char* game) { return has(std::string("Localized/") + game + "/", game); }
 bool kz_language_speech(const char* game) { return has(std::string("LocalCache.PS3/Lumps/Custom.") + game + ".", game); }
 
+/* ---- translation packs (text_pack.h), in the folder the game runs in, beside kz1hd_pc.ini ---- */
+
+const std::vector<tp::Pack>& kz_packs(void)
+{
+    static const std::vector<tp::Pack> packs = [] {
+        std::vector<tp::Pack> v = tp::scan(tp::kFolder);
+        for (const tp::Pack& p : v)
+            fprintf(stderr, "[kz] translation pack %s: %s, version %s, by %s, over %s\n", p.id.c_str(), p.name.c_str(),
+                    p.version.empty() ? "?" : p.version.c_str(), p.authors.empty() ? "?" : p.authors.c_str(), p.game());
+        return v;
+    }();
+    return packs;
+}
+
+static bool pack_texts(const tp::Pack& p, tp::Texts& t)
+{
+    std::string d;
+    if (!tp::read_file(std::filesystem::path(tp::kFolder) / p.id / "text.tsv", d)) {
+        fprintf(stderr, "[kz] translation pack %s: text.tsv cannot be read\n", p.id.c_str());
+        return false;
+    }
+    t = tp::texts(d);
+    return true;
+}
+
+static std::mutex s_pack_lock;
+static kz_menu_pack_texts s_menu_pack;
+static std::atomic<unsigned> s_menu_gen;
+
+bool kz_menu_pack_set(const std::string& ini)
+{
+    kz_menu_pack_texts now = {};
+    if (tp::is_pack(ini)) {
+        const tp::Pack* p = tp::find(kz_packs(), ini);
+        auto t = std::make_shared<tp::Texts>();
+        if (!p) fprintf(stderr, "[kz] %s: no such folder in %s, the menus stay in English\n", ini.c_str(), tp::kFolder);
+        else if (pack_texts(*p, *t)) {
+            fprintf(stderr, "[kz] menus: %s, %zu menu texts, %zu of the port's pages (%u rows skipped)\n", ini.c_str(),
+                    t->menu.size(), t->page.size(), t->skipped);
+            now = { p, t };
+        }
+    }
+    std::lock_guard<std::mutex> l(s_pack_lock);
+    if (now.pack || s_menu_pack.pack) s_menu_gen++;
+    s_menu_pack = now;
+    return now.pack != nullptr;
+}
+kz_menu_pack_texts kz_menu_pack(void) { std::lock_guard<std::mutex> l(s_pack_lock); return s_menu_pack; }
+unsigned kz_menu_pack_gen(void) { return s_menu_gen.load(); }
+
 /* The choice, from the switches until the PC page changes it. Its own lock: the movie's worker asks too. */
 static std::mutex s_speech_lock;
 static std::string checked(const char* game, const char* what)
 {
     if (!game || !*game) return "";
-    if (kz_language_speech(game)) return game;
+    if (tp::is_pack(game) ? tp::find(kz_packs(), game) != nullptr : kz_language_speech(game)) return game;
     fprintf(stderr, "[kz] languages: %s=%s: this copy has no such voices and subtitles\n", what, game);
     return "";
 }
@@ -82,6 +135,12 @@ void kz_subtitle_language_set(const char* game)
 std::string kz_subtitle_rows(const std::string& game)
 {
     std::string out, d;
+    if (tp::is_pack(game)) {   /* the pack's lines after its language's: the last of a name wins (subtitle_pack.h) */
+        const tp::Pack* p = tp::find(kz_packs(), game);
+        tp::Texts t;
+        if (!p || !pack_texts(*p, t)) return out;
+        return kz_subtitle_rows(kz_language_speech(p->game()) ? p->game() : "English") + t.lines;
+    }
     std::lock_guard<std::mutex> l(s_lock);
     ga::Archive* a = archive();
     if (!a) return out;
