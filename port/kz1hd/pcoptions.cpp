@@ -52,6 +52,7 @@
 #include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
+#include "detail_distance.h"   /* how far the detailed models reach */
 #include "view_flat.h"   /* when the picture goes 16:9 */
 #include "view_aspect.h" /* the aspect setting */
 #include "lua_states.h"  /* the Lua states given the PC script */
@@ -195,6 +196,8 @@ static void ini_save(void)
  *                    HUD Size leaves the crosshair alone)
  *   overlay    = off | mangohud   (MangoHUD's statistics over the game; at the next
  *                                  start: the layer loads with the Vulkan instance)
+ *   detail_distance = 100 | 150 | 200 | 300   (ENHANCEMENT: how far detailed models, grass and small objects reach,
+ *                             % of the game's. detail_distance.h, applied at once)
  *   foliage    = ps3 | ps2   (ps2: distant leaves keep their full texture; at once)
  *   muzzle_flash = ps3 | ps2   (at the next start: the game loads its flashes once;
  *                              flash_view.h)
@@ -265,6 +268,7 @@ static const struct { const char* key; const char* def; } kVideo[] = {
     { "voice_language", "menus" }, { "subtitle_language", "voices" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
     { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
+    { "detail_distance", "100" },
     { "aim", "toggle" }, { "sprint", "hold" },
 };
 /* MangoHUD with a preset for recording the game's progress: frame rate and
@@ -344,6 +348,25 @@ static void aspect_apply(void);   /* below, with the aspect row */
 static void notice_apply(void) { kz_notice_options(s_ini["trophy_notices"] != "off", s_ini["trophy_sound"] != "off"); }
 static void aniso_apply(void);    /* below, with the anisotropic row */
 static void temporal_apply(void); /* below, with the temporal row */
+static const int kDetail[] = { 100, 150, 200, 300 };
+static constexpr int kDetailN = (int)(sizeof kDetail / sizeof *kDetail);
+static int detail_row(void)
+{
+    const int v = atoi(s_ini["detail_distance"].c_str());
+    for (int k = 1; k < kDetailN; k++) if (kDetail[k] == v) return k;
+    return 0;
+}
+/* Every frame (kz_view_update): detail_distance.h */
+static void detail_tick(void)
+{
+    static struct detail_distance d;
+    const uint32_t gs = vm_read32(KZ_GAME_SYSTEM);
+    if (!gs || gs >= 0xF0000000u) return;
+    const float now = rdf(gs + KZ_DETAIL_OFFSET), want = detail_distance_step(&d, gs, now, kDetail[detail_row()]);
+    if (want == now) return;
+    wrf(gs + KZ_DETAIL_OFFSET, want);
+    fprintf(stderr, "[kz-view] detail distance scale %g (the game's %g)\n", want, d.base);
+}
 extern "C" void kz_view_update(void)
 {
     int w, h;
@@ -356,6 +379,7 @@ extern "C" void kz_view_update(void)
     static struct view_flat vf;
     const long long t = now_ms();
     display_seq_tick(t);
+    detail_tick();
     static int log = getenv("KZ_CAM_LOG") ? 1 : 0; static long long next_log;
     if (log && t >= next_log) { next_log = t + 5000; fprintf(stderr, "[kz-view] 3d %u menu %u\n", kz_view_3d, kz_view_menu); }
     const bool flat = view_flat_update(&vf, t, kz_view_3d, kz_view_menu, cellGcm_flip_request_count()) != 0;
@@ -956,13 +980,13 @@ static void set_reflex(ppu_context* c) { attr_log("set_reflex", c); if ((int32_t
  * two at the next start), no upscaler; the others keep the picture widescreen. */
 static void post_apply(void);   /* below, with the post rows */
 static void foliage_apply(void) { rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2"); }
-static const int kPresetKeys = 19;
+static const int kPresetKeys = 20;
 static const struct { const char* name; const char* kv[kPresetKeys][2]; } kPresets[] = {
     { "original",    { { "fps_limit", "30" }, { "widescreen", "off" }, { "field_of_view", "87" }, { "weapon_fov", "87" }, { "hud_size", "1" },
                        { "crosshair_size", "1" }, { "scale", "100" }, { "anisotropic", "game" }, { "upscaler", "linear" }, { "temporal", "off" },
                        { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { "foliage", "ps3" },
                        { "muzzle_flash", "ps3" }, { "eye_lamp_glow", "ps3" }, { "reflections", "ps3" },
-                       { nullptr, nullptr } } },
+                       { "detail_distance", "100" }, { nullptr, nullptr } } },
     { "performance", { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "75" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
                        { "anisotropic", "game" }, { nullptr, nullptr } } },
     { "balanced",    { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "100" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
@@ -997,6 +1021,9 @@ static void set_preset(ppu_context* c) { attr_log("set_preset", c); if ((int32_t
 static void get_tnotice(ppu_context* c) { attr_log("get_tnotice", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_notices"] != "off"; }
 static void set_tnotice(ppu_context* c) { attr_log("set_tnotice", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["trophy_notices"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); s_deps_dirty = true; }
+static void get_detail(ppu_context* c) { attr_log("get_detail", c); wrf((uint32_t)c->gpr[4], (float)detail_row()); }
+static void set_detail(ppu_context* c) { attr_log("set_detail", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["detail_distance"] = std::to_string(kDetail[std::clamp((int)lroundf(in_f(c)), 0, kDetailN - 1)]); ini_write(); }
 static void get_tsound(ppu_context* c) { attr_log("get_tsound", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_sound"] != "off"; }
 static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_TROPHY_SOUND)) return;
     s_ini["trophy_sound"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); }
@@ -1241,6 +1268,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "IntroMovie",            kBoolVtbl,  get_intro,   set_intro },
         { kSysClass, "TrophyNotices",         kBoolVtbl,  get_tnotice, set_tnotice },
         { kSysClass, "TrophySound",           kBoolVtbl,  get_tsound,  set_tsound },
+        { kSysClass, "DetailDistance",        kFloatVtbl, get_detail,  set_detail },
         { kSysClass, "Anisotropic",           kFloatVtbl, get_aniso,   set_aniso },
         { kSysClass, "Upscaler",              kFloatVtbl, get_upscaler, set_upscaler },
         { kSysClass, "Sharpness",             kFloatVtbl, get_sharp,   set_sharp },
@@ -1380,12 +1408,13 @@ static std::string kz_lua(void)
     "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
     "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
     "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
-    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
-    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
-    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
-    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.DetailDistance|0.0;1.0;2.0;3.0|100% (" + U("Original") + ");150%;200%;300%', '" + U("Detail Distance") + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
+    "  KZPCR(39, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"

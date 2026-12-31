@@ -192,6 +192,13 @@
         {"label": "90%", "set": {"glow": "90"}},
         {"label": "100% (Original)", "set": {"glow": "100"}}
       ] },
+    {"id": "detail_distance", "label": "Detail Distance", "help": "How far detailed models and grass reach.", "group": "Picture", "defaults": {"detail_distance": "100"},
+      "choices": [
+        {"label": "100% (Original)", "set": {"detail_distance": "100"}},
+        {"label": "150%", "set": {"detail_distance": "150"}},
+        {"label": "200%", "set": {"detail_distance": "200"}},
+        {"label": "300%", "set": {"detail_distance": "300"}}
+      ] },
     {"id": "foliage", "label": "Foliage", "help": "PS2 Style keeps distant bushes full.", "group": "Picture", "defaults": {"foliage": "ps3"},
       "choices": [
         {"label": "PS3 Style", "set": {"foliage": "ps3"}},
