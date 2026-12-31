@@ -7,6 +7,12 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Changed
+- Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It
+  was only a warning, and the game then did not start after the build.
+- Linux: the install's file and folder windows open in the folder where you picked last time (kept in
+  `work/last-folder`), not always in your home folder.
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
