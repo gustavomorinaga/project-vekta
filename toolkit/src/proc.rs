@@ -227,7 +227,7 @@ impl Cmd {
         }
         let mut child = c.spawn()?;
         drop(c); // the write ends of the pipes: the reader sees the end when the child goes
-        Ok(Proc { stdin: child.stdin.take(), out, err, child, session: self.session })
+        Ok(Proc { stdin: child.stdin.take(), out, err, child, session: self.session, argv: self.argv })
     }
     /// subprocess.run(...).returncode, with this program's own output or files.
     pub fn status(self) -> io::Result<i32> {
@@ -292,6 +292,8 @@ pub struct Proc {
     pub out: Option<PipeReader>,
     pub err: Option<PipeReader>,
     session: bool,
+    /// Popen.args
+    pub argv: Vec<String>,
 }
 impl Proc {
     pub fn pid(&self) -> u32 {
