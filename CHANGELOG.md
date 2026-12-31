@@ -7,6 +7,11 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used
+  and hides after 3 seconds without it, or as soon as a controller is used (patch 2125; `PS3RECOMP_VK_POINTER_MS`
+  changes the time, 0 shows it always).
+
 ## [0.9.0] - 2026-12-29 (pre-release)
 
 ### Added
