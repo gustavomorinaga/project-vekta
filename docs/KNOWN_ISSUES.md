@@ -254,8 +254,10 @@ developers are linked.
 - **The first run after an update compiles some shaders again.** A new release that changes how shaders are
   translated (0.9.0 does, with ps3recomp v0.20.0) makes the old cache's vertex shaders unusable, so the first run
   after the update shows about one 105 ms hitch when a level starts and a 26 ms wait at boot; the pipelines already
-  seen are kept. Measured on Linux with the cache of the release before (2026-12-23). Keeping vertex shaders across
-  such an update is planned for 0.10.0.
+  seen are kept. Measured on Linux with the cache of the release before (2026-12-23). Level 11 is worse: with none of
+  the kept shaders readable its first frame took 335 ms (2026-12-31). Since patch 2127 the shaders are translated in
+  the background while the level loads, and in the same test (Linux, headless) that frame no longer waits for them.
+  Keeping vertex shaders across such an update is planned for 0.10.0.
 - **Changing Internal Resolution while playing with NVIDIA DLSS was not run** (2026-11-26; no DLSS on the test
   machine): it takes the path checked with AMD FSR 3.1. Choosing DLSS in a game started without it still needs a
   restart, and its choices say so.

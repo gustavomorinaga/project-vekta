@@ -9,6 +9,7 @@ cat > "$out/ppu_recomp.h" <<'H'
 #pragma once
 #include <stdint.h>
 #include <string.h>
+#define PPU_THREAD_LOCAL thread_local
 typedef struct ppu_context { uint64_t gpr[32]; double fpr[32]; uint64_t lr; } ppu_context;
 extern uint8_t* vm_base;
 static inline uint32_t vm_read32(uint64_t a) { uint32_t v; memcpy(&v, vm_base + (uint32_t)a, 4); return __builtin_bswap32(v); }

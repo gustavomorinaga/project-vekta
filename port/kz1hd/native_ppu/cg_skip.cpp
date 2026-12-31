@@ -33,6 +33,8 @@
 #define KZ_CG_R32(a) vm_read32(a)
 #include "cg_skip.h"
 
+extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
+
 namespace {
 
 std::atomic<uint32_t> s_gen{1};             /* bumped by every program set-up and release */
@@ -171,12 +173,23 @@ void run(ppu_context* ctx, int e, void (*lifted)(ppu_context*))
 
 }  // namespace
 
-/* cgProgram_InitFromBinary and cgProgram_FreeRuntime: a program's records and microcode come and go. */
+extern "C" void rsx_prewarm_program(uint32_t kind, const uint8_t* bytes, uint32_t size);   /* rsx_draw_engine.h, patch 2127 */
+
+/* cgProgram_InitFromBinary and cgProgram_FreeRuntime: a program's records and microcode come and go.
+ *
+ * Every program of the game is made by the first one, vertex and fragment, while its file loads: r4 is the kind (0
+ * vertex, 1 fragment), r5 the header (its second word, kept at program +0x40, is the size in 16-byte units) and r6 the
+ * microcode. A program it accepted (r3 = 1) is handed to the draw engine there, which translates it in the background
+ * before the first draw needs it. The lifter split the function at 0x3426A4: its first half returns with the rest still
+ * to run (the trampoline) and r3 still the program's record, so the rest runs here before r3 is read. */
 void func_00342660(ppu_context* ctx)
 {
+    const uint32_t kind = (uint32_t)ctx->gpr[4], header = (uint32_t)ctx->gpr[5], ucode = (uint32_t)ctx->gpr[6];
     s_gen.fetch_add(1, std::memory_order_acq_rel);
     func_00342660_lifted(ctx);
+    while (g_trampoline_fn) { void (*t)(void*) = g_trampoline_fn; g_trampoline_fn = 0; t(ctx); }
     s_gen.fetch_add(1, std::memory_order_acq_rel);
+    if ((uint32_t)ctx->gpr[3] == 1) rsx_prewarm_program(kind, vm_base + ucode, vm_read32(header + 4) * 16u);
 }
 void func_0034249C(ppu_context* ctx)
 {
