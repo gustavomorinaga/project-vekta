@@ -60,6 +60,7 @@
 #include "crash_report.h" /* [kz-crash], [kz-hang], KZ_CRASH_TEST */
 #include "fios_cache.h"   /* a cut-short FIOS cache.dat is removed before the game reads it */
 #include "sys_info.h"     /* [kz-sys], the session header */
+#include "cheats.h"       /* kz_cheats_frame */
 #include "trophies.h"     /* kz_trophies_pump */
 #include "klic_pipe.h"    /* KZ_KLIC_PIPE: the install's prepare mode */
 #include "../libs/network/sceNp.h"   /* via the include directory: sceNp_set_drm_hook (patch 4024) */
@@ -607,6 +608,7 @@ static DWORD WINAPI frame_clock(LPVOID)
               }
           } }
         kz_view_update();   /* pcoptions.cpp: the cameras follow the window's aspect */
+        kz_cheats_frame();   /* cheats.cpp: before the unlocks, which a cheat blocks */
         kz_trophies_pump();   /* trophies.cpp: the unlocks since the last frame */
         /* KZ_DEBUG_GOD=1 (testing; debug_god.h): the game's own God mode, every frame */
         { static const int god = debug_god_on(getenv("KZ_DEBUG_GOD"));

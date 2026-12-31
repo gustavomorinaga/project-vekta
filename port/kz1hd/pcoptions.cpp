@@ -55,6 +55,7 @@
 #include "view_flat.h"   /* when the picture goes 16:9 */
 #include "view_aspect.h" /* the aspect setting */
 #include "lua_states.h"  /* the Lua states given the PC script */
+#include "cheats.h"      /* the Cheats page */
 #include "debug_give.h"  /* KZ_DEBUG_GIVE */
 #include "flash_view.h"  /* PS2 Style muzzle flashes and glows */
 #include "shine.h"       /* PS2 Style reflections */
@@ -531,6 +532,7 @@ static void controller_tick(ppu_context* ctx, uint32_t obj)
     static int logged[4];
     static struct sprint_toggle sprint[4];
     const uint32_t index = rd32(obj + 0x1C);
+    { const uint32_t p = rd32(obj + 0x18); if (p) kz_cheats_tick(index, rd32(p + 0x31C)); }   /* the Cheats page */
     if ((!s_aim_hold && !s_sprint_toggle) || index > 3) { func_00291FA8(ctx); return; }
     if (s_aim_hold) vm_base[obj + 0x5C] = AIM_UNREAD;
     if (s_sprint_toggle) vm_base[obj + 0x64] = SPRINT_UNREAD;
@@ -1190,6 +1192,15 @@ static void set_pads(ppu_context* c) { attr_log("set_pads", c); if ((int32_t)c->
     const bool sep = lroundf(in_f(c)) == 1;
     s_ini["controllers"] = sep ? "separate" : "merged"; ini_write(); pad_set_merge(!sep); }
 
+/* The Cheats page's rows (cheats.h): the port's own, then the game's three, which are the game's bytes themselves.
+ * Campaign: 0 in Botzone, split screen and online, where the pause menu has no Cheats item. */
+template<int C> static void get_cheat(ppu_context* c) { vm_base[(uint32_t)c->gpr[4]] = (uint8_t)kz_cheat_get(C); }
+template<int C> static void set_cheat(ppu_context* c) { if ((int32_t)c->gpr[5] == 2) kz_cheat_set(C, vm_base[(uint32_t)c->gpr[4]] != 0); }
+template<int B> static void get_cheat_byte(ppu_context* c) { vm_base[(uint32_t)c->gpr[4]] = vm_base[KZ_CHEAT_BYTES + B] != 0; }
+template<int B> static void set_cheat_byte(ppu_context* c) { if ((int32_t)c->gpr[5] == 2) vm_base[KZ_CHEAT_BYTES + B] = vm_base[(uint32_t)c->gpr[4]] != 0; }
+static void get_campaign(ppu_context* c) { wrf((uint32_t)c->gpr[4], (float)kz_cheats_campaign()); }
+static void set_campaign(ppu_context*) {}
+
 static const uint32_t kClass      = 0x0131E4DC;   /* ControllerConfig's class (func_00501A70) */
 static const uint32_t kSysClass   = 0x0131ECD0;   /* gGameSystem's class ("Audio settings" and the rest) */
 static const uint32_t kCategory   = KZ_GA(0x00548880);   /* "ControllerConfig" */
@@ -1223,6 +1234,15 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "MousePitch",            kFloatVtbl, get_pitch,   set_pitch },
         { kSysClass, "MouseInvert",           kBoolVtbl,  get_inv,     set_inv },
         { kSysClass, "Overlay",               kBoolVtbl,  get_overlay, set_overlay },
+        { kSysClass, "CheatHealth",           kBoolVtbl,  get_cheat<KZ_CHEAT_HEALTH>,   set_cheat<KZ_CHEAT_HEALTH> },
+        { kSysClass, "CheatAmmo",             kBoolVtbl,  get_cheat<KZ_CHEAT_AMMO>,     set_cheat<KZ_CHEAT_AMMO> },
+        { kSysClass, "CheatGrenades",         kBoolVtbl,  get_cheat<KZ_CHEAT_GRENADES>, set_cheat<KZ_CHEAT_GRENADES> },
+        { kSysClass, "CheatWeapons",          kBoolVtbl,  get_cheat<KZ_CHEAT_WEAPONS>,  set_cheat<KZ_CHEAT_WEAPONS> },
+        { kSysClass, "CheatLevels",           kBoolVtbl,  get_cheat<KZ_CHEAT_LEVELS>,   set_cheat<KZ_CHEAT_LEVELS> },
+        { kSysClass, "CheatShots",            kBoolVtbl,  get_cheat_byte<0>, set_cheat_byte<0> },
+        { kSysClass, "CheatCompanions",       kBoolVtbl,  get_cheat_byte<1>, set_cheat_byte<1> },
+        { kSysClass, "CheatHeads",            kBoolVtbl,  get_cheat_byte<2>, set_cheat_byte<2> },
+        { kSysClass, "Campaign",              kFloatVtbl, get_campaign, set_campaign },
         { kSysClass, "Quit",                  kBoolVtbl,  get_quit,    set_quit },
         { kSysClass, "Ready",                 kBoolVtbl,  get_ready,   set_ready },
         { kSysClass, "Trace",                 kBoolVtbl,  get_trace,   set_trace },
@@ -1467,6 +1487,31 @@ static std::string kz_lua(void)
     "  if gMenu:IsPressed(JOY_CANCEL) then gMenu:PlaySound(SOUND_BACK) gMenu:ReturnToPreviousSafeMenu() end\n"
     " end\n"
     "end\n"
+    /* The Cheats page (cheats.h), in the pause menu and in the frontend's Extras: eight on/off rows, off at every
+     * start, and under them what a cheat costs. */
+    "if not KZCHROWS then\n"
+    " KZCHROWS = function(S)\n"
+    "  S.ListBox:Clear()\n"
+    "  gMenu:SetTextFormat(gTypefaces.ItemList, LEFT, CENTER)\n"
+    "  local p, i = gGameSystem, 0\n"
+    "  local t = { 'Health', '" + U("Infinite Health") + "', 'Ammo', '" + U("Infinite Ammo") + "', 'Grenades', '" + U("Infinite Grenades") + "',\n"
+    "   'Weapons', '" + U("All Weapons") + "', 'Levels', '" + U("All Levels") + "', 'Shots', '" + U("Stronger Shots") + "',\n"
+    "   'Companions', '" + U("Stronger Companions") + "', 'Heads', '" + U("Big Heads") + "' }\n"
+    "  while i < 8 do\n"
+    "   S.ListBox:SetItem(i, 0, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Cheat' .. t[2 * i + 1] .. '|true;false|$Conditions.On$;$Conditions.Off$', t[2 * i + 2]))\n"
+    "   i = i + 1\n"
+    "  end\n"
+    "  S.Desc:SetText('<line align=center>" + U("Campaign only. Once a cheat is on, trophies stay locked until you restart the game.") + "')\n"
+    " end\n"
+    " KZCHMAKE = function(S, h, rows)\n"
+    "  gMenu:SetTextFormat(gTypefaces.ItemList, LEFT, CENTER)\n"
+    "  S.ListBox = gMenu:AddListBox(B.B2.item_x, B.B2.first_item_y, B.B2.item_width, h * rows)\n"
+    "  S.ListBox:SetScrollable(SCROLLING.UPDOWN)\n"
+    "  S.ListBox:SetItemHeight(h)\n"
+    "  gMenu:SetTextFormat(gTypefaces.ItemList, CENTER, CENTER)\n"
+    "  S.Desc = gMenu:AddText(B.B2.item_x, B.B2.first_item_y + h * rows + 12, B.B2.item_width, 60, '')\n"
+    " end\n"
+    "end\n"
     /* the pause menu */
     "if gPauseMenu and BASE_CLASS and not KZPCP then\n"
     " KZPCP = 1\n"
@@ -1501,6 +1546,14 @@ static std::string kz_lua(void)
     "  KZTRFILL(self)\n"
     " end\n"
     " gScreenTrophies.Update = function(self) KZTRUPDATE(self) end\n"
+    " gScreenCheats = BASE_CLASS:CreateMenu('ScreenCheats')\n"
+    " gScreenCheats.Init = function(self)\n"
+    "  BASE_CLASS.Init(self)\n"
+    "  KZCHMAKE(self, 30, 8)\n"
+    "  self.ListBox:SetBackgroundImagesHD('Ingame_background', 'Ingame_background_selected', 'Ingame_background', B.B2.background_x_offset, B.B2.background_y_offset)\n"
+    "  self.TITLE = '" + U("Cheats") + "'\n"
+    " end\n"
+    " gScreenCheats.Entry = function(self) BASE_CLASS.Entry(self) KZCHROWS(self) end\n"
     " gPauseMenu.InitMenuItems = function(self)\n"
     "  local b = self.ListBox\n"
     /* the text format the game's own menu set once in Init (MenuScript.Pause):
@@ -1516,9 +1569,11 @@ static std::string kz_lua(void)
     "  b:AddTextItem('$PauseMenu.Controls') b:SetItemCookie(2, 3)\n"
     "  b:AddTextItem('PC') b:SetItemCookie(3, 7)\n"
     "  b:AddTextItem(KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + ") b:SetItemCookie(4, 8)\n"
-    "  b:AddTextItem('$PauseMenu.Restart') b:SetItemCookie(5, 4)\n"
-    "  b:AddTextItem('$PauseMenu.Quit') b:SetItemCookie(6, 5)\n"
-    "  if not gGameSystem:IsSubmission() then b:AddTextItem('Debug Options') b:SetItemCookie(7, 6) end\n"
+    "  local n = 5\n"
+    "  if (tonumber(gGameSystem:GetAttribute('PC settings.Campaign')) or 0) > 0 then b:AddTextItem('" + U("Cheats") + "') b:SetItemCookie(n, 9) n = n + 1 end\n"
+    "  b:AddTextItem('$PauseMenu.Restart') b:SetItemCookie(n, 4)\n"
+    "  b:AddTextItem('$PauseMenu.Quit') b:SetItemCookie(n + 1, 5)\n"
+    "  if not gGameSystem:IsSubmission() then b:AddTextItem('Debug Options') b:SetItemCookie(n + 2, 6) end\n"
     " end\n"
     /* made again each time the menu opens: a menu opened while the game was
      * still loading (pausing to skip the intro) also got the game's own items
@@ -1526,11 +1581,12 @@ static std::string kz_lua(void)
     " local entry = gPauseMenu.Entry\n"
     " gPauseMenu.Entry = function(self) %entry(self) if self.ListBox then self:InitMenuItems() end end\n"
     " local sub = gPauseMenu.InitSubMenus\n"
-    " gPauseMenu.InitSubMenus = function(self) %sub(self) self.gScreenPC = gScreenPC self.gScreenTrophies = gScreenTrophies end\n"
+    " gPauseMenu.InitSubMenus = function(self) %sub(self) self.gScreenPC = gScreenPC self.gScreenTrophies = gScreenTrophies self.gScreenCheats = gScreenCheats end\n"
     " local sel = gPauseMenu.SelectPressed\n"
     " gPauseMenu.SelectPressed = function(self)\n"
     "  if self.ListBox:GetSelectedItemCookie() == 7 then gMenu:PlaySound(SOUND_SELECT) self.gScreenPC:Switch(TRUE)\n"
     "  elseif self.ListBox:GetSelectedItemCookie() == 8 then gMenu:PlaySound(SOUND_SELECT) self.gScreenTrophies:Switch(TRUE)\n"
+    "  elseif self.ListBox:GetSelectedItemCookie() == 9 then gMenu:PlaySound(SOUND_SELECT) self.gScreenCheats:Switch(TRUE)\n"
     "  else %sel(self) end\n"
     " end\n"
     " if gPauseMenu.ListBox then\n"   /* the menu was already made: make its items again */
@@ -1538,6 +1594,7 @@ static std::string kz_lua(void)
     "  gPauseMenu:InitMenuItems()\n"
     "  gPauseMenu.gScreenPC = gScreenPC\n"
     "  gPauseMenu.gScreenTrophies = gScreenTrophies\n"
+    "  gPauseMenu.gScreenCheats = gScreenCheats\n"
     " end\n"
     "end\n"
     /* the frontend's Options */
@@ -1643,6 +1700,21 @@ static std::string kz_lua(void)
     "  gHeaderFooter:SetControlsText('$FrontEnd.UpDown$  $FrontEnd.Back$')\n"
     " end\n"
     " ScreenTrophiesUpdate = function() KZTRUPDATE(gScreenTrophies) end\n"
+    " gScreenCheats = {}\n"
+    " ScreenCheatsInit = function()\n"
+    "  KZCHMAKE(gScreenCheats, B.B2.get_item_height(), 5)\n"
+    "  gScreenCheats.ListBox:SetBackgroundImagesHD(B.B2.get_background_image(), B.B2.get_background_img_selected(), B.B2.get_background_img_empty(), B.B2.background_x_offset, B.B2.background_y_offset)\n"
+    " end\n"
+    " ScreenCheatsEntry = function()\n"
+    "  KZCHROWS(gScreenCheats)\n"
+    "  gHeaderFooter:Show()\n"
+    "  gHeaderFooter:SetTitle('" + U("Cheats") + "', '')\n"
+    "  gHeaderFooter:SetTitleLeftAlign(B.B2.headerfooter_title_align_x)\n"
+    "  gHeaderFooter:SetControlsText('$FrontEnd.LeftRight$  $FrontEnd.UpDown$  $FrontEnd.Back$')\n"
+    " end\n"
+    " ScreenCheatsUpdate = function()\n"
+    "  if gMenu:IsPressed(JOY_CANCEL) then gMenu:PlaySound(SOUND_BACK) gMenu:ReturnToPreviousSafeMenu() end\n"
+    " end\n"
     " ScreenExtrasInit = function()\n"
     "  gMenu:SetTextFormat(gTypefaces.SubMenuList, RIGHT, CENTER)\n"
     "  local S, w, V = gScreenExtras, 512, SUBITEM_VSPACING\n"
@@ -1651,17 +1723,18 @@ static std::string kz_lua(void)
     "  S.Credits = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.Credits', 2) y = y - V\n"
     "  S.Intro = gMenu:AddAlignedText(x, y, w, V, '$FrontEnd.GameIntro', 2) y = y - V\n"
     "  S.Trophies = gMenu:AddAlignedText(x, y, w, V, KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + ", 2) y = y - V\n"
+    "  S.Cheats = gMenu:AddAlignedText(x, y, w, V, '" + U("Cheats") + "', 2) y = y - V\n"
     "  S.Movies2 = gMenu:AddAlignedText(x, y, w, V, 'Movies 2', 2) y = y - V\n"
     "  S.Movies1 = gMenu:AddAlignedText(x, y, w, V, 'Movies 1', 2)\n"
-    "  local t = { S.Movies1, S.Movies2, S.Trophies, S.Intro, S.Credits, S.BotBattle }\n"
+    "  local t = { S.Movies1, S.Movies2, S.Cheats, S.Trophies, S.Intro, S.Credits, S.BotBattle }\n"
     "  S.Selection = gMenu:CreateSelection()\n"
     "  S.Selection:SetStyle(INVISIBLE, COLOR_SELECTION)\n"
-    "  for i = 1, 6 do\n"
+    "  for i = 1, 7 do\n"
     "   t[i]:SetHiddenRect(x, MAIN_HEADER_Y, w, 40)\n"
     "   t[i]:SetBackgroundImageHD('', 'SubMenuList_C', 330, 0)\n"
     "   S.Selection:AddItem(t[i])\n"
     "  end\n"
-    "  S.Selection:Select(S.Trophies)\n"
+    "  S.Selection:Select(S.Cheats)\n"
     "  for i = 1, 2 do t[i]:SetInactiveColor('00000000') t[i]:SetEnabled(FALSE) t[i]:SetVisibility(0) t[i]:SetActive(FALSE) end\n"
     " end\n"
     " local ee = ScreenExtrasEntry\n"   /* the game's Entry moves its items (by the item's width); Trophies with them */
@@ -1669,11 +1742,14 @@ static std::string kz_lua(void)
     "  %ee()\n"
     "  if KZTRDATA then gScreenExtras.Trophies:SetText(KZTRDATA.page) end\n"   /* made once; the language may have changed */
     "  gScreenExtras.Trophies:MoveTo(gMainMenu.Extras:GetTextRight() - 512 - 6, MAIN_ITEMS_Y - 3 * SUBITEM_VSPACING, 0)\n"
+    "  gScreenExtras.Cheats:MoveTo(gMainMenu.Extras:GetTextRight() - 512 - 6, MAIN_ITEMS_Y - 4 * SUBITEM_VSPACING, 0)\n"
     " end\n"
     " local eu = ScreenExtrasUpdate\n"
     " ScreenExtrasUpdate = function()\n"
     "  if gMenu:IsPressed(JOY_SELECT) and gScreenExtras.Selection:IsSelected(gScreenExtras.Trophies) then\n"
     "   gMenu:PlaySound(SOUND_SELECT) gMenu:SwitchToMenu('ScreenTrophies', TRUE)\n"
+    "  elseif gMenu:IsPressed(JOY_SELECT) and gScreenExtras.Selection:IsSelected(gScreenExtras.Cheats) then\n"
+    "   gMenu:PlaySound(SOUND_SELECT) gMenu:SwitchToMenu('ScreenCheats', TRUE)\n"
     "  else %eu() end\n"
     " end\n"
     "end\n";
@@ -2202,6 +2278,11 @@ static void lua_binding(ppu_context* ctx)
             /* KZ_DEBUG_GIVE (testing; debug_give.h): weapons for the player, once a state has one */
             static const std::string give = debug_give_lua(getenv("KZ_DEBUG_GIVE"));
             if (!give.empty()) lua_run(ctx, L, give, "=kzgive");
+            if (const unsigned life = kz_cheats_weapons_gen()) {   /* the Cheats page's All Weapons */
+                char b[1024];
+                snprintf(b, sizeof b, KZ_CHEAT_WEAPONS_LUA, life, life);
+                lua_run(ctx, L, b, "=kzcheat");
+            }
             busy = false;
         }
     }

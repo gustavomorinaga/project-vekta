@@ -49,6 +49,8 @@ int main(int argc, char** argv)
     const int unlocked[] = { 2, 0 };                 // 2, and the platinum (never sent)
     frame(unlocked, 2);
     for (int i = 0; i < 200 && !kz_rl_quiet(); i++) frame(nullptr, 0);   // the launcher's quiet
+    kz_rl_set_casual("cheats");                      // a cheat turned on in play: sent at once
+    frame(nullptr, 0);
     std::printf("quiet=%d\n", kz_rl_quiet());
     if (!channel && kz_rl_quiet()) { std::fprintf(stderr, "FAIL: quiet without a launcher\n"); return 1; }
     return 0;

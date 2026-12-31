@@ -339,3 +339,18 @@ route played back). A switch counts as on when it is set and not empty (`kz_swit
 that turns `KZ_DEBUG_MENU` and `KZ_UNLOCK_LEVELS` on uses, so an empty value neither turns the feature on nor
 blocks (before 0.8.2 it turned the feature on and still stored trophies). Add any new such switch to
 `kz_blocking_switches` in `port/kz1hd/debug_switches.h` and to this list (`tools/tests/test_debug_switches.sh`).
+
+The Cheats page (`port/kz1hd/cheats.h`, 2026-12-31) blocks at run time: the first cheat turned on, or one of the game's
+own cheats that change the play (the bytes at `0x1318968`: 0, 1, 2 and 4, polled once a frame), calls
+`ps3_trophy_set_blocked(1)` and sends RecompLauncher `casual` with the reason `cheats`. Turning the cheat off again does
+not lift the block; starting the game again does. The two profile names that open levels block as well, when the level
+select asks for a level no win has opened.
+
+The three difficulty trophies and the four character ones are added up from the profile at each level's end
+(`func_002956E0`), so a level won with a cheat could pay out in a later session. At the end of a level in such a session
+the port puts the best difficulty (`+0x21C`) and the characters' bytes back as they were; a level not won before gets
+-1, which opens the next level, counts for none of them, and is raised by a later win without cheats, as the game
+always does. A checkpoint needs no mark of its own: its state is only in memory (`func_00216FD0` writes it, the retry
+reads it back), and the profile keeps where to restart (the part of the level, its difficulty, the character, health
+and weapons). After the game is started again, Continue plays that part from its start, without the cheat. What does
+carry over is the loadout the game last saved: up to four weapons and their ammunition.

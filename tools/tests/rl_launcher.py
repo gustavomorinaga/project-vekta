@@ -53,6 +53,7 @@ checks = {
                                           "gamerscore": 0},
     "1 earlier": [m["id"] for m in natives if m.get("earlier")] == [1],
     "casual debug": {"t": "casual", "reason": "debug"} in got,
+    "casual cheats": {"t": "casual", "reason": "cheats"} in got,
     "one save_loaded": types.count("save_loaded") == 1,
     "2 live, platinum never": [m["id"] for m in natives if not m.get("earlier")] == [2],
     "quiet seen": "quiet=1" in out.stdout,

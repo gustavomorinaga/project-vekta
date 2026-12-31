@@ -15,7 +15,8 @@ extern "C" {
 void kz_rl_frame(const int* ids, unsigned n);
 
 // A debug option or a scripted input is on (trophies.cpp, blocking_option): the session is Casual for the launcher.
-// Before the first frame; the reason is a short word the launcher shows.
+// Before the first frame, or on the frame loop when a cheat is turned on (cheats.cpp); the reason is a short word the
+// launcher shows.
 void kz_rl_set_casual(const char* reason);
 
 // 1 once the launcher said it shows its own toast ("quiet"): the port's notice and its sound are not shown.
