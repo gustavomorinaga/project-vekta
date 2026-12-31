@@ -317,6 +317,8 @@ impl Folders {
     }
 }
 fn write_member(r: &mut dyn Read, dest: &str, mode: Option<u32>) -> Res<()> {
+    #[cfg(not(unix))]
+    let _ = mode;
     let mut f = File::create(dest).at_open(dest)?;
     io::copy(r, &mut f)?;
     #[cfg(unix)]

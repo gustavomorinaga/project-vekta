@@ -35,6 +35,7 @@ pub fn has_std(n: usize) -> bool {
 const STD: [u32; 3] = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
 /// While it lives this process has no standard handles. A child started with CREATE_NEW_CONSOLE meanwhile uses its new
 /// console; std's Command would hand it this program's own handles, and its window would stay empty.
+#[allow(dead_code)] // the lock is held, not read
 pub struct WithoutStd([windows_sys::Win32::Foundation::HANDLE; 3], std::sync::MutexGuard<'static, ()>);
 impl WithoutStd {
     pub fn new() -> WithoutStd {

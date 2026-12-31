@@ -141,6 +141,7 @@ pub struct Edition {
     pub sfo: &'static str,
     pub eboot: (u64, &'static str),
     pub psarc: (u64, &'static str),
+    #[allow(dead_code)] // what the archive is made from: for the record, as in edition_map.py
     pub edat: (u64, &'static str),
 }
 pub static US: Edition = Edition {

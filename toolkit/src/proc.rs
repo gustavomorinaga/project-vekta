@@ -31,9 +31,6 @@ impl Env {
     pub fn text(&self, k: &str) -> &str {
         self.get(k).unwrap_or("")
     }
-    pub fn has(&self, k: &str) -> bool {
-        self.0.contains_key(&Self::key(k))
-    }
     pub fn set(&mut self, k: &str, v: impl Into<String>) {
         self.0.insert(Self::key(k), v.into());
     }
@@ -42,10 +39,6 @@ impl Env {
     }
     pub fn remove(&mut self, k: &str) -> Option<String> {
         self.0.remove(&Self::key(k))
-    }
-    /// e.update(other)
-    pub fn update(&mut self, other: &Env) {
-        self.0.extend(other.0.iter().map(|(k, v)| (k.clone(), v.clone())));
     }
 }
 /// os.environ.get(k, "")
@@ -313,6 +306,7 @@ pub struct Proc {
     pub stdin: Option<ChildStdin>,
     pub out: Option<PipeReader>,
     pub err: Option<PipeReader>,
+    #[cfg_attr(windows, allow(dead_code))]
     session: bool,
     #[cfg(windows)]
     job: Option<crate::win::Job>,
@@ -320,6 +314,7 @@ pub struct Proc {
     pub argv: Vec<String>,
 }
 impl Proc {
+    #[cfg_attr(windows, allow(dead_code))]
     pub fn pid(&self) -> u32 {
         self.child.id()
     }
@@ -502,15 +497,11 @@ pub fn which_in(name: &str, path: &str) -> Option<String> {
 }
 /// A file this user may run (os.access(p, X_OK)).
 pub fn executable(p: &str) -> bool {
-    if !py::isfile(p) {
-        return false;
-    }
     #[cfg(unix)]
-    {
-        std::ffi::CString::new(p).is_ok_and(|c| unsafe { libc::access(c.as_ptr(), libc::X_OK) == 0 })
-    }
+    let may = std::ffi::CString::new(p).is_ok_and(|c| unsafe { libc::access(c.as_ptr(), libc::X_OK) == 0 });
     #[cfg(windows)]
-    true
+    let may = true;
+    may && py::isfile(p)
 }
 
 /// The argv that runs one of this program's own tools: [this program, tool]. It stands where the Python tools had

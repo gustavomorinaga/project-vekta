@@ -1,6 +1,5 @@
 //! Project Vekta's player-side tools in one program (experiment X5). Each sub-command takes the options of the Python
 //! tool of the same name; toolkit/PORTING.md has the table and the rules.
-#![allow(dead_code, unused_variables, unreachable_code)] // PORTING: goes when the last module is in
 mod args;
 mod build_linux_deps;
 mod build_win_deps;
@@ -68,7 +67,7 @@ const TOOLS: &[(&str, &str, Main)] = &[
 /// What a player types: (word, the tool, the options it stands for). The scripts/ wrappers say the same.
 const ALIASES: &[(&str, &str, &[&str])] = &[
     ("play", "launch", &["--build-if-needed"]),
-    ("run", "firstrun", &["--interactive"]),
+    ("run", "firstrun", &["--interactive", "--bar"]),
     ("prepare", "launch", &["--prepare"]),
     ("repair", "launch", &["--repair"]),
     ("support", "launch", &["--support-package"]),
@@ -114,6 +113,17 @@ fn run(argv: &[String]) -> i32 {
     }
 }
 fn main() {
+    // The Linux release folder (its toolchain is there, the source tree's Python tools are not) builds with what it
+    // brought, however the first run is started.
+    let r = py::root();
+    if !py::WINDOWS
+        && std::env::var_os("KZ_LINUX_TOOLCHAIN").is_none()
+        && py::isdir(&join!(&r, "work", "toolchain-cache", "zig"))
+        && !py::isfile(&join!(&r, "tools", "kzbuild.py"))
+    {
+        // SAFETY: the only thread there is
+        unsafe { std::env::set_var("KZ_LINUX_TOOLCHAIN", "pinned") };
+    }
     let argv: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     std::process::exit(run(&argv));
 }

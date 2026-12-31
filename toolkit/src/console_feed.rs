@@ -160,6 +160,8 @@ fn run(argv: &[String]) -> std::io::Result<i32> {
     Ok(rc)
 }
 pub fn main(argv: &[String]) -> i32 {
+    #[cfg(not(windows))]
+    let _ = argv;
     #[cfg(windows)]
     if argv.len() >= 2 && argv[0] == "--" {
         return run(&argv[1..]).unwrap_or_else(|e| {

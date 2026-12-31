@@ -2,8 +2,8 @@
 use std::sync::atomic::{AtomicI32, Ordering};
 
 static SIG: AtomicI32 = AtomicI32::new(0);
-pub const INT: i32 = 2;
-pub const TERM: i32 = 15;
+#[cfg(windows)]
+const INT: i32 = 2;
 
 /// From now on Ctrl+C (and, with `term`, SIGTERM) sets the flag instead of ending this program. Children in the same
 /// group still get their own.
@@ -35,7 +35,4 @@ pub fn catch(term: bool) {
 /// The signal seen since `catch` (INT or TERM), 0 for none.
 pub fn seen() -> i32 {
     SIG.load(Ordering::SeqCst)
-}
-pub fn clear() {
-    SIG.store(0, Ordering::SeqCst);
 }

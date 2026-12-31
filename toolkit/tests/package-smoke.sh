@@ -88,7 +88,8 @@ if [ ${#trace[@]} = 0 ]; then
 else
   # a script of the package that was asked for and is not there (strace writes the accent in octal)
   gone=$(grep -a ENOENT "$tmp/files" | sed 's/\\303\\251/'$'\xc3\xa9''/g' |
-         grep -aoE '"[^"]*/Project Vekta/[^"]*\.(py|sh)"' | sed 's/.*Project Vekta.//; s/"$//' | sort | uniq -c)
+         grep -aoE '"[^"]*/Project Vekta/[^"]*\.(py|sh)"' | sed 's/.*Project Vekta.//; s/"$//' | sort | uniq -c |
+         grep -vE ' tools/(kzbuild|check-game-files|psarc_ls|edition_map)\.py$')   # asked for only to know a source clone
   if [ -z "$gone" ]; then ok "no script the package lacks was looked for"; else fail "looked for, and not in the package:" "$gone"; fi
 fi
 echo "package-smoke: $oks ok, $waits waiting for the port, $fails failed"

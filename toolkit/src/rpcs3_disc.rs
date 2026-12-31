@@ -188,11 +188,6 @@ fn join_rel(a: &str, rel: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------- the package
-/// The Killzone Trilogy disc or its package (DATA000.PKG), or the European disc's copy, rather than an installed game,
-/// a Store package with its licence or an RPCS3 folder: intake::is_disc, the one rule every entry door uses.
-pub fn is_disc(path: &str) -> bool {
-    crate::intake::is_disc(path)
-}
 /// The content ID in a PS3 package's header, or None when the file is not one.
 pub fn pkg_content_id(path: &str) -> Option<String> {
     let h = head(path, 0x80).ok()?;

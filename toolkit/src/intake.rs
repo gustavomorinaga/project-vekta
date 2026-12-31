@@ -124,6 +124,7 @@ fn some<'a>(d: &'a Dict, k: &str) -> Option<&'a str> {
 
 // -------------------------------------------------------------------------------- removable drives, mounted images
 /// (device, mount point, file system type) of each mount, from /proc/self/mounts (a space in a name is \040 there).
+#[cfg(any(unix, test))]
 pub fn mounts(table: &str) -> Vec<(String, String, String)> {
     let Ok(t) = read_text(table) else { return vec![] };
     t.lines()
@@ -134,6 +135,7 @@ pub fn mounts(table: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 /// The mount path lies on: the longest mount point above it.
+#[cfg(any(unix, test))]
 fn linux_mount(path: &str, table: &str) -> Option<(String, String, String)> {
     let p = realpath(path);
     let mut best: Option<(String, String, String)> = None;
@@ -1198,32 +1200,6 @@ pub fn games_inside(d: &str) -> Vec<String> {
 }
 
 // ---------------------------------------------------------------------------------- the old rules, answered here
-/// The disc route's copies: the Killzone Trilogy disc or its package, the European disc; also a folder laid out as a PS3
-/// disc that is not Killzone HD, so that the disc route names what is wrong with it. A Store package with its licence,
-/// an image, an installed game or decrypted files are not.
-pub fn is_disc(path: &str) -> bool {
-    let a = identify(path, None, None);
-    match a.text("kind") {
-        "disc-us" | "disc-eu" | "pkg" => true,
-        "unknown" | "missing" if a.text("code") != "no_pkg" => {
-            let p = norm(path);
-            exists(&p) && if isfile(&p) { p.to_lowercase().ends_with(".pkg") } else { looks_like_disc(&p) }
-        }
-        _ => false,
-    }
-}
-/// The RPCS3 folder one of the given paths lies in (the player pointed into RPCS3's dev_hdd0 or dev_flash), or a game
-/// folder that an RPCS3 found elsewhere has (its vfs.yml keeps games outside its folder); else None.
-pub fn rpcs3_hint(paths: &Dict) -> Option<String> {
-    if let Some(r) = ["game", "eboot", "psarc"].iter().filter_map(|k| some(paths, k)).find_map(imp::rpcs3_root_of) {
-        return Some(r);
-    }
-    ["game", "eboot"].iter().filter_map(|k| some(paths, k)).find_map(|p| {
-        imp::game_of(p)?;
-        let r = imp::resolve(Some(p), None);
-        (r.truthy("root") && r.truthy("game")).then(|| p.to_string())
-    })
-}
 
 // ------------------------------------------------------------------------------------------------------- find
 /// The top folder of each drive: on Windows every drive letter that is a local, removable or optical drive (not a
@@ -2034,7 +2010,6 @@ mod tests {
             t.write("other/PS3_DISC.SFB", "");
             let found = find_in(Some(&t.p("none")), &[t.p("eu"), t.p("eu"), t.p("other"), t.p("gone")], None);
             assert_eq!(found.iter().map(|a| a.text("code")).collect::<Vec<_>>(), ["eu_disc_files"]);
-            assert!(is_disc(&t.p("eu")) && is_disc(&t.p("other")) && !is_disc(&t.p("gone")));
         }
     }
 }

@@ -2641,7 +2641,7 @@ mod tests {
                 name: "one",
                 label: "One",
                 weight: 1.0,
-                commands: |c| {
+                commands: |_| {
                     let line = "echo /home/jane/x; nice; sh -c 'echo $$ >\"$KZ_WORK/pid\"; sleep 60' & \
                                 sleep 0.2; touch \"$KZ_WORK/stop\"; wait";
                     vec![vec!["sh".into(), "-c".into(), line.into()]]

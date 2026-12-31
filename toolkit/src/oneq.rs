@@ -1024,6 +1024,8 @@ pub enum Picked {
     Console,
     Window(Box<dyn Ui>),
     /// No way to show a window: the caller opens a terminal, or says why in a notification.
+    /// Linux without a window program or a display.
+    #[cfg_attr(windows, allow(dead_code))]
     None,
 }
 pub fn pick_ui(_work: &str, tty: bool) -> Picked {
@@ -1415,9 +1417,9 @@ mod tests {
     #[test]
     fn a_dialog_under_steam_gets_the_systems_libraries() {
         let e = dialog_env(env(&[("SteamAppId", "1"), ("LD_LIBRARY_PATH", "/steam/rt"), ("LD_PRELOAD", "x")]));
-        assert!(!e.has("LD_LIBRARY_PATH") && !e.has("LD_PRELOAD"));
+        assert!(!e.get("LD_LIBRARY_PATH").is_some() && !e.get("LD_PRELOAD").is_some());
         let e = dialog_env(env(&[("LD_LIBRARY_PATH", "/Steam/rt"), ("SYSTEM_LD_LIBRARY_PATH", "/usr/lib")]));
-        assert_eq!((e.text("LD_LIBRARY_PATH"), e.has("SYSTEM_LD_LIBRARY_PATH")), ("/usr/lib", false));
+        assert_eq!((e.text("LD_LIBRARY_PATH"), e.get("SYSTEM_LD_LIBRARY_PATH").is_some()), ("/usr/lib", false));
         assert_eq!(dialog_env(env(&[("LD_LIBRARY_PATH", "/opt/x")])).text("LD_LIBRARY_PATH"), "/opt/x");
     }
     #[test]

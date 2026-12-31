@@ -75,6 +75,8 @@ fn sdl2_dev_link(build: &str) -> Res<()> {
 }
 /// A wheel (Zig's) and a zip (Ninja's) may carry no file modes: the programs must run.
 fn make_executable(cache: &str) -> Res<()> {
+    #[cfg(not(unix))]
+    let _ = cache;
     #[cfg(unix)]
     for p in [join!(cache, "zig", "zig"), join!(cache, "ninja-linux", "ninja")] {
         use std::os::unix::fs::PermissionsExt;

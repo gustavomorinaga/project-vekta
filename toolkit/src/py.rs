@@ -44,6 +44,7 @@ pub fn write_std(err: bool, text: &str, newline: bool) {
 pub fn has_stdin() -> bool {
     has_std(0)
 }
+#[cfg(windows)]
 pub fn has_stdout() -> bool {
     has_std(1)
 }
@@ -113,17 +114,6 @@ pub fn abspath(p: &str) -> String {
         }
     }
     normpath(&join2(&getcwd(), p))
-}
-pub fn splitext(p: &str) -> (String, String) {
-    let base = basename(p);
-    let lead = base.len() - base.trim_start_matches('.').len();
-    match base[lead..].rfind('.') {
-        Some(i) => {
-            let cut = p.len() - base.len() + lead + i;
-            (p[..cut].to_string(), p[cut..].to_string())
-        }
-        None => (p.to_string(), String::new()),
-    }
 }
 /// The home folder as os.path.expanduser("~") finds it.
 pub fn home() -> String {
@@ -706,9 +696,6 @@ impl Error {
     pub fn fail(text: impl Into<String>) -> Error {
         Error::new("Fail", text)
     }
-    pub fn is_os(&self) -> bool {
-        self.name.ends_with("Error") && !matches!(self.name, "ValueError" | "KeyError" | "TypeError" | "IsoError")
-    }
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1115,7 +1102,5 @@ mod tests {
                 && !same_letter('e', 'é')
         );
         assert_eq!(repr("it's"), "\"it's\"");
-        assert_eq!(splitext("/a.b/c.tar.gz"), ("/a.b/c.tar".into(), ".gz".into()));
-        assert_eq!(splitext("/a/.bashrc").1, "");
     }
 }

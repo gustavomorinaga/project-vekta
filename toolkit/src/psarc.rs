@@ -30,7 +30,7 @@ impl Psarc {
         let be = |b: &[u8]| b.iter().fold(0u64, |a, x| a << 8 | *x as u64);
         let ents =
             t[..esz * n].chunks_exact(esz).map(|e| (be(&e[16..20]) as u32, be(&e[20..25]), be(&e[25..30]))).collect();
-        let blocks = t[esz * n..].chunks_exact(2).map(|b| u16::from_be_bytes([b[0], b[1]])).collect();
+        let blocks = t[esz * n..].as_chunks::<2>().0.iter().map(|b| u16::from_be_bytes(*b)).collect();
         let header = (h[..4].try_into().unwrap(), w(4), h[8..12].try_into().unwrap(), n as u32, bsz, flags);
         let mut p = Psarc { f, path: path.into(), header, ents, blocks, names: vec![] };
         let mut v = vec![];

@@ -520,6 +520,7 @@ fn platform() -> String {
     s.split('-').enumerate().filter(|(i, p)| *i == 0 || !p.is_empty()).map(|p| p.1).collect::<Vec<_>>().join("-")
 }
 /// platform.win32_ver()'s name for a version of Windows, a PC's or a server's.
+#[cfg(any(windows, test))]
 fn windows_release(v: (u32, u32, u32), client: bool) -> &'static str {
     const CLIENT: [((u32, u32, u32), &str); 6] = [
         ((10, 1, 0), "post11"),

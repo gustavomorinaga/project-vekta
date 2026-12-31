@@ -208,6 +208,7 @@ const MUST_LOOK_LIKE_RPCS3: [&str; 6] = [
 const PORTABLE_MAX: usize = 40;
 
 /// %NAME% expanded case-insensitively (REG_EXPAND_SZ values), on any system; None when a name is unknown.
+#[cfg(any(windows, test))]
 fn expand_percent(v: &str) -> Option<String> {
     let mut out = String::new();
     let mut rest = v;
@@ -225,6 +226,7 @@ fn expand_percent(v: &str) -> Option<String> {
 }
 /// (folder, source) for Documents, Desktop and Downloads as the registry names them (HKCU Explorer "User Shell
 /// Folders": moved, OneDrive-redirected or localised). read gives a value of that key.
+#[cfg(any(windows, test))]
 fn shell_folders_of(read: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
     USER_FOLDERS
         .iter()

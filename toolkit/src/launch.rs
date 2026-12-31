@@ -1626,7 +1626,11 @@ mod tests {
         assert_eq!(log, join!(&w, "play.log"));
         assert_eq!((env.text("PS3_GCM_MAX_QUEUED_FLIPS"), env.text("GCM_PARK_SKIP")), ("2", "1"));
         assert_eq!((env.text("PS3RECOMP_VK_DISPLAY"), env.text("KZ_STARTED_BY")), ("borderless", "zip"));
-        assert!(!env.has("KZ_KLIC_PIPE") && !env.has("PS3_VFS_ROOT") && env.has("KZ_LOG") == WINDOWS);
+        assert!(
+            !env.get("KZ_KLIC_PIPE").is_some()
+                && !env.get("PS3_VFS_ROOT").is_some()
+                && (env.get("KZ_LOG").is_some() == WINDOWS)
+        );
         put(&join!(&usr, "data_ps3.psarc.edat"), "NPD\0");
         assert!(plan(&e, false).unwrap_err().starts_with("the game's data archive is not made yet"));
         assert!(plan(&e, true).is_ok(), "the data step itself may start it");
