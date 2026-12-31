@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Host test for the Windows setup program's pieces: installer/vekta.iss names files the payload has (its LICENSE,
 VERSION and the launcher) and its art; the launcher (installer/launcher/launcher.c) starts the Python and the script
-at the paths assemble_payload.py gives them, and passes --build-if-needed, which launch.py takes; the launcher's
+at the paths assemble_payload.py gives them, and passes --build-if-needed, which launch.py takes, or the program of a
+payload assembled with --cli, which vekta.iss uses with its define Cli; the launcher's
 version block comes from VERSION; launch.py --build-if-needed in an empty folder says what is missing; the Inno Setup
 pin is there; .cmd and .iss files keep CRLF; the pages check check-game-files.py's sizes, and the build in the
 wizard passes firstrun.py's own options and labels its steps. No compiler and no Wine: tools/release/build_launcher.py and
@@ -34,7 +35,25 @@ def check(cond, what):
 
 iss = (ROOT / "installer" / "vekta.iss").read_bytes()
 check(b"\r\n" in iss and b"\n" not in iss.replace(b"\r\n", b""), "vekta.iss has CRLF line endings")
-text = iss.decode()
+
+
+def preprocess(script, cli):
+    """vekta.iss with only its "#ifdef Cli ... #else ... #endif" blocks resolved, as ISPP does with or without /DCli."""
+    out, block = [], None   # block: whether the lines are kept, inside such a block
+    for ln in script.splitlines(keepends=True):
+        word = ln.strip()
+        if word == "#ifdef Cli":
+            block = cli
+        elif block is not None and word == "#else":
+            block = not block if block == cli else block
+        elif block is not None and word == "#endif":
+            block = None
+        elif block is not False:
+            out.append(ln)
+    return "".join(out)
+
+
+text = preprocess(iss.decode(), False)   # what a payload without --cli's program gets; the other one is checked below
 # Every payload file the script names is one assemble_payload.py puts there: a file rule's destination, or a file
 # under a tree rule's (RULES as they are when this runs: a module dropped from the downloads fails here, review B1)
 dests = {dst: (src, kind, opts) for src, dst, kind, opts in ap.RULES + ap.RULES_WINDOWS}
@@ -117,6 +136,24 @@ check({"tools/release/launch.py", "tools/kzbuild.py", "tools/check-game-files.py
       f"the helper reaches launch.py, kzbuild.py and check-game-files.py: {sorted(reach)}")
 check(reach <= set(rp), f"vekta.iss unpacks every module the page's helper reaches into {{tmp}}\\rp: {sorted(reach - set(rp))}")
 check(rp.get("port/kz1hd/kz_exit.h") == "port/kz1hd", "kz_exit.h, which launch.py reads, is unpacked beside them")
+# The same script for a payload assembled with --cli (build_setup.py's /DCli): it names no file such a payload lacks,
+# unpacks the program alone for the page, and starts it where it started Python
+cli_text = preprocess(iss.decode(), True)
+check(not code_problems(cli_text), f"with Cli, [Code] has nothing ISCC refuses: {code_problems(cli_text)}")
+gone_files = [r for r in re.findall(r'\{#Payload\}\\([^"\s;]+)', cli_text) if r.replace("\\", "/") in ap.CLI_REPLACES
+              or r.startswith("work\\toolchain-cache\\python")]
+code_only = re.sub(r"'(?:[^'\n]|'')*'|\{[^}]*\}", lambda m: m.group() if m.group()[0] == "'" else "",
+                   cli_text.split("[Code]", 1)[1])
+check(not gone_files and ".py'" not in code_only and "python" not in code_only.lower(),
+      f"with Cli, the script takes no Python tool and starts no Python: {gone_files}")
+exe = ap.CLI_PLACE["windows"].replace("/", "\\")
+check(f'Source: "{{#Payload}}\\{exe}"; DestDir: "{{tmp}}\\rp"; Flags: dontcopy' in cli_text
+      and "ExpandConstant('{tmp}\\rp\\vekta.exe')" in code_only and "Exec(Py, 'oneq ' + Params + ' --out '" in code_only
+      and code_only.count(f"ExpandConstant('{{app}}\\{exe}')") == 2 and code_only.count("'firstrun --root '") == 2,
+      "with Cli, the page runs `vekta oneq` from {tmp}, the build and the saved paths `vekta firstrun` from the install")
+check(exe not in text and "#ifdef Cli" not in text, "without Cli the script never names the program")
+check('["/DCli"] if os.path.isfile(os.path.join(a.payload, "tools", "vekta.exe"))' in
+      (ROOT / "tools/release/build_setup.py").read_text(), "build_setup.py defines Cli when the payload has the program")
 check((ROOT / "installer" / "art" / "vekta.ico").is_file() and "SetupIconFile=art\\vekta-setup.ico" in text,
       "the setup icon is there")
 # The look: every image and icon the script names is in installer/art and matches art.json (installer_art.py --check)
@@ -282,6 +319,8 @@ check("\\\\work\\\\toolchain-cache\\\\python\\\\pythonw.exe" in c and ap.CACHE =
       "the launcher's Python is where the payload puts it")
 check("\\\\tools\\\\release\\\\launch.py" in c and "--build-if-needed" in c, "the launcher runs launch.py with "
       "--build-if-needed")
+check('L"%ls\\\\' + exe.replace("\\", "\\\\") + '"' in c and "DETACHED_PROCESS" in c
+      and '\\" launch --root \\"' in c, "it starts the program of a --cli payload instead when that is there")
 check(build_launcher.version_header("0.2.1") == '#define VEKTA_VER_COMMA 0,2,1,0\n#define VEKTA_VER_STR "0.2.1"\n',
       "the version block from VERSION")
 rc = (ROOT / "installer" / "launcher" / "launcher.rc").read_text()

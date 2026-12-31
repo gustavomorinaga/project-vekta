@@ -5,7 +5,9 @@ the Windows toolchain entries with their own fetched.json (the Linux folder: pro
 toolchain with its other targets pruned, as a reproducible tar with execute bits), gives the embeddable Python's ._pth the tools folders, and
 has a manifest without timestamps; the same sources give the same zip; the scrub refuses game-data names and magics,
 home paths, a big file and a case clash; a toolchain entry not fetched from its pin or a stale patched tree refuses
-the payload; launch.py names the missing step and starts the build from the run folder with play.sh's settings.
+the payload; with --cli the program stands in the place of the Python tools: every script that stays is one the lift, the
+NID table or the boot smoke reaches, scripts/ starts the program, and without --cli nothing changes; launch.py names the
+missing step and starts the build from the run folder with play.sh's settings.
 Needs work/ps3recomp-patched (tools/ps3recomp-patched.sh; CI runs it first)."""
 import hashlib
 import io
@@ -52,6 +54,10 @@ def smoke(folder, tmp):
                        cwd=str(folder), timeout=120)
     check(r.returncode == 0 and r.stdout.startswith("oneq=1") and r.stdout.rstrip().endswith("result=ok"),
           f"oneq.py find runs in {folder}: {r.stdout[-300:]} {r.stderr[-600:]}")
+
+
+def cg_win_pth(folder):
+    return next((folder / "work" / "toolchain-cache" / "python").glob("*._pth")).read_bytes()
 
 
 TC = "work/toolchain-cache/"
@@ -271,6 +277,76 @@ with tempfile.TemporaryDirectory() as tmp:
     check(mem[top + "VERSION"].mode == 0o644 and mem[top + "VERSION"].uid == 0, "a plain file is 644, owner 0")
     check(ap.scrub("t/zig", str(z / "zig"), toolchain=True, elf_ok=True) is None and
           ap.scrub("t/zig", str(z / "zig"), toolchain=True), "ELF passes only where the Linux toolchain allows it")
+
+    # --cli: the program in place of the Python tools (a stand-in: the first bytes of a Linux and a Windows program)
+    prog = {"linux": tmp / "vekta", "windows": tmp / "vekta.exe"}
+    prog["linux"].write_bytes(b"\x7fELF\2\1\1" + b"\0" * 9 + b"\2\0\x3e\0" + b"\0" * 44)
+    prog["windows"].write_bytes(b"MZ" + b"\0" * 58 + b"\x40\0\0\0PE\0\0\x64\x86" + b"\0" * 20)
+    lift = {"ppu_loader", "elf_parser", "find_functions", "ppu_disasm", "ppu_lifter", "ppu_regcache",
+            "extract_spu_images", "spu_elf", "lift_jobmods", "wrap_spu_elf", "spu_lifter", "build_spu_workloads",
+            "spu_program_pipeline", "find_spu_functions", "spu_disasm", "gen_hle_nids", "nid_database"}
+    for plat, plain in (("windows", paths), ("linux", lp)):
+        cf, cg, cman = ap.plan(str(ROOT), str(cache), platform=plat, cli=str(prog[plat]))
+        cp = set(cf) | set(cg)
+        ours = {p for p in cp if not p.startswith("work/toolchain-cache/")}
+        want = {f"work/ps3recomp-patched/tools/{n}.py" for n in lift | ({"make_smoke_elf"} if plat == "linux" else set())}
+        want |= {"tools/extract_spu_modules.py", "tools/release/build_ffmpeg.py"}
+        got = {p for p in ours if p.endswith(".py")}
+        check(got == want, f"--cli {plat}: the scripts that stay are the lift's and the NID table's: {sorted(got ^ want)}")
+        end = ".sh" if plat == "linux" else ".cmd"
+        wrap = {f"scripts/{n}{end}" for n in ("run", "play", "prepare", "support")}
+        check({p for p in ours if p.endswith((".sh", ".cmd", ".bat", ".ps1"))} == wrap <= set(cg),
+              f"--cli {plat}: scripts/ keeps its names, and no other shell script is there")
+        place = ap.CLI_PLACE[plat]
+        extra = {place, "licenses/Rust-crates-LICENSES.txt"}
+        check(cp - plain == extra - plain and extra <= cp and cf[place] == str(prog[plat]) and place in
+              {e["path"] for e in cman["files"]}, f"--cli {plat}: beside the program only its licences are new: "
+              f"{sorted(cp - plain)}")
+        check(not (plain - cp) - ap.CLI_REPLACES - ap.CLI_UNUSED - {p for p in plain if p.startswith("work/ps3recomp-patched/") and
+                                                    p.endswith((".py", ".sh", ".bat"))},
+              f"--cli {plat}: only the replaced tools and ps3recomp's other scripts are gone")
+        check(ap.main(["--out", str(tmp / f"c-{plat}"), "--cache", str(cache), "--platform", plat, "--cli",
+                       str(prog[plat])]) == 0, f"--cli {plat} is written")
+        for other in (prog["windows" if plat == "linux" else "linux"], tmp / "no such program"):
+            try:
+                ap.plan(str(ROOT), str(cache), platform=plat, cli=str(other))
+                check(False, f"--cli {plat} refuses {other.name}")
+            except ap.Refused as err:
+                check(other.name in str(err), str(err))
+    check("licenses/Rust-crates-LICENSES.txt" not in paths | lp and not {"tools/vekta.exe"} & (paths | lp),
+          "without --cli neither the program nor its licences ship")
+    check([r for r in cf if "/" not in r and ap.startable(r, cf[r], "linux")] == ["project-vekta"],
+          "--cli linux: the program is the one startable file at the top")
+    # the one-line scripts find the program from any folder, and hand it every argument whole
+    box = tmp / "a caf\u00e9 folder"
+    (tmp / "c-linux").rename(box)
+    check(all(os.access(box / p, os.X_OK) for p in wrap | {"project-vekta"}), "--cli linux: its scripts can run")
+    (box / "project-vekta").write_text('#!/bin/sh\nprintf "%s|" "$KZ_LINUX_TOOLCHAIN" "$@"\nexit 7\n')
+    (tmp / "link.sh").symlink_to(box / "scripts" / "prepare.sh")
+    for script, word in ((box / "scripts" / "run.sh", "pinned|run|--bar"), (box / "scripts" / "play.sh", "|play"),
+                         (box / "scripts" / "prepare.sh", "|prepare"), (box / "scripts" / "support.sh", "|support"),
+                         (tmp / "link.sh", "|prepare")):
+        r = subprocess.run(["sh", str(script), "--game", "/a b/c"], capture_output=True, text=True, cwd="/",
+                           env={"PATH": os.environ["PATH"]})
+        check(r.returncode == 7 and r.stdout == f"{word}|--game|/a b/c|", f"{script.name} starts the program: {r}")
+    for name, word in (("run", "run --bar"), ("play", "play"), ("prepare", "prepare"), ("support", "support")):
+        data = (tmp / "c-windows" / "scripts" / f"{name}.cmd").read_bytes()
+        check(data.startswith(f'@"%~dp0..\\tools\\vekta.exe" {word} %*'.encode()) and
+              b"\n" not in data.replace(b"\r\n", b""), f"{name}.cmd starts the program: {data!r}")
+    check(b"release" not in cg_win_pth(tmp / "c-windows"), "--cli windows: the ._pth names no folder without a module")
+    # the program's words and tools (toolkit/src/main.rs): the scripts use words it has, and every tool of its table
+    # is left out of the package, unless the package never had it
+    rs = (ROOT / "toolkit" / "src" / "main.rs").read_text()
+    words = set(re.findall(r'^    \("([a-z-]+)", "[a-z]+", &\[', rs, re.M))
+    check({"run", "play", "prepare", "support"} <= words, f"main.rs has the scripts' words: {sorted(words)}")
+    table = set(re.findall(r'\("[a-z0-9-]+", "(tools/[\w/.-]+\.py)"', rs))
+    check(len(table) > 15 and table <= ap.CLI_REPLACES, f"every tool of main.rs's table is replaced: "
+          f"{sorted(table - ap.CLI_REPLACES)}")
+    # the licence file is the one of the crates in Cargo.lock (toolkit/licences.py writes it)
+    lock = set(re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"', (ROOT / "toolkit" / "Cargo.lock").read_text()))
+    named = set(re.findall(r"^  (\S+) (\d\S*): ", (ROOT / "licenses" / "Rust-crates-LICENSES.txt").read_text(), re.M))
+    check(len(named) > 30 and named <= lock, "licenses/Rust-crates-LICENSES.txt has Cargo.lock's versions (else run "
+          f"toolkit/licences.py): {sorted(named - lock)}")
 
     # refusals
     bad = tmp / "bad"

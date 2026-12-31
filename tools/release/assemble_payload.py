@@ -4,6 +4,7 @@ with an allowlist, a scrub and a manifest:
 
     tools/release/assemble_payload.py --out DIR [--replace] [--zip FILE] [--cache DIR] [--repo DIR]
     tools/release/assemble_payload.py --dry-run [--cache DIR] [--repo DIR]
+    ... --cli PROGRAM      the package with toolkit/'s program `vekta` in place of the Python tools (see CLI_PLACE)
 
 The payload keeps the repository's own layout, so tools/kzbuild.py and tools/release/firstrun.py run in it as they
 run in a clone (the player's files, the lift and the build go to its work/ like in a clone):
@@ -53,6 +54,7 @@ the scrub and the manifest are theirs. Exit 0 = ok, 1 = refused or a source is m
 only.
 """
 import argparse
+import ast
 import fnmatch
 import gzip
 import lzma
@@ -61,6 +63,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -123,7 +126,7 @@ RULES = [
     ("LICENSE", "LICENSE", "file", {}),
     ("NOTICE.md", "NOTICE.md", "file", {}),
     ("README.md", "README.md", "file", {}),
-    ("licenses", "licenses", "tree", {}),
+    ("licenses", "licenses", "tree", {"exclude": ["Rust-crates-*"]}),   # those go with --cli's program (RULES_CLI)
     ("assets/icon.svg", "assets/icon.svg", "file", {}),
     ("docs/GETTING-FILES.md", "docs/GETTING-FILES.md", "file", {}),
     ("docs/BUILDING.md", "docs/BUILDING.md", "file", {}),
@@ -155,6 +158,46 @@ RULES_LINUX = [
     ("installer/linux/support.sh", "scripts/support.sh", "file", {}),
     ("tools/ffx/ffx_linux_compat.h", "tools/ffx/ffx_linux_compat.h", "file", {}),
 ]
+# --cli PROGRAM (toolkit/, experiment X5): the package carries the program `vekta` in place of the Python tools it is a
+# port of. On Linux it is the top's project-vekta itself; on Windows it is in tools/, because Project Vekta.exe is the
+# one startable file at the top, and the setup's [InstallDelete] already replaces tools/ whole on an update.
+CLI_PLACE = {"windows": "tools/vekta.exe", "linux": "project-vekta"}
+RULES_CLI = [("licenses/Rust-crates-LICENSES.txt", "licenses/Rust-crates-LICENSES.txt", "file", {})]
+# The repository's scripts the program replaces: left out. Every script of the rules above is here, in CLI_UNUSED, in
+# CLI_KEEPS or in CLI_SCRIPTS; one that is in none of them refuses the payload (a new tool that nobody ported).
+CLI_REPLACES = {
+    "tools/kzbuild.py", "tools/check-game-files.py", "tools/psarc_ls.py", "tools/edition_map.py",
+    *(f"tools/release/{n}.py" for n in (
+        "firstrun", "launch", "rpcs3_import", "rpcs3_locate", "rpcs3_disc", "intake", "oneq", "console_feed",
+        "version_check", "support", "sessions", "symbols", "precheck", "install_record", "fetch_toolchain",
+        "https_open", "build_win_deps", "build_linux_deps")),
+    "tools/env.sh", "tools/play.sh"}   # `vekta play` starts the game with play.sh's settings
+# a test of the achievements SDK, which nothing in the package starts (its licence allows a copy with parts left out)
+CLI_UNUSED = {"third_party/rl_achievements/sdk/tests/fake_launcher.py"}
+CLI_KEEPS = {
+    "tools/extract_spu_modules.py",       # the lift's own step beside ps3recomp's (`vekta kzbuild lift`)
+    # toolchain.json's FFmpeg entries name it, and `vekta fetch-toolchain` too refuses them without it
+    "tools/release/build_ffmpeg.py"}
+# scripts/ keeps the names players, the docs and recomplauncher.json know, as one line each: the program's word
+# (toolkit/src/main.rs, ALIASES). {script: (Windows, Linux)}
+CLI_SCRIPTS = {
+    # the console window of a double click stays open for the result, as with the .cmd files of installer/
+    "run": ('@"%~dp0..\\tools\\vekta.exe" run --bar %*\r\n@set "RC=%ERRORLEVEL%"\r\n@pause\r\n@exit /b %RC%\r\n',
+            'exec env KZ_LINUX_TOOLCHAIN=pinned "$(dirname "$(readlink -f "$0")")/../project-vekta" run --bar "$@"\n'),
+    "play": ('@"%~dp0..\\tools\\vekta.exe" play %* || pause\r\n',
+             'exec "$(dirname "$(readlink -f "$0")")/../project-vekta" play "$@"\n'),
+    "prepare": ('@"%~dp0..\\tools\\vekta.exe" prepare %*\r\n',
+                'exec "$(dirname "$(readlink -f "$0")")/../project-vekta" prepare "$@"\n'),
+    "support": ('@"%~dp0..\\tools\\vekta.exe" support %*\r\n@pause\r\n',
+                'exec "$(dirname "$(readlink -f "$0")")/../project-vekta" support "$@"\n')}
+# What still runs with Python in that package, by its file in the patched ps3recomp's tools/: the lift
+# (`vekta kzbuild lift`) and the NID table of port/kz1hd/CMakeLists.txt; on Linux also ps3recomp's own boot smoke
+# target, which check_linux_folder.sh builds in the packed folder. The modules these import, and the scripts they start,
+# come with them (python_reach); ps3recomp's other scripts (its tests, its analysis tools) are left out.
+CLI_LIFT = ["ppu_loader.py", "find_functions.py", "ppu_lifter.py", "ppu_regcache.py", "extract_spu_images.py",
+            "lift_jobmods.py", "build_spu_workloads.py"]
+CLI_PYTHON = {"windows": [*CLI_LIFT, "gen_hle_nids.py"], "linux": [*CLI_LIFT, "gen_hle_nids.py", "make_smoke_elf.py"]}
+SCRIPT_ENDS = (".py", ".sh", ".cmd", ".bat", ".ps1")
 GAME_NAMES = ["EBOOT.*", "PARAM.SFO", "*.psarc", "*.elf", "*.self", "*.sprx", "*.prx", "*.edat", "*.sdat", "*.pkg",
               "*.rap", "*.pup", "*.trp", "*.pic"]
 MAGICS = [b"SCE\0", b"PSAR", b"\x7fELF", b"\0PSF", b"NPD\0", b"RTTIBin"]
@@ -362,11 +405,11 @@ def pth_name(files):
     return found[0]
 
 
-def pth_text(src):
+def pth_text(src, extra=PTH_EXTRA):
     with open(src, encoding="utf-8") as f:
         lines = [ln.rstrip("\r\n") for ln in f]
     keep = [ln for ln in lines if ln.strip() and not ln.startswith("#")]
-    return "\r\n".join(keep + PTH_EXTRA) + "\r\n"
+    return "\r\n".join([*keep, *extra]) + "\r\n"
 
 
 def sha256(path):
@@ -423,6 +466,67 @@ def startable(rel, src, platform):
     return head[:3] == b"#!/" or head == b"\x7fELF"
 
 
+def python_reach(folder, roots):
+    """The scripts of folder that the roots reach: the modules they import, at the top or inside a function, and the
+    ones they start by name (a "spu_lifter.py" in their text), and so on from there."""
+    seen, todo = set(), list(roots)
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path):
+            raise Refused(f"missing: {name} (the lift needs it) in {folder}")
+        seen.add(name)
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read(), path)
+        names = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                names |= {a.name.split(".")[0] + ".py" for a in n.names}
+            elif isinstance(n, ast.ImportFrom) and n.module:
+                names.add(n.module.split(".")[0] + ".py")
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str) and re.fullmatch(r"\w+\.py", n.value):
+                names.add(n.value)
+        todo += [x for x in names if os.path.isfile(os.path.join(folder, x))]
+    return seen
+
+
+def cli_problem(path, platform):
+    """Why this file is not the program for the platform (x86-64), or None."""
+    with open(path, "rb") as f:
+        head = f.read(4096)
+    if platform == "linux":
+        ok = head[:4] == b"\x7fELF" and head[4:5] == b"\2" and head[18:20] == struct.pack("<H", 62)
+    else:
+        at = struct.unpack_from("<I", head, 60)[0] if head[:2] == b"MZ" and len(head) >= 64 else len(head)
+        ok = head[at:at + 6] == b"PE\0\0" + struct.pack("<H", 0x8664)
+    return None if ok else f"--cli {path}: not a{'n x86-64 Linux' if platform == 'linux' else ' 64-bit Windows'} program"
+
+
+def with_cli(files, repo, cli, platform):
+    """The package's files with the program in place of the Python tools: (files, generated {path: bytes})."""
+    if not os.path.isfile(cli):
+        raise Refused(f"no program at {cli} (toolkit/README.md)")
+    if why := cli_problem(cli, platform):
+        raise Refused(why)
+    tools = TOOLKIT + "/tools/"
+    keep = CLI_KEEPS | {tools + n for n in python_reach(os.path.join(repo, *tools.split("/")), CLI_PYTHON[platform])}
+    end = ".sh" if platform == "linux" else ".cmd"
+    gen = {f"scripts/{n}{end}": (("#!/bin/sh\n" if platform == "linux" else "") + lines[platform == "linux"]).encode()
+           for n, lines in CLI_SCRIPTS.items()}
+    out, unknown = {}, []
+    for rel, src in files.items():
+        if rel in keep or not (rel.endswith(SCRIPT_ENDS) or rel == "project-vekta"):
+            out[rel] = src
+        elif not (rel in CLI_REPLACES | CLI_UNUSED or rel in gen or rel == "project-vekta" or rel.startswith(TOOLKIT + "/")):
+            unknown.append(rel)
+    if unknown:
+        raise Refused("--cli: neither replaced by the program nor kept (CLI_REPLACES, CLI_UNUSED, CLI_KEEPS): " + ", ".join(unknown))
+    out[CLI_PLACE[platform]] = cli
+    return out, gen
+
+
 def layout_problems(files, platform, need_entry=True):
     """[problem] for the folder's top level: no startable file but ENTRY (and ENTRY there, when need_entry)."""
     top = sorted(rel for rel, src in files.items() if "/" not in rel and startable(rel, src, platform))
@@ -433,15 +537,19 @@ def layout_problems(files, platform, need_entry=True):
     return out
 
 
-def plan(repo, cache, launcher=None, platform="windows"):
+def plan(repo, cache, launcher=None, platform="windows", cli=None):
     """(files {payload path: source}, generated {payload path: bytes}, manifest)."""
     patchset = check_toolkit(repo)
-    files = collect(repo, RULES + (RULES_LINUX if platform == "linux" else RULES_WINDOWS))
+    files = collect(repo, RULES + (RULES_LINUX if platform == "linux" else RULES_WINDOWS) + (RULES_CLI if cli else []))
+    gen = {}
+    if cli:
+        files, gen = with_cli(files, repo, cli, platform)
     if launcher:
         if not os.path.isfile(launcher):
             raise Refused(f"no launcher at {launcher} (tools/release/build_launcher.py)")
         files["Project Vekta.exe"] = launcher
-    problems = [f"{rel}: {why}" for rel, src in sorted(files.items()) if (why := scrub(rel, src))]
+    problems = [f"{rel}: {why}" for rel, src in sorted(files.items())
+                if (why := scrub(rel, src, elf_ok=bool(cli) and platform == "linux" and rel == CLI_PLACE["linux"]))]
     # the Windows folder gets its launcher only with --launcher (the tests and dry runs go without)
     problems += layout_problems(files, platform, need_entry=platform == "linux" or bool(launcher))
     m = fetch_toolchain.load(os.path.join(repo, "tools", "release", "toolchain.json"))
@@ -455,10 +563,10 @@ def plan(repo, cache, launcher=None, platform="windows"):
     if problems:
         raise Refused("scrub:\n  " + "\n  ".join(problems))
     files.update(tfiles)
-    gen = {}
     if platform == "windows":
         pth = pth_name(files)
-        gen[pth] = pth_text(files.pop(pth)).encode()
+        # with the program, no module is left in tools/release/ to import
+        gen[pth] = pth_text(files.pop(pth), PTH_EXTRA[::2] if cli else PTH_EXTRA).encode()
     gen[f"{CACHE}/fetched.json"] = (json.dumps(done, indent=1, sort_keys=True) + "\n").encode()
     # what a launcher such as RecompLauncher reads at the folder's top (recomplauncher.py: one source)
     gen["recomplauncher.json"] = recomplauncher.text(recomplauncher.build(repo)).encode()
@@ -493,6 +601,9 @@ def write_payload(out, files, gen, manifest, replace):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with open(dst, "wb") as f:
             f.write(data)
+    # --cli's program and one-line scripts must run, however the program got here (an artifact store drops the bit)
+    for rel in [r for r in gen if r.endswith(".sh")] + [r for r in files if r == CLI_PLACE["linux"]]:
+        os.chmod(os.path.join(out, *rel.split("/")), 0o755)
     with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, indent=1)
         f.write("\n")
@@ -558,6 +669,8 @@ def main(argv=None):
                     help="the Windows folder (default) or the Linux one (the pinned Zig toolchain, run.sh, play.sh)")
     ap.add_argument("--tar", help="also write the folder as a .tar.xz (or .tar.gz) with its execute bits (the Linux "
                                   "folder)")
+    ap.add_argument("--cli", metavar="PROGRAM", help="toolkit/'s program, built for the platform, in place of the "
+                                                    "Python tools (toolkit/README.md)")
     ap.add_argument("--dry-run", action="store_true", help="check and list, write nothing")
     a = ap.parse_args(argv)
     if not a.out and not a.dry_run:
@@ -568,7 +681,7 @@ def main(argv=None):
             raise Refused("--launcher and --zip are for the Windows folder (the Linux one ships as --tar)")
         if a.tar and not a.tar.lower().endswith(TAR_XZ + TAR_GZ):
             raise Refused(f"--tar {a.tar}: the name must end in .tar.xz or .tar.gz (it says how the tar is packed)")
-        files, gen, manifest = plan(a.repo, cache, a.launcher, a.platform)
+        files, gen, manifest = plan(a.repo, cache, a.launcher, a.platform, a.cli)
         if a.dry_run:
             print(f"payload ok: {manifest['count']} files, {manifest['bytes'] / 1e6:.1f} MB "
                   f"(version {manifest['version']}, patch set {manifest['patchset']})")

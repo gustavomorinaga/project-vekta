@@ -46,6 +46,41 @@ which is (c) Sony Interactive Entertainment and is not part of this repository.
 | rcheevos | RetroAchievements.org | MIT ([licenses/rcheevos-LICENSE.txt](licenses/rcheevos-LICENSE.txt)) | bundled in the SDK (`third_party/rl_achievements/sdk/third_party/rcheevos`, its VERSION eea6461f), compiled with it; the port loads no memory rules |
 | cJSON | Dave Gamble and cJSON contributors | MIT ([licenses/cJSON-LICENSE.txt](licenses/cJSON-LICENSE.txt)) | bundled in the SDK (`third_party/rl_achievements/sdk/third_party/cjson`, 1.7), the channel's JSON |
 
+## Rust crates in the program `vekta` (`toolkit/`)
+
+Compiled into `vekta` (`toolkit/README.md`), which a release folder carries only when it is assembled with
+`assemble_payload.py --cli`. Exact versions and the licence texts, which go with the program:
+[licenses/Rust-crates-LICENSES.txt](licenses/Rust-crates-LICENSES.txt), written and checked by `toolkit/licences.py`.
+Each crate is on <https://crates.io> under its name. None is changed.
+
+| Crates | Author | Licence | What was used |
+|---|---|---|---|
+| `rustls`, `rustls-native-certs`, `rustls-pki-types` | Joseph Birr-Pixton, Dirkjan Ochtman and the rustls contributors | MIT (also Apache-2.0; the first two also ISC) | TLS for the downloads, checked against the certificates the system trusts |
+| `aws-lc-rs`, `aws-lc-sys` | Amazon Web Services; AWS-LC also holds code of BoringSSL (Google), OpenSSL, fiat-crypto, s2n-bignum and others | ISC, Apache-2.0, MIT and BSD-3-Clause, each for its part | the cryptography under rustls (AWS-LC, compiled in) |
+| `rustls-webpki`, `untrusted` | Brian Smith and the rustls contributors | ISC | checking the servers' certificates |
+| `webpki-roots` | the rustls contributors, from Mozilla's list of certificate authorities | CDLA-Permissive-2.0 (a data licence; its text goes with the data) | comes with ureq; the port asks the system's certificates instead |
+| `subtle` | Isis Agora Lovecruft, Henry de Valence | BSD-3-Clause | comparisons in constant time, for rustls |
+| `ureq`, `ureq-proto`, `utf8-zero` | Martin Algesten; Simon Sapin | MIT (also Apache-2.0) | the HTTPS requests |
+| `http`, `httparse`, `bytes`, `base64`, `percent-encoding` | the http-rs authors, Sean McArthur, Carl Lerche, Alice Maz, Marshall Pierce, the rust-url developers | MIT (all but `bytes` also Apache-2.0) | HTTP messages and addresses, for ureq |
+| `schannel` | steffengy and Steven Fackler | MIT | reads the certificates Windows trusts (Windows only) |
+| `openssl-probe` | Alex Crichton | MIT (also Apache-2.0) | finds the certificates of a Linux system (Linux only) |
+| `zip`, `typed-path`, `crc32fast`, `constant_time_eq` | Mathijs van de Nes and the zip2 contributors; Chip Senkbeil; Sam Rijs, Alex Crichton; Cesar Eduardo Barros | MIT (`constant_time_eq`: MIT-0) | zip files: the toolchain's, the support package |
+| `tar`, `filetime` | the tar-rs contributors, Alex Crichton | MIT (also Apache-2.0) | unpacks the toolchain's tar files |
+| `flate2` | Alex Crichton and its contributors | MIT (also Apache-2.0) | gzip and deflate |
+| `zlib-rs` | Trifecta Tech Foundation | Zlib | the deflate under flate2 |
+| `lzma-rust2` | its contributors (<https://github.com/hasenbanck/lzma-rust2>) | Apache-2.0 | unpacks `.tar.xz` |
+| `sha2`, `digest`, `block-buffer`, `crypto-common`, `hybrid-array`, `const-oid`, `cpufeatures`, `zeroize` | the RustCrypto Project Developers | MIT (also Apache-2.0) | SHA-256 of the player's files and of every download |
+| `typenum` | Paho Lurie-Gregg | MIT (also Apache-2.0) | numbers as types, for sha2 |
+| `serde_json`, `serde_core`, `itoa`, `zmij` | David Tolnay, Erick Tryzelaar and the serde contributors | MIT (all but `zmij` also Apache-2.0) | JSON |
+| `indexmap`, `equivalent`, `hashbrown` | the indexmap developers, Amanieu d'Antras | MIT (also Apache-2.0) | JSON objects that keep the order of their keys |
+| `foldhash` | Orson Peters | Zlib | the hash of those tables |
+| `regex-lite`, `memchr` | the Rust Project Developers, Andrew Gallant | MIT (also Apache-2.0; `memchr` also Unlicense) | text searches |
+| `libc`, `cfg-if`, `log`, `once_cell`, `getrandom` | the Rust Project Developers, Alex Crichton, Aleksey Kladov, the rust-random developers | MIT (also Apache-2.0) | the system's calls on Linux, and small helpers of the crates above |
+| `windows-sys`, `windows-link` | Microsoft | MIT (also Apache-2.0) | the system's calls on Windows (Windows only) |
+| Rust's standard library | the Rust Project contributors | MIT (also Apache-2.0) | in every Rust program |
+| musl | Rich Felker and its contributors | MIT | the C library inside the Linux program |
+| MinGW-w64 runtime | the mingw-w64 project | its own permissive licences (Zope, BSD and MIT-style parts; the LGPL its text names is for headers taken from Wine, which the program does not use) | the C runtime's start code inside the Windows program |
+
 ## Sounds
 
 | Sound | Author | Licence | What was used |
