@@ -7,8 +7,9 @@
  * count and u16 index of its kerning pairs. Offset y counts from the top of the line.
  *
  * The letters come from the fonts of assets/Letters-*.ttf. What makes them match is measured on the game's own
- * letters: the height and the baseline on its H, the width on the mean advance of ten letters both have, and of the
- * weights the one whose ink on those ten is nearest. The new letters go below the picture's last row, which grows to
+ * letters: the height and the baseline on its H, the width on the mean advance of ten letters both have, the place
+ * between the neighbours on the middle of their ink (the game's letters sit right of the middle of their advance), and
+ * of the weights the one whose ink on those ten is nearest. The new letters go below the picture's last row, which grows to
  * the next power of two when they need it. No record or pixel the game has is changed, but for the records of the
  * bytes kDrawn takes.
  */
@@ -43,7 +44,8 @@ struct Font {
     Record at(unsigned c) const { return read(rec + c * kRecord); }
 };
 
-struct Style { int weight = -1; float sx = 0, sy = 0; int base = 0; double ink = 0; };   /* base: rows from the line's top */
+/* base: the baseline from the line's top; shift: how much further right than ours the game's letters sit; both 1/128 pixel */
+struct Style { int weight = -1; float sx = 0, sy = 0; int base = 0; double ink = 0; int shift = 0; };
 
 struct Glyph { int x = 0, y = 0, w = 0, h = 0; std::vector<uint8_t> px; };
 
@@ -68,17 +70,26 @@ inline double ink(const std::vector<uint8_t>& px)
     return s;
 }
 
+/* Where the middle of the ink is, from the left edge, in pixels. */
+inline double middle(const uint8_t* px, int stride, int w, int h)
+{
+    double s = 0, at = 0;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const double v = px[(size_t)y * stride + x]; s += v; at += v * (x + 0.5); }
+    return s > 0 ? at / s : 0;
+}
+
 /* How letters of `fonts` have to be drawn to look like the ones of f; weight -1 when f is not a font as above. */
 inline Style match(const Font& f, const std::vector<stbtt_fontinfo>& fonts)
 {
     Style best;
     static const char kBoth[] = "HOEnoaetpr";
     if (f.w <= 0 || f.h <= 0 || f.px.size() != (size_t)f.w * f.h) return best;
-    double adv = 0, game_ink = 0;
+    double adv = 0, game_ink = 0, game_middle = 0;
     for (const char* c = kBoth; *c; c++) {
         const Record r = f.at((uint8_t)*c);
         if (r.u1 <= r.u0 || r.v1 <= r.v0 || r.u1 > f.w || r.v1 > f.h || r.adv <= 0) return best;
         adv += r.adv / 128.0;
+        game_middle += r.x / 128.0 + middle(f.px.data() + (size_t)r.v0 * f.w + r.u0, f.w, r.u1 - r.u0, r.v1 - r.v0);
         for (int y = r.v0; y < r.v1; y++) for (int x = r.u0; x < r.u1; x++) game_ink += f.px[(size_t)y * f.w + x];
     }
     /* the rows of the H more than half inked */
@@ -88,20 +99,27 @@ inline Style match(const Font& f, const std::vector<stbtt_fontinfo>& fonts)
         for (int x = H.u0; x < H.u1; x++)
             if (f.px[(size_t)y * f.w + x] >= 128) { if (top < 0) top = y; bottom = y + 1; }
     if (top < 0 || !(game_ink > 0)) return best;
-    const int base = (int)std::lround(H.y / 128.0) + bottom - H.v0;
+    const int base = H.y + (bottom - H.v0) * 128;
 
     double nearest = 0;
     for (size_t i = 0; i < fonts.size(); i++) {
         const stbtt_fontinfo& t = fonts[i];
         int x0, y0, x1, y1;
-        double units = 0, sum = 0;
+        double units = 0, sum = 0, mid = 0;
         if (!stbtt_GetCodepointBox(&t, 'H', &x0, &y0, &x1, &y1) || y1 <= 0) continue;
         for (const char* c = kBoth; *c; c++) { int a, l; stbtt_GetCodepointHMetrics(&t, *c, &a, &l); units += a; }
         if (!(units > 0)) continue;
         const float sy = (float)(bottom - top) / (float)y1, sx = (float)(adv / units);
-        for (const char* c = kBoth; *c; c++) sum += ink(draw(t, *c, sx, sy).px);
+        for (const char* c = kBoth; *c; c++) {
+            const Glyph g = draw(t, *c, sx, sy);
+            sum += ink(g.px);
+            mid += g.x + middle(g.px.data(), g.w, g.w, g.h);
+        }
         const double off = std::fabs(sum / game_ink - 1);
-        if (best.weight < 0 || off < nearest) { best = { (int)i, sx, sy, base, sum / game_ink }; nearest = off; }
+        if (best.weight < 0 || off < nearest) {
+            best = { (int)i, sx, sy, base, sum / game_ink, (int)std::lround((game_middle - mid) / (sizeof kBoth - 1) * 128) };
+            nearest = off;
+        }
     }
     return best;
 }
@@ -141,7 +159,7 @@ inline bool add(Font& f, const std::vector<stbtt_fontinfo>& fonts, Style* used =
     for (const Placed& p : all) {
         for (int y = 0; y < p.g.h; y++) std::copy_n(p.g.px.data() + (size_t)y * p.g.w, p.g.w, f.px.data() + (size_t)(p.v + y) * f.w + p.u);
         write(f.rec + p.byte * kRecord, { (uint16_t)p.u, (uint16_t)p.v, (uint16_t)(p.u + p.g.w), (uint16_t)(p.v + p.g.h),
-              (int16_t)(p.g.x * 128), (int16_t)((s.base + p.g.y) * 128), (int16_t)p.adv, 0, 0, 0 });
+              (int16_t)(p.g.x * 128 + s.shift), (int16_t)(s.base + p.g.y * 128), (int16_t)p.adv, 0, 0, 0 });
     }
     return true;
 }

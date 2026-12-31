@@ -45,7 +45,7 @@ static lg::Font made(const stbtt_fontinfo& t, float cap)
             if (u + g.w > f.w) { u = 0; v += high; high = 0; }
             for (int y = 0; y < g.h; y++) std::copy_n(g.px.data() + y * g.w, g.w, f.px.data() + (v + y) * f.w + u);
             r.u0 = (uint16_t)u; r.v0 = (uint16_t)v; r.u1 = (uint16_t)(u + g.w); r.v1 = (uint16_t)(v + g.h);
-            r.x = (int16_t)(g.x * 128); r.y = (int16_t)((20 + g.y) * 128);
+            r.x = (int16_t)(g.x * 128 + 300); r.y = (int16_t)((20 + g.y) * 128 + 40);   /* as the game's, right of the middle and between rows */
             u += g.w; high = std::max(high, g.h);
         }
         r.kern_first = 'A'; r.kern_count = 3; r.kern = 7;
@@ -80,7 +80,7 @@ static void eboot(const char* path, const std::vector<stbtt_fontinfo>& fonts)
         const int h = f.h;
         lg::Style s;
         check(lg::add(f, fonts, &s), "a font of the game takes the letters");
-        std::printf("0x%06x %dx%d -> %d, weight %d, width x%.2f, ink %.2f, baseline %d\n", a, f.w, h, f.h, s.weight, (double)(s.sx / s.sy), s.ink, s.base);
+        std::printf("0x%06x %dx%d -> %d, weight %d, width x%.2f, ink %.2f, baseline %.2f, shift %.2f\n", a, f.w, h, f.h, s.weight, (double)(s.sx / s.sy), s.ink, s.base / 128.0, s.shift / 128.0);
         check(s.ink > 0.8 && s.ink < 1.2, "the letters are as heavy as the game's");
     }
 }
@@ -132,7 +132,7 @@ int main(int argc, char** argv)
         lg::Style s;
         check(lg::add(f, fonts, &s), "the letters are added");
         check(s.weight == w, "the weight is found");
-        check(std::fabs(s.ink - 1) < 0.03 && std::fabs(s.sx / s.sy - 0.9) < 0.02 && s.base == 20, "size, width and baseline");
+        check(std::fabs(s.ink - 1) < 0.03 && std::fabs(s.sx / s.sy - 0.9) < 0.02 && s.base == 20 * 128 + 40 && std::abs(s.shift - 300) <= 13, "size, width, baseline and place");
         check(f.w == was.w && !(f.h & (f.h - 1)) && f.px.size() == (size_t)f.w * f.h, "the picture grew to a power of two");
         bool same = true;
         for (int c = 0; c < 256; c++) {
