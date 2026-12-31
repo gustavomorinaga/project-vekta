@@ -1008,7 +1008,8 @@ impl Ask<'_> {
         let child =
             |want: &str| join2(p, names.iter().rfind(|n| n.to_uppercase() == want).map_or(want, String::as_str));
         let up = dirname(p);
-        if loc::is_rpcs3(p) {
+        // a game folder can itself look like the RPCS3 it is in (a stray vfs.yml): not followed for ever
+        if loc::is_rpcs3(p) && depth < 8 {
             return self.rpcs3(p, depth);
         }
         if basename(p).to_uppercase() == "USRDIR" && isfile(&join2(&up, "PARAM.SFO")) {
@@ -1849,6 +1850,24 @@ mod tests {
         assert!(copy_first(&t.0, None) && !copy_first(&t.0, Some(&t.p("work"))));
         REMOVABLE.set(Some(false));
         assert!(!copy_first(&t.0, None));
+    }
+    /// A game folder with a vfs.yml that names the dev_hdd0 it is in: it is its own RPCS3's game, without end.
+    #[test]
+    fn an_rpcs3_inside_its_own_game() {
+        let t = Tmp::new();
+        let vfs = format!("/dev_hdd0/: {}/\n", t.p("r/dev_hdd0"));
+        t.write("r/config/vfs.yml", &vfs);
+        t.write("r/rpcs3.exe", "MZ");
+        let whole = identify(&t.p("r"), None, None);
+        for (n, b) in [("vfs.yml", vfs.as_bytes()), ("rpcs3.exe", b"MZ"), ("USRDIR/EBOOT.BIN", b"SCE\0")] {
+            t.write(&format!("r/dev_hdd0/game/BCES01743/{n}"), b);
+        }
+        t.write("r/dev_hdd0/game/BCES01743/USRDIR/data_ps3.psarc", "PSAR");
+        let sfo = crate::rpcs3_disc::tests::sfo(&[("TITLE_ID", imp::EU_DISC_TITLE)]);
+        t.write("r/dev_hdd0/game/BCES01743/PARAM.SFO", sfo);
+        let a = identify(&t.p("r"), None, None);
+        assert_ne!(a.text("message"), whole.text("message"));
+        assert_eq!(a.text("kind"), "disc-eu", "{a:?}");
     }
     #[test]
     fn a_licence_is_only_handed_on() {

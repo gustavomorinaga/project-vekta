@@ -143,8 +143,9 @@ fn run(argv: &[String]) -> std::io::Result<i32> {
         // what happened
         let _ = to.write_all(&key);
     }
-    key.fill(0);
-    drop(line);
+    crate::kzbuild::wipe(&mut key);
+    let mut line = line.into_bytes();
+    crate::kzbuild::wipe(&mut line);
     let rc = loop {
         if let Some(rc) = p.wait_timeout(std::time::Duration::from_millis(250))? {
             break rc;

@@ -513,8 +513,22 @@ fn cmd_vfs(e: &mut Env) -> Res<()> {
 /// nothing beyond the usual log is written while the process holds the key (these and any *_DUMP* or *_TRACE* switch).
 const DATA_DROP: [&str; 4] = ["KZ_PTRACER", "LD_RECORD", "KZ_CRASH_TEST", "KZ_KLIC_PIPE"];
 
+/// From here on no core dump of this program, nor of the game and RPCS3 it starts, is written: whichever crashes while it
+/// holds the key, the key stays out of the system's crash store (main.cpp does it for the game's part). Linux only.
+fn no_core_dumps() {
+    #[cfg(target_os = "linux")]
+    {
+        let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        // SAFETY: plain calls. The limit goes to what this program starts; the second is this program's own alone, for a
+        // crash handler that does not look at the limit
+        unsafe {
+            libc::setrlimit(libc::RLIMIT_CORE, &none);
+            libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
+        }
+    }
+}
 /// Overwrites bytes that held the key, in a way the compiler does not leave out.
-fn wipe(b: &mut [u8]) {
+pub fn wipe(b: &mut [u8]) {
     for x in b {
         // SAFETY: a valid byte of the slice
         unsafe { std::ptr::write_volatile(x, 0) };
@@ -655,17 +669,22 @@ struct Sent {
     rc: Option<i32>,
     timed_out: bool,
 }
+/// secs from now, at most 30 years: a time no clock can hold would be a panic with the game left running.
+fn wait_until(secs: u64) -> Instant {
+    Instant::now() + Duration::from_secs(secs.min(1_000_000_000))
+}
 /// Starts the game in its prepare mode (main.cpp, KZ_KLIC_PIPE) with the write end of a new pipe, and reads what it
 /// sends. This process keeps none of that end. The game is stopped after secs without a record, and 10 s after one. On
 /// Windows it is in a job that ends it when this process ends, even when the setup's stop button ends this process
 /// outright.
 fn klic_from_game(argv: &[String], cwd: &str, env: Env, log: &str, secs: u64) -> Res<Sent> {
+    no_core_dumps();
     let (r, w) = io::pipe()?;
     let f = File::create(log).at(log)?;
     let mut game = Game::start(argv, cwd, env, f, w).at(&argv[0])?;
     let (tx, rx) = channel();
     std::thread::spawn(move || tx.send(Record::read(r)));
-    let end = Instant::now() + Duration::from_secs(secs);
+    let end = wait_until(secs);
     let stopped = |game: &mut Game| {
         game.kill();
         Err(Error::new("SystemExit", "130"))
@@ -1273,6 +1292,13 @@ mod tests {
         let dropped = |k: &String| k.ends_with("_X") || k == "LD_RECORD" || k == "KZ_PTRACER";
         let seen: Vec<String> = std::env::vars().map(|v| v.0).filter(dropped).collect();
         println!("switches: {seen:?}");
+        #[cfg(unix)]
+        {
+            let mut l = libc::rlimit { rlim_cur: 1, rlim_max: 1 };
+            // SAFETY: fills the struct
+            unsafe { libc::getrlimit(libc::RLIMIT_CORE, &mut l) };
+            println!("core dumps: {} {}", l.rlim_cur, l.rlim_max);
+        }
         let k = std::env::var("MADE_UP").unwrap();
         let k: Vec<u8> = (0..16).map(|i| u8::from_str_radix(&k[2 * i..2 * i + 2], 16).unwrap()).collect();
         let sent = match mode.as_str() {
@@ -1327,6 +1353,8 @@ mod tests {
         let sent = game("ok");
         assert!((sent.rc, sent.timed_out) == (Some(0), false));
         assert!(sent.record.key().is_some_and(|k| k.0 == key));
+        // any number of seconds is a time to wait, not a panic with the game left running
+        assert!(!wait_until(u64::MAX).saturating_duration_since(Instant::now()).is_zero());
         for (mode, n) in [("none", 0), ("short", 19), ("long", 21)] {
             let sent = game(mode);
             assert!(sent.record.key().is_none());
@@ -1342,6 +1370,7 @@ mod tests {
         assert!(sent.timed_out && sent.record.0.is_empty() && start.elapsed() < Duration::from_secs(20));
         let text = read_text(&log).unwrap();
         assert!(text.contains("switches: []") && !text.to_uppercase().contains(&key), "the game's log");
+        assert!(cfg!(windows) || text.contains("core dumps: 0 0"), "{text}");
         assert_eq!(getsize(&leak).unwrap(), 0, "the game had a file that is not its own");
         rmtree(&d);
     }

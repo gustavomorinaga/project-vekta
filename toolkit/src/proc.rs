@@ -473,7 +473,8 @@ pub fn code_text(rc: i32) -> String {
     if py::WINDOWS { (rc as u32).to_string() } else { rc.to_string() }
 }
 
-/// shutil.which(name) on this program's PATH.
+/// shutil.which(name) on this program's PATH, but never from the current folder: on Windows Python looks there first,
+/// and a 7z.exe or git.exe lying in Downloads would run.
 pub fn which(name: &str) -> Option<String> {
     which_in(name, &getenv("PATH"))
 }
@@ -489,11 +490,8 @@ pub fn which_in(name: &str, path: &str) -> Option<String> {
     if name.contains('/') || (py::WINDOWS && name.contains('\\')) {
         return exts.iter().map(|e| format!("{name}{e}")).find(|p| executable(p));
     }
-    let mut dirs: Vec<&str> = path.split(if py::WINDOWS { ';' } else { ':' }).filter(|d| !d.is_empty()).collect();
-    if py::WINDOWS {
-        dirs.insert(0, ".");
-    }
-    dirs.iter().flat_map(|d| exts.iter().map(move |e| py::join2(d, &format!("{name}{e}")))).find(|p| executable(p))
+    let dirs = path.split(if py::WINDOWS { ';' } else { ':' }).filter(|d| !d.is_empty());
+    dirs.flat_map(|d| exts.iter().map(move |e| py::join2(d, &format!("{name}{e}")))).find(|p| executable(p))
 }
 /// A file this user may run (os.access(p, X_OK)).
 pub fn executable(p: &str) -> bool {
@@ -594,5 +592,14 @@ mod tests {
         // the pipe's last writer is gone: nothing of the tree is left
         out.read_to_end(&mut vec![]).unwrap();
         assert!(t.elapsed() < Duration::from_secs(10), "{seen}");
+    }
+    #[test]
+    fn not_from_the_current_folder() {
+        // shutil.which looks in it first on Windows: a 7z.exe in Downloads would run
+        let n = format!("vekta-which-{}.exe", std::process::id());
+        std::fs::write(&n, "MZ").unwrap();
+        let (bare, whole) = (which_in(&n, ""), which_in(&n.replace(".exe", ""), "/no/such/folder"));
+        std::fs::remove_file(&n).unwrap();
+        assert_eq!((bare, whole), (None, None));
     }
 }

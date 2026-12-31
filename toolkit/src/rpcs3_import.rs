@@ -30,6 +30,7 @@
 //! drops those two for its titles. The `--decrypt` route (copies, redirected settings, null stdin, watchdog, judged by
 //! hash) follows Soulbrandt's docs/90 (JonathanDC64, MIT); the code is written here.
 use crate::args::Spec;
+use crate::kzbuild::wipe;
 use crate::proc::{Cmd, Env, In, Out, Proc, code_text, which};
 use crate::py::*;
 use crate::rpcs3_locate as loc;
@@ -634,15 +635,17 @@ impl Pump {
     fn start(from: impl Read + Send + 'static, mut log: File, key: &str) -> Pump {
         let (tx, ended) = mpsc::channel::<()>();
         let quit = Arc::new(AtomicBool::new(false));
-        let (key, stop) = (key.to_string(), quit.clone());
+        let (mut key, stop) = (key.to_string().into_bytes(), quit.clone());
         std::thread::spawn(move || {
             let _tx = tx; // dropped at the end: the receiver sees it
             let mut from = BufReader::new(from);
             let mut line = vec![];
             while from.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) && !stop.load(Ordering::SeqCst) {
-                let _ = log.write_all(redact_key(&String::from_utf8_lossy(&line), &key).as_bytes());
+                let hex = std::str::from_utf8(&key).unwrap_or_default();
+                let _ = log.write_all(redact_key(&String::from_utf8_lossy(&line), hex).as_bytes());
                 line.clear();
             }
+            wipe(&mut key);
         });
         Pump { ended, quit }
     }
@@ -661,7 +664,7 @@ fn feed(p: &mut Proc, key: &str) {
         line.extend_from_slice(key.as_bytes());
         line.push(b'\n');
         let _ = to.write_all(&line); // RPCS3 already gone (a broken pipe): judged by its result like any other run
-        line.fill(0);
+        wipe(&mut line);
     }
 }
 /// What runs console_feed.rs. The unit tests are not this program: VEKTA_BIN names it for them.

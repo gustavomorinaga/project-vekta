@@ -251,12 +251,10 @@ pub fn download(url: &str, dest: &str) -> Res<String> {
 /// The member's path inside the tree, or None when it would leave it.
 fn safe_rel(name: &str) -> Option<String> {
     let p = name.replace('\\', "/");
-    let b = p.as_bytes();
-    if p.starts_with('/') || (b.len() > 1 && b[0].is_ascii_alphabetic() && b[1] == b':') {
-        return None;
-    }
     let parts: Vec<&str> = p.split('/').filter(|x| !x.is_empty() && *x != ".").collect();
-    (!parts.contains(&"..")).then(|| parts.join("/"))
+    // a drive further on is first once strip took the top folder away
+    let drive = |x: &&str| matches!(x.as_bytes(), [c, b':', ..] if c.is_ascii_alphabetic());
+    (!p.starts_with('/') && !parts.contains(&"..") && !parts.iter().any(drive)).then(|| parts.join("/"))
 }
 fn strip(rel: &str, top: bool) -> &str {
     if top { rel.split_once('/').map_or("", |p| p.1) } else { rel }
@@ -848,6 +846,7 @@ mod tests {
             ("zip", zipped(&[("/abs/x", b"x", 0o644)]), "unsafe member '/abs/x'"),
             ("zip", zipped(&[("../../evil", b"x", 0o644)]), "unsafe member '../../evil'"),
             ("zip", zipped(&[("C:/evil", b"x", 0o644)]), "unsafe member 'C:/evil'"),
+            ("zip", zipped(&[("p/C:/evil", b"x", 0o644)]), "unsafe member 'p/C:/evil'"),
             ("tar.gz", gz(&tarred(&[M::File("p/../../x", b"x", 0o644)])), "unsafe member 'p/../../x'"),
             ("tar.gz", gz(&tarred(&[M::Sym("p/l", "../../../etc/passwd")])), "link 'p/l' leaves the tree"),
             ("tar.gz", gz(&tarred(&[M::Sym("p/l", "/etc/passwd")])), "link 'p/l' leaves the tree"),

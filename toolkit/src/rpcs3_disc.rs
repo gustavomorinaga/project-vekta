@@ -395,8 +395,9 @@ fn last_line(data: &[u8]) -> String {
     let l = splitlines(&t).into_iter().map(str::trim).rfind(|x| !x.is_empty()).unwrap_or("");
     l.chars().take(200).collect()
 }
-/// RPCS3's Windows build is a solid .7z (LZMA2, BCJ2): each command of tools is tried until rpcs3.exe is there. Each
-/// try is logged (the program, its exit code and its last error line, paths redacted).
+/// RPCS3's Windows build is a solid .7z (LZMA2, BCJ2): each command of tools is tried until one ends well and rpcs3.exe
+/// is there (with a full disk it can be, without its DLLs). Each try is logged (the program, its exit code and its last
+/// error line, paths redacted).
 fn unpack_7z(dest: &str, tools: &[Vec<String>], log: Log) -> Res<bool> {
     for argv in tools {
         interrupted()?;
@@ -415,7 +416,7 @@ fn unpack_7z(dest: &str, tools: &[Vec<String>], log: Log) -> Res<bool> {
                 continue;
             }
         };
-        if isfile(&join2(dest, "rpcs3.exe")) {
+        if rc == 0 && isfile(&join2(dest, "rpcs3.exe")) {
             log(&format!("rpcs3: unpacked with {who}"));
             return Ok(true);
         }
@@ -453,7 +454,12 @@ impl Source<'_> {
     fn have(&self, work: &str) -> Option<Vec<String>> {
         let name = if self.windows { "rpcs3.exe" } else { self.pin.0.rsplit('/').next().unwrap_or("") };
         let exe = join2(&self.dir(work), name);
-        isfile(&exe).then(|| vec![exe])
+        (isfile(&exe) && !exists(&self.unpacking(work))).then(|| vec![exe])
+    }
+    /// There while the .7z is unpacked: what an earlier run left half-way is not taken for a whole RPCS3 (rpcs3.exe can
+    /// be there before its DLLs).
+    fn unpacking(&self, work: &str) -> String {
+        self.dir(work) + ".unpacking"
     }
     /// The pinned 7zr.exe in work/toolchain-cache/7zr/<version>/, downloaded when it is not there yet and checked by
     /// size and SHA-256 (a wrong one is deleted).
@@ -509,6 +515,8 @@ impl Source<'_> {
             return Ok(Err("bad_download"));
         }
         if self.windows {
+            let half = self.unpacking(work);
+            fs::write(&half, "").at(&half)?;
             let mut ok = unpack(&dl, &d, None, log)?;
             if !ok {
                 // Neither Windows' tar nor an installed 7-Zip: 7-Zip's own pinned 7zr.exe (#202)
@@ -520,6 +528,9 @@ impl Source<'_> {
             fs::remove_file(&dl).at(&dl)?;
             if !ok {
                 rmtree(&d);
+            }
+            fs::remove_file(&half).at(&half)?;
+            if !ok {
                 return Ok(Err("unpack"));
             }
         } else {
@@ -1098,6 +1109,10 @@ pub mod tests {
         assert!(!exists(&t.p("work/toolchain-cache/rpcs3/rpcs3.7z")));
         rmtree(&t.p("work/toolchain-cache/rpcs3"));
         assert_eq!(fetched(&t, true, Some(b"archive"), None).got.len(), 1, "a good 7zr.exe is kept");
+        // ended while it was unpacked (the setup's stop button, a power cut): rpcs3.exe is there, its DLLs are not
+        t.write("work/toolchain-cache/rpcs3/test.unpacking", "");
+        assert_eq!(fetched(&t, true, Some(b"archive"), None).got, ["https://x/rpcs3.7z"]);
+        assert_eq!(fetched(&t, true, Some(b"archive"), None).got.len(), 0, "whole again");
     }
     #[test]
     fn seven_zip() {
@@ -1220,6 +1235,9 @@ esac
             assert_eq!(said[0], "rpcs3: unpack: no-tar.exe is not there");
             assert!(said[1].ends_with("failed (exit 2): ERROR: Unsupported Method : a.7z"), "{said:?}");
             assert_eq!(unpack_7z(&dest, &[sh(&bad)], &mut |_| {}), Ok(false));
+            // a full disk: rpcs3.exe came out, what follows it did not
+            let full = t.write("full.sh", "touch \"$1/rpcs3.exe\"\necho 'Write error' >&2\nexit 1\n");
+            assert_eq!(unpack_7z(&dest, &[sh(&full)], &mut |_| {}), Ok(false));
         }
     }
 }

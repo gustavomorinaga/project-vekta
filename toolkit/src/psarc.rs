@@ -76,7 +76,8 @@ pub fn extract_matching(psarc: &str, outdir: &str, subs: &[&str], each: &mut dyn
             continue;
         }
         let rel = nm.trim_start_matches('/');
-        if rel.split(['/', '\\']).any(|c| c == "..") || rel.contains(':') {
+        // on Windows a leading \ is the drive's root, and two are another PC
+        if rel.split(['/', '\\']).any(|c| c == "..") || rel.contains(':') || rel.starts_with('\\') {
             return Err(bad(format!("psarc_ls: {psarc} names a file outside its folder: {}", py::repr(&nm))));
         }
         let dst = py::join2(outdir, rel);
@@ -114,5 +115,46 @@ pub fn main(argv: &[String]) -> i32 {
             errln!("{e}");
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An archive of these files, each a zlib stream (or stored, when it holds none), as the reader above reads it.
+    fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let names = files.iter().map(|f| f.0).collect::<Vec<_>>().join("\n");
+        let all: Vec<&[u8]> = std::iter::once(names.as_bytes()).chain(files.iter().map(|f| f.1)).collect();
+        let toc = 32 + 32 * all.len();
+        let mut b = b"PSAR\0\x01\0\x04zlib".to_vec();
+        [toc, 30, all.len(), 65536, 0].iter().for_each(|v| b.extend((*v as u32).to_be_bytes()));
+        let mut at = toc;
+        for (i, f) in all.iter().enumerate() {
+            b.extend([0; 16]);
+            b.extend((i as u32).to_be_bytes());
+            b.extend(&(f.len() as u64).to_be_bytes()[3..]);
+            b.extend(&(at as u64).to_be_bytes()[3..]);
+            at += f.len();
+        }
+        all.iter().for_each(|f| b.extend((f.len() as u16).to_be_bytes()));
+        [b, all.concat()].concat()
+    }
+    #[test]
+    fn no_file_outside_the_folder() {
+        let d = py::join2(&std::env::temp_dir().to_string_lossy(), &format!("vekta-psarc-{}", std::process::id()));
+        let (p, out) = (py::join2(&d, "a.psarc"), py::join2(&d, "out"));
+        std::fs::create_dir_all(&d).unwrap();
+        let go = |name: &str| {
+            std::fs::write(&p, archive(&[(name, b"a movie"), ("b.txt", b"text")])).unwrap();
+            extract_matching(&p, &out, &[".AVI"], &mut |_| {})
+        };
+        go("/movies/a.avi").unwrap();
+        assert_eq!(std::fs::read(crate::join!(&out, "movies", "a.avi")).unwrap(), b"a movie");
+        // the last three are the drive's root and another PC's folder on Windows
+        for bad in ["../a.avi", "x\\..\\..\\a.avi", "C:a.avi", "\\a.avi", "/\\a.avi", "\\\\srv\\share\\a.avi"] {
+            assert!(go(bad).unwrap_err().to_string().contains("names a file outside its folder"), "{bad}");
+        }
+        py::rmtree(&d);
     }
 }
