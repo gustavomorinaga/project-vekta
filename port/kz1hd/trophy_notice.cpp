@@ -10,6 +10,7 @@
 // the mixing thread (ps3recomp patch 3039), without a lock.
 //
 // The sound is Project Vekta's own, made for the project by its author (assets/trophy.mp3, NOTICE.md).
+#include "letter_fonts.h"
 #include "trophies.h"
 #include "trophy_list.h"
 #include "trophy_notice.h"
@@ -126,16 +127,32 @@ std::vector<int> utf8(const std::string& s)
     return out;
 }
 
+bool has_glyph(const Font& fn, int cp) { return stbtt_FindGlyphIndex(&fn.f, cp) != 0; }
+
+// The font that draws cp at size, and its scale: Rajdhani has no Cyrillic, so what it lacks (a translation pack's
+// trophies) comes from the letters' font at the same height of capitals.
+const Font& font_of(const Font& fn, float size, int cp, float* scale)
+{
+    static const Font letters(kz_letter_fonts[2]);
+    *scale = fn.scale(size);
+    if (has_glyph(fn, cp) || !letters.ok || !has_glyph(letters, cp)) return fn;
+    int x0, y0, x1, y1, high;
+    if (!stbtt_GetCodepointBox(&fn.f, 'H', &x0, &y0, &x1, &high) || !stbtt_GetCodepointBox(&letters.f, 'H', &x0, &y0, &x1, &y1) || y1 <= 0)
+        return fn;
+    *scale *= (float)high / (float)y1;
+    return letters;
+}
+
 // Width of cps in Font at px with spacing after every letter (CSS letter-spacing).
 float measure(const Font& fn, float size, float spacing, const std::vector<int>& cps)
 {
-    const float s = fn.scale(size);
-    float x = 0;
+    float x = 0, s;
     for (size_t i = 0; i < cps.size(); i++) {
         int adv, lsb;
-        stbtt_GetCodepointHMetrics(&fn.f, cps[i], &adv, &lsb);
+        const Font& in = font_of(fn, size, cps[i], &s);
+        stbtt_GetCodepointHMetrics(&in.f, cps[i], &adv, &lsb);
         x += adv * s + spacing;
-        if (i + 1 < cps.size()) x += stbtt_GetCodepointKernAdvance(&fn.f, cps[i], cps[i + 1]) * s;
+        if (i + 1 < cps.size()) x += stbtt_GetCodepointKernAdvance(&in.f, cps[i], cps[i + 1]) * s;
     }
     return x;
 }
@@ -143,28 +160,27 @@ float measure(const Font& fn, float size, float spacing, const std::vector<int>&
 float draw_text(Canvas& cv, const Font& fn, float size, float spacing, float x, float base, const std::vector<int>& cps,
                 Rgb c)
 {
-    const float s = fn.scale(size);
+    float s;
     std::vector<unsigned char> bm;
     for (size_t i = 0; i < cps.size(); i++) {
         int adv, lsb, x0, y0, x1, y1;
-        stbtt_GetCodepointHMetrics(&fn.f, cps[i], &adv, &lsb);
+        const Font& in = font_of(fn, size, cps[i], &s);
+        stbtt_GetCodepointHMetrics(&in.f, cps[i], &adv, &lsb);
         const float fx = std::floor(x), sub = x - fx;
-        stbtt_GetCodepointBitmapBoxSubpixel(&fn.f, cps[i], s, s, sub, 0, &x0, &y0, &x1, &y1);
+        stbtt_GetCodepointBitmapBoxSubpixel(&in.f, cps[i], s, s, sub, 0, &x0, &y0, &x1, &y1);
         const int gw = x1 - x0, gh = y1 - y0;
         if (gw > 0 && gh > 0) {
             bm.assign((size_t)gw * gh, 0);
-            stbtt_MakeCodepointBitmapSubpixel(&fn.f, bm.data(), gw, gh, gw, s, s, sub, 0, cps[i]);
+            stbtt_MakeCodepointBitmapSubpixel(&in.f, bm.data(), gw, gh, gw, s, s, sub, 0, cps[i]);
             const int ox = (int)fx + x0, oy = (int)std::lround(base) + y0;
             for (int y = 0; y < gh; y++)
                 for (int k = 0; k < gw; k++) cv.blend(ox + k, oy + y, c, bm[(size_t)y * gw + k] / 255.0f);
         }
         x += adv * s + spacing;
-        if (i + 1 < cps.size()) x += stbtt_GetCodepointKernAdvance(&fn.f, cps[i], cps[i + 1]) * s;
+        if (i + 1 < cps.size()) x += stbtt_GetCodepointKernAdvance(&in.f, cps[i], cps[i + 1]) * s;
     }
     return x;
 }
-
-bool has_glyph(const Font& fn, int cp) { return stbtt_FindGlyphIndex(&fn.f, cp) != 0; }
 
 struct Card {
     int id = 0, grade = 0, got = 0, total = 0;

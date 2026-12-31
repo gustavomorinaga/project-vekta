@@ -159,7 +159,7 @@ check(all('Type: filesandordirs; Name: "{app}\\%s"' % "\\".join(d) in undel for 
       and f'Type: files; Name: "{{app}}\\work\\{version_check.STATE}"' in undel,
       "uninstall removes the RPCS3 and the 7zr.exe an install downloaded, and the new-version check's file")
 gone = [n for _t, n in re.findall(r'(?m)^Type: (files|filesandordirs); Name: "([^"]+)"', undel)]
-saves = ["{app}\\work\\vfs\\" + n for n in ("gamedata", "kz1hd_pc.ini", "kz1hd_keys.ini")]
+saves = ["{app}\\work\\vfs\\" + n for n in ("gamedata", "translations", "kz1hd_pc.ini", "kz1hd_keys.ini")]
 check(gone and all(n.startswith("{app}\\") and "*" not in n and ".." not in n for n in gone)
       and not [s for s in saves for n in gone if (s + "\\").startswith(n + "\\")],
       "uninstall deletes named files and folders of the install only, and a portable install's saves and settings are "

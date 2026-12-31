@@ -13,19 +13,15 @@
  * were read (one caller, Core::ReadBody func_000BC77C). Before it runs, the subtitle of each line the pack knows
  * becomes the pack's text. The voices, the timing and everything else stay the game's.
  *
- * A String is a pointer to a counted block {u32 references, u32 hash, u32 length, u32, chars from +0x10} that other
- * objects may share, so the text is never written in place: String::Release func_00014150 lets go of the old block
- * and String::FromCStr func_0001479C makes a new one.
- *
  * KZ_SUBTITLE_LANGUAGE (../languages.cpp; subtitle_language in kz1hd_pc.ini) takes the texts from the player's own
- * archive. KZ_SUBTITLE_PACK=<file> (default none) takes them from a file instead. With neither the game's own
+ * archive, or from a translation pack (../text_pack.h) over it. KZ_SUBTITLE_PACK=<file> (default none) takes them from a file instead. With neither the game's own
  * subtitles stay, and so does the game's line where the pack has none.
  *
  * A language chosen on the PC page during a level: when the menu closes (func_00270FB4) the lines in memory are found
  * by their class (ObjectManager::CollectByClass func_000ABFA0) and rewritten the same way. A line reads its text when
  * it starts, so the next one shows it; the one on the screen ends as it began.
  */
-#include "native_ppu.h"
+#include "guest_string.h"
 #include "../languages_api.h"
 #include "../subtitle_pack.h"
 #include <stdio.h>
@@ -34,7 +30,7 @@
 #include <mutex>
 #include <string>
 
-extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
+void kz_menu_texts_after_menu(ppu_context* ctx);   /* localizer.cpp */
 
 #define TALK_NAME 0x0Cu
 #define TALK_SUBTITLE 0x1Cu
@@ -43,8 +39,6 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
 #define OBJECT_MANAGER 0x0130CF20u   /* gObjectManager */
 #define TALK_CLASS 0x013119CCu       /* AITalkState's RTTI */
 #define RADIO_CLASS 0x0131E910u      /* RadioMessage's */
-#define STR_LENGTH 0x08u
-#define STR_CHARS 0x10u
 
 /* The pack of a language (or of the file `path`), read once each and kept; NULL without one. */
 static const struct subtitle_pack* pack_of(const std::string& from, bool file)
@@ -87,30 +81,6 @@ static bool is_talk_state(uint32_t vtable)
         || vtable == KZ_GA(0x0056DC50u);   /* AITalkStateProximityKin */
 }
 
-static void call(ppu_context* ctx, void (*fn)(ppu_context*), uint32_t r3, uint32_t r4)
-{
-    ctx->gpr[3] = r3;
-    ctx->gpr[4] = r4;
-    ctx->lr = KZ_GA(0x000AAE1C);   /* any guest address: the body returns to the host */
-    fn(ctx);
-    while (g_trampoline_fn) { void (*t)(void*) = g_trampoline_fn; g_trampoline_fn = 0; t(ctx); }
-}
-
-/* The String at `ea` becomes a new one holding `text`. */
-static void set_string(ppu_context* ctx, uint32_t ea, const char* text)
-{
-    const ppu_context saved = *ctx;   /* the calls may change LR, CTR, CR and the volatile registers: put all back */
-    const uint32_t n = (uint32_t)strlen(text) + 1u;
-    /* a guest frame for the characters: the back chain, the area the callee may save into, the text */
-    const uint32_t sp = (uint32_t)saved.gpr[1], frame = (0x80u + n + 15u) & ~15u, chars = sp - frame + 0x80u;
-    ctx->gpr[1] = sp - frame;
-    vm_write64(sp - frame, sp);
-    for (uint32_t i = 0; i < n; i++) vm_write8(chars + i, (uint8_t)text[i]);
-    call(ctx, func_00014150, ea, 0);
-    call(ctx, func_0001479C, ea, chars);
-    *ctx = saved;
-}
-
 static void swap_subtitles(ppu_context* ctx, uint32_t list, const struct subtitle_pack* pack)
 {
     const uint32_t count = vm_read32(list), objects = vm_read32(list + 8u);
@@ -129,7 +99,7 @@ static void swap_subtitles(ppu_context* ctx, uint32_t list, const struct subtitl
         name[len] = 0;
         const char* text = subtitle_pack_find(pack, name);
         if (!text) { kept++; continue; }
-        set_string(ctx, obj + subtitle, text);
+        guest_set_string(ctx, obj + subtitle, text);
         if (!swapped++) memcpy(first, name, len + 1u);
     }
     if (swapped || kept)
@@ -170,7 +140,7 @@ static void rewrite_level(ppu_context* ctx)
     if (!list) {
         ctx->gpr[1] = saved.gpr[1] - 0x80u;
         vm_write64((uint32_t)ctx->gpr[1], saved.gpr[1]);
-        call(ctx, func_00063C8C, 16u, 0);
+        guest_call(ctx, func_00063C8C, 16u, 0);
         list = (uint32_t)ctx->gpr[3];
         *ctx = saved;
         if (!list) return;
@@ -181,7 +151,7 @@ static void rewrite_level(ppu_context* ctx)
         ctx->gpr[1] = saved.gpr[1] - 0x80u;
         vm_write64((uint32_t)ctx->gpr[1], saved.gpr[1]);
         ctx->gpr[5] = list;
-        call(ctx, func_000ABFA0, manager, cls);   /* ObjectManager::CollectByClass, subclasses too */
+        guest_call(ctx, func_000ABFA0, manager, cls);   /* ObjectManager::CollectByClass, subclasses too */
         *ctx = saved;
         swap_subtitles(ctx, list, pack);
     }
@@ -193,6 +163,7 @@ static void rewrite_level(ppu_context* ctx)
 void func_00270FB4(ppu_context* ctx)
 {
     func_00270FB4_lifted(ctx);
-    while (g_trampoline_fn) { void (*t)(void*) = g_trampoline_fn; g_trampoline_fn = 0; t(ctx); }
+    guest_finish(ctx);
+    kz_menu_texts_after_menu(ctx);
     rewrite_level(ctx);
 }

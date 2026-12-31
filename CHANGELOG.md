@@ -7,6 +7,16 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Translation packs: a folder with a translation of the menus, the subtitles, the PC page and the trophies, made by
+  players, chosen in Menu Language and Subtitle Language on the PC page. What a pack leaves out stays in the game's own
+  language. `tools/translation.py` makes, checks and exports one from your own copy.
+  [docs/TRANSLATING.md](docs/TRANSLATING.md) says how, which languages the game's letters allow, and how to translate
+  the port's own pages. Not yet run in the game.
+- Letters for translation packs that the game's fonts lack: Polish, Russian, Ukrainian and Bulgarian, drawn from an open
+  font to match the game's own. Only with a pack in the folder; without one the fonts are untouched. Not yet run in the
+  game.
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where

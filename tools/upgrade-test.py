@@ -76,6 +76,8 @@ POLL = 1.0
 PLAYER = {
     "gamedata/dev_hdd0/home/00000001/savedata/UPGRADE-TEST/SAVE.DAT": bytes(range(256)) * 64,
     "gamedata/dev_hdd0/home/00000001/savedata/UPGRADE-TEST/PARAM.TXT": b"stand-in save of tools/upgrade-test.py\n",
+    "translations/upgrade-test/pack.ini": b"name = Upgrade test\n",
+    "translations/upgrade-test/text.tsv": b"$PauseMenu.Resume\tStand-in\n",
     "kz1hd_pc.ini": b"display=window\nfps_limit=60\nintro=off\noverlay=off\nresolution=1280x720\nsprint=toggle\n",
     "kz1hd_keys.ini": b"# key map of tools/upgrade-test.py\nLS_UP = W\nLS_DOWN = S\nLS_LEFT = A\nLS_RIGHT = D\n"
                       b"CROSS = F, Return\nCIRCLE = Backspace\nSTART = Escape\nR1 = MouseLeft\n"

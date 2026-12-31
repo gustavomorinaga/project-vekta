@@ -59,13 +59,13 @@ int main(int argc, char** argv)
     is("upper or lower case", subtitle_pack_find(&p, "01_A_1"), "N\xE3o, cora\xE7\xE3o!|\xC9 aqui");
     is("the last of two", subtitle_pack_find(&p, "twice"), "new");
     is("an empty text keeps the game's", subtitle_pack_find(&p, "empty"), NULL);
-    is("letters without a glyph", subtitle_pack_find(&p, "ru"), "?? ? ?.");
+    is("letters without a glyph", subtitle_pack_find(&p, "ru"), "\x82" "a ... ?.");
     is("broken UTF-8", subtitle_pack_find(&p, "broken"), "a?b?");
     is("a tab in the text", subtitle_pack_find(&p, "tabs"), "one\ttwo");
     is("no line end at the end", subtitle_pack_find(&p, "last"), "no line end");
     is("not there", subtitle_pack_find(&p, "01_a"), NULL);
     is("a comment is no line", subtitle_pack_find(&p, "# a comment"), NULL);
-    num("letters replaced", p.bad_letters, 6);
+    num("letters replaced", p.bad_letters, 3);
     subtitle_pack_free(&p);
 
     num("empty file", subtitle_pack_parse(&p, "", 0), 1);

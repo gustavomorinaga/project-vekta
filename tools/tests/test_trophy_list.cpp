@@ -61,7 +61,7 @@ int main()
 
     EXPECT(tl::lua_str("They're \\ on") == "'They\\'re \\\\ on'", "quotes and backslashes escaped");
     EXPECT(tl::lua_str("a\nb") == "'a\\nb'", "a new line escaped");
-    EXPECT(tl::latin1("Verrouill\xC3\xA9 \xC2\xB7 \xE2\x80\xA6") == "Verrouill\xE9 \xB7 ?", "UTF-8 to Latin-1, the rest '?'");
+    EXPECT(tl::latin1("Verrouill\xC3\xA9 \xC2\xB7 \xE2\x80\xA6") == "Verrouill\xE9 - ..." && tl::latin1("\xCE\xA9") == "?", "UTF-8 to the game's letters, the rest '?'");
 
     const std::vector<std::string> c = tl::lua_chunks(p, en, 1200);
     std::string all;

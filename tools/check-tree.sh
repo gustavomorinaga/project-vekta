@@ -46,7 +46,8 @@ printf '%s\n' $TEXT | xargs -r grep -n -I -i -E '(klic|api[_-]?key|secret|token|
 printf '%s\n' $TEXT | xargs -r grep -n -I -i '^Co-Authored-By:' 2>/dev/null |
     sed 's/^/check-tree: co-author trailer: /' | grep . && fail=1
 # Portuguese is the language most of the early notes were written in: catch what was left untranslated.
-printf '%s\n' $TEXT | LC_ALL=C.UTF-8 xargs -r grep -n -I -E '[ãõçóéíú]|ção|ções| não | para o | para a | uma | está | também ' 2>/dev/null |
+# ui_text.tsv holds the port's own texts in other languages on purpose.
+printf '%s\n' $TEXT | grep -v -x 'port/kz1hd/ui_text\.tsv' | LC_ALL=C.UTF-8 xargs -r grep -n -I -E '[ãõçóéíú]|ção|ções| não | para o | para a | uma | está | também ' 2>/dev/null |
     sed 's/^/check-tree: not English: /' | cut -c1-200 | grep . && fail=1
 
 [ "$fail" = 0 ] && echo "check-tree: clean ($(printf '%s\n' $FILES | wc -l) files)"

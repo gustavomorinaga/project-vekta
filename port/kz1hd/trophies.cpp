@@ -3,6 +3,8 @@
 // ring under a mutex, with no allocation on that thread, and kz_trophies_pump takes it on the frame loop and hands
 // it to the notice (trophy_notice.cpp) and to RecompLauncher (rl_bridge.cpp).
 #include "debug_switches.h"
+#include "languages_api.h"
+#include "text_pack.h"
 #include "rl_bridge.h"
 #include "trophies.h"
 #include "trophy_list.h"
@@ -11,6 +13,7 @@
 #include <cstdio>
 #include <ctime>
 #include <cstdlib>
+#include <deque>
 #include <mutex>
 
 #include "sceNpTrophy.h"
@@ -55,6 +58,20 @@ const char* grade_name(int g)
          : g == SCE_NP_TROPHY_GRADE_SILVER ? "silver" : g == SCE_NP_TROPHY_GRADE_BRONZE ? "bronze" : "?";
 }
 
+// The menus' translation pack, taken when it is chosen: its words for good (tl::words' readers keep no lock), its names
+// asked for by id.
+void take_pack(void)
+{
+    const kz_menu_pack_texts p = kz_menu_pack();
+    if (!p.pack) { tl::g_pack_words = nullptr; return; }
+    // shortcut: a few hundred bytes kept for each time a pack is chosen
+    static std::deque<std::string>* const kept = new std::deque<std::string>;
+    tl::g_pack_words = new tl::Words(tl::make_words([&](const char* en) {
+        kept->push_back(tp::page_text(*p.pack, *p.texts, en));
+        return kept->back().c_str();
+    }));
+}
+
 const char* env(const char* name) { return std::getenv(name); }
 
 }  // namespace
@@ -63,6 +80,7 @@ extern "C" void kz_trophies_register(void)
 {
     ps3_trophy_set_notify(on_notice, nullptr);
     kz_notice_init();
+    take_pack();
     if (const char* why = kz_blocking_switch(env)) {
         ps3_trophy_set_blocked(1);
         kz_rl_set_casual("debug");
@@ -86,10 +104,12 @@ extern "C" void kz_trophies_pump(void)
     int ids[kRing];
     for (unsigned i = 0; i < n; i++) ids[i] = got[i].id;
     kz_rl_frame(ids, n);
+    const kz_menu_pack_texts pack = n ? kz_menu_pack() : kz_menu_pack_texts{};
     for (unsigned i = 0; i < n; i++) {
         std::fprintf(stderr, "[trophy] unlocked %d %s (%s)\n", got[i].id, got[i].name, grade_name(got[i].grade));
+        const std::string* name = pack.pack ? pack.texts->trophy(got[i].id, "name") : nullptr;
         // RecompLauncher shows its own toast (its "quiet"): no card and no sound of ours
-        if (!kz_rl_quiet()) kz_notice_add(got[i].id, got[i].grade, got[i].name, got[i].have, got[i].total);
+        if (!kz_rl_quiet()) kz_notice_add(got[i].id, got[i].grade, name ? name->c_str() : got[i].name, got[i].have, got[i].total);
     }
 }
 
@@ -99,6 +119,7 @@ extern "C" unsigned kz_trophy_gen(void) { return s_gen.load(); }
 void kz_trophy_language(const char* code)
 {
     tl::g_lang = code;
+    take_pack();
     ps3_trophy_set_language(code);   // patch 5004
     s_gen++;                         // the page is sent to the menus again
 }
@@ -108,9 +129,13 @@ std::vector<std::string> kz_trophy_page_lua(size_t max_bytes)
     std::vector<tl::Def> defs;
     const int total = ps3_trophy_count();
     ps3_trophy_def d;
-    for (int id = 0; id < total; id++)
-        if (ps3_trophy_get(id, &d) == 0)
-            defs.push_back({ d.id, d.grade, d.hidden != 0, d.unlocked != 0, d.timestamp, d.name, d.detail });
+    const kz_menu_pack_texts pack = kz_menu_pack();
+    for (int id = 0; id < total; id++) {
+        if (ps3_trophy_get(id, &d) != 0) continue;
+        const std::string* name = pack.pack ? pack.texts->trophy(id, "name") : nullptr;
+        const std::string* detail = pack.pack ? pack.texts->trophy(id, "detail") : nullptr;
+        defs.push_back({ d.id, d.grade, d.hidden != 0, d.unlocked != 0, d.timestamp, name ? *name : d.name, detail ? *detail : d.detail });
+    }
     const tl::Words& w = tl::words();
     const tl::Page p = tl::build(defs, w, [](uint64_t t) {   // the player's own day
         const time_t tt = (time_t)t;

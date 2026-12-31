@@ -1429,9 +1429,11 @@ begin
   if DirExists(Data) and AskDelete(Data + #13#10 +
     'Every Project Vekta install on this PC that is not portable uses them.') then DelTree(Data, True, True, True);
   Vfs := ExpandConstant('{app}\work\vfs');
-  if (DirExists(Vfs + '\gamedata') or FileExists(Vfs + '\kz1hd_pc.ini') or FileExists(Vfs + '\kz1hd_keys.ini')) and
+  if (DirExists(Vfs + '\gamedata') or FileExists(Vfs + '\kz1hd_pc.ini') or FileExists(Vfs + '\kz1hd_keys.ini') or
+      DirExists(Vfs + '\translations')) and
      AskDelete(Vfs) then begin
     DelTree(Vfs + '\gamedata', True, True, True);
+    DelTree(Vfs + '\translations', True, True, True);
     DeleteFile(Vfs + '\kz1hd_pc.ini');
     DeleteFile(Vfs + '\kz1hd_keys.ini');
     RemoveDir(Vfs + '\PS3_GAME\USRDIR');

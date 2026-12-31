@@ -458,7 +458,14 @@ Third-person animations used: `crouch_combat_zero_heading`, `stand_fire_zero`,
   `dialogueStruct` maps a dialogue id (`01_01_San_1`) to speaker + talk state;
   `StartDialogue` finds the speaker (`gAIManager:FindIndividual`) and calls `AddTalkState`.
 - The names are the same in every language (2,229 lines in English, French and Spanish, US data, 2026-12-28), so a
-  line's name is the key to swap its subtitle: `KZ_SUBTITLE_PACK` (`port/kz1hd/subtitle_pack.h`).
+  line's name is the key to swap its subtitle: `KZ_SUBTITLE_PACK` (`port/kz1hd/subtitle_pack.h`) and the translation packs
+  (`port/kz1hd/text_pack.h`, [TRANSLATING.md](../TRANSLATING.md)).
+- Menu texts: `Localized/<Language>/<Table>/SimpleText.dat` is `u32 id, u32 length, key, u32 length, text` until the
+  end, little-endian, Latin-1 (1,792 texts in English, US data, 2026-12-31). A script names one `$Table.Key`.
+  `Localizer::LoadSimpleText` (`0x1A8C4C`) reads a table into a hash table (`+0x14` entries `{u32 hash, String key,
+  String text}`, `+0x1C` their number less one) and keeps the first of two equal keys; `KZLocalizer`, in the game object
+  at `+0xC4`, holds the language's name (`+0x08`) and the tables, and `SetLanguageName` (`0x242D90`) reads them
+  again for another name. `native_ppu/localizer.cpp` puts a pack's texts in after each read.
 - `RadioMessage` objects, in the same `Custom.<Language>.*` lumps, are the other lines with a subtitle: 149 per
   language (US data, 2026-12-28), names again the same in every language. Unlike the talk states they start without a
   list length; in memory the subtitle is at `+0x18` and the sound at `+0x1C` (vtable `0x56AB70`).
@@ -473,6 +480,13 @@ Third-person animations used: `crouch_combat_zero_heading`, `stand_fire_zero`,
   `u32 count` kerning pairs `u16 left, u16 right, i16 adjust`. No glyph image was found in them
   or elsewhere (image fonts such as `imagemapsmall` embed a DXT5 texture header instead), so the
   runtime draws HUD text with a system TrueType font.
+- The PS3 game itself draws nearly all text with 15 fonts in the EBOOT's data, found by name for 13 of them (the table
+  at `0x532688`). Each: `+0x04` u16 width, `+0x06` u16 height, `+0x08` the picture (a byte per pixel), `+0x1C` the
+  kerning values, `+0x30` 256 records of 18 bytes: u16 left, top, right, bottom; s16 x, y, advance in 1/128 pixel; u8
+  first letter, u8 count and u16 index of the kerning pairs. One byte per letter; all 15 have the same 158 glyphs:
+  ASCII and 64 of Latin-1, nothing at `0x80` to `0x9F`. `0x50540` makes each one's texture at the start.
+  ENHANCEMENT: with a translation pack in the folder `native_ppu/font_letters.cpp` adds Polish and Cyrillic letters there
+  (`letters.h`, `letter_glyphs.h`; `KZ_FONT_LETTERS=0` leaves them out).
 
 ### Native runtime (`runtime/`, Rust + wgpu)
 

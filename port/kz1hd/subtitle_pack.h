@@ -7,11 +7,12 @@
  *
  * The file is UTF-8 text, one line per spoken line: the name, a tab, the text ("|" breaks the line in a movie).
  * Empty lines and lines starting with # are skipped; a second line with the same name replaces the first. The game
- * draws one byte per letter (Latin-1), so the text is converted here, and a letter it cannot draw becomes "?".
+ * draws one byte per letter, so the text is converted here (letters.h), and a letter it cannot draw becomes "?".
  * tools/subtitle_export.py writes such a file from one of the game's own languages.
  */
 #ifndef KZ_SUBTITLE_PACK_H
 #define KZ_SUBTITLE_PACK_H
+#include "letters.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,20 +49,11 @@ static inline int subtitle_line_cmp(const void* pa, const void* pb)
     return c ? c : a->order < b->order ? -1 : a->order > b->order;
 }
 
-/* UTF-8 to Latin-1 in place (the result is never longer); returns how many letters became "?". */
+/* UTF-8 to the game's bytes in place (letters.h); returns how many letters became "?". */
 static inline uint32_t subtitle_latin1(char* s)
 {
     uint32_t bad = 0;
-    unsigned char *in = (unsigned char*)s, *out = (unsigned char*)s;
-    while (*in) {
-        const unsigned char c = *in++;
-        if (c < 0x80) { *out++ = c; continue; }
-        uint32_t cp = c < 0xC0 ? 0xFFFFFFFFu : c & (c < 0xE0 ? 0x1Fu : c < 0xF0 ? 0x0Fu : 0x07u);
-        while ((*in & 0xC0) == 0x80) { if (!(cp >> 21)) cp = cp << 6 | (*in & 0x3Fu); in++; }
-        if (cp >= 0xA0 && cp <= 0xFF) *out++ = (unsigned char)cp;
-        else { *out++ = '?'; bad++; }
-    }
-    *out = 0;
+    s[kz_letters_encode(s, strlen(s), s, &bad)] = 0;
     return bad;
 }
 

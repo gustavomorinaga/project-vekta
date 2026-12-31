@@ -66,6 +66,7 @@ are off by default; display and input improvements may be on.
 | Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo) | auto | |
 | Sound output: stereo, 5.1, 7.1 | stereo | `speakers` |
 | Menu language: system, or one your copy has | system | `language`; system follows the PC's language; English (US, UK), French, Spanish, and German, Italian and Dutch in the European edition |
+| Translation packs made by players: menus, subtitles, PC page, trophies; Polish and Cyrillic letters for them | none | `language`, `subtitle_language` = `pack:<id>`; `KZ_FONT_LETTERS`; not yet run in the game; [TRANSLATING.md](TRANSLATING.md) |
 | Voice language: same as the menus, or one your copy has | same as the menus | `voice_language`; speech in the levels and the movies |
 | Subtitle language: same as the voices, or one your copy has | same as the voices | `subtitle_language`; levels, radio messages and movies |
 | Effects Style | PS3 Style | Sets Foliage, Muzzle Flash, Eye and Lamp Glow and Reflections together, to PS3 or PS2 Style; Custom when they differ. Muzzle Flash and Eye and Lamp Glow follow at the next start. |
