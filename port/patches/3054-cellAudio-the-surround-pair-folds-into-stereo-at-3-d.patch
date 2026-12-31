@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Thu, 31 Dec 2026 10:43:13 -0300
+Subject: [PATCH] cellAudio: the surround pair folds into stereo at -3 dB
+
+With a stereo output, a title that keeps an 8-channel port leaves the fold to
+the system (cellAudioOutConfigure with 2 channels and downMixer TYPE_A). The
+fold here gave channels 4 and 5, the surround pair, a weight of 0.5 (-6 dB),
+so sounds that play there were 3 dB too quiet beside the front ones. Killzone
+HD plays the left and right of every level's ambient sound on 4 and 5 alone.
+
+Measured 2026-12-30 on level 5.1: in footage labelled PS3, the ambient sound
+is 5.18 times this mix's and a line of speech, on the front pair, 3.71 and
+3.56 times. If both volume settings were at their defaults, the surround
+weight in the footage is 0.5 x 5.18 / 3.71 = 0.70 (0.73 with the second
+take).
+
+Both channels now fold at 0.707, the usual down-mix weight and the one the
+centre already has. ASSUMPTION: the value is not read from Sony's firmware,
+the footage is not proven to come from a console, and its volume settings
+are not known. RPCS3's stereo down-mix, read for its behaviour only, has the
+same ratio; no code comes from it.
+
+The other weights stay: LFE and channels 6 and 7 are silent in this game's
+stereo mode, so nothing here measures them. The 5.1 and 7.1 output is as it
+was. Test: tools/tests/test_audio_fold.sh.
+---
+ libs/audio/cellAudio.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/libs/audio/cellAudio.c b/libs/audio/cellAudio.c
+index 439c619..c668d52 100644
+--- a/libs/audio/cellAudio.c
++++ b/libs/audio/cellAudio.c
+@@ -836,11 +836,13 @@ static void audio_mix_one_block(void)
+                           sqrt(e[0] / n), sqrt(e[1] / n), sqrt(e[2] / n), sqrt(e[3] / n), sqrt(e[4] / n), sqrt(e[5] / n), sqrt(e[6] / n), sqrt(e[7] / n));
+                   memset(e, 0, sizeof e); n = 0; } } }
+             /* If 7.1, mix center and other channels into stereo */
++            /* ASSUMPTION: the surround pair (4, 5) at -3 dB, the usual down-mix weight, not read from Sony's firmware.
++             * Footage of a PS3 title that asks for the stereo down-mix (TYPE_A) fits 0.70 to 0.73. */
+             if (nch == 8) {
+                 float center = ld_be_f32(&src[s * 8 + 2]) * level * 0.707f;
+                 float lfe    = ld_be_f32(&src[s * 8 + 3]) * level * 0.5f;
+-                float rl     = ld_be_f32(&src[s * 8 + 4]) * level * 0.5f;
+-                float rr     = ld_be_f32(&src[s * 8 + 5]) * level * 0.5f;
++                float rl     = ld_be_f32(&src[s * 8 + 4]) * level * 0.707f;
++                float rr     = ld_be_f32(&src[s * 8 + 5]) * level * 0.707f;
+                 float sl     = ld_be_f32(&src[s * 8 + 6]) * level * 0.3f;
+                 float sr     = ld_be_f32(&src[s * 8 + 7]) * level * 0.3f;
+                 left  += center + lfe + rl + sl;
