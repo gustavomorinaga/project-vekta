@@ -253,7 +253,7 @@
 <tr role="row"><th role="rowheader" scope="row">Eye and Lamp Glow</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set"><code>eye_lamp_glow = ps2</code> lets the glow of the Helghast&#x27;s eyes, lamps and signs fade as it turns away from the camera, as in the PS2 game; from the next start. See <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/BUILDING.md">BUILDING.md</a>.</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Reflections</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set"><code>reflections = ps2</code> puts the shine of metal, plastic and glass where the PS2 game has it; the HD game has one kind upside down and mirrored, and the other the same all over a surface. It applies at once. See <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/BUILDING.md">BUILDING.md</a>.</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Skip the opening movie (the logos stay)</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>intro = off</code>, <code>KZ_SKIP_INTRO=1</code></td></tr>
-<tr role="row"><th role="rowheader" scope="row">Statistics overlay (MangoHUD, Linux)</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>overlay = mangohud</code>, <code>KZ_MANGOHUD=1</code></td></tr>
+<tr role="row"><th role="rowheader" scope="row">Performance overlay: the frame rate, or a panel with frame times, 1 % low, CPU and memory; MangoHUD on Linux</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>overlay = fps</code>, <code>panel</code> (at once) or <code>mangohud</code> (on restart), <code>KZ_MANGOHUD=1</code>; Level 1, 2026-12-31, Linux, 1280x720 window: both views drawn over the game, at 30 fps. Not run on Windows</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Quit Game in the Options sub-menu; closing the window waits for a save in progress</th><td role="cell" data-label="Default">on</td><td role="cell" data-label="Where it is set"></td></tr>
 <tr role="row"><th role="rowheader" scope="row">The game&#x27;s own Debug Options in the pause menu (God Mode, Next Level, ...)</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>KZ_DEBUG_MENU=1</code></td></tr>
 <tr role="row"><th role="rowheader" scope="row">All 11 levels selectable in the campaign menu</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>KZ_UNLOCK_LEVELS=1</code></td></tr>
@@ -282,6 +282,7 @@
 <h3>Unreleased</h3>
 <p class="meta">not released yet</p>
 <ul class="rlist">
+<li><span class="kind">Added</span>Performance Overlay now has a panel of the game&#x27;s own, on Windows too: Frame Rate shows the frame rate in a corner, Detailed adds the frame times, the 1 % low, and the game&#x27;s processor and memory use (<code>overlay</code> in <code>kz1hd_pc.ini</code>). Both change at once. MangoHUD stays as a choice on Linux.</li>
 <li><span class="kind">Fixed</span>Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at &quot;Compiling&quot; where they were missing. <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#linux-the-folder">docs/INSTALL.md</a> now says how to update the Linux folder.</li>
 </ul>
 </article>
@@ -323,6 +324,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> Performance Overlay now has a panel of the game&#x27;s own, on Windows too: Frame Rate shows the frame rate in a corner...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They...</span></li>
@@ -330,7 +332,6 @@
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Sprint Mode, on the same page: Hold (default) is the game&#x27;s own; Toggle sprints after one press (sprint in...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
-<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A local install record, work/install-record.jsonl: each install step&#x27;s start, end, time and exit code, with the entry...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>

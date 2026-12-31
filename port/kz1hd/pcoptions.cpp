@@ -193,7 +193,9 @@ static void ini_save(void)
  *   crosshair_size = CROSSHAIR_MIN-CROSSHAIR_MAX of crosshair.h   (1: the game's; the
  *                    weapon crosshair's pieces only, not where the game puts them;
  *                    HUD Size leaves the crosshair alone)
- *   overlay    = off | mangohud   (MangoHUD's statistics over the game; at the next
+ *   overlay    = off | fps | panel | mangohud   (ENHANCEMENT: fps the frame rate in a corner, panel also the frame
+ *                                  times, the 1 % low, the game's CPU and memory: perf_panel.h, applied at once.
+ *                                  mangohud, Linux only: MangoHUD's statistics over the game, at the next
  *                                  start: the layer loads with the Vulkan instance)
  *   foliage    = ps3 | ps2   (ps2: distant leaves keep their full texture; at once)
  *   muzzle_flash = ps3 | ps2   (at the next start: the game loads its flashes once;
@@ -341,6 +343,7 @@ static void post_load(void)
 static long long now_ms(void);
 static void display_seq_tick(long long t);   /* KZ_TEST_DISPLAY_SEQ, below */
 static void aspect_apply(void);   /* below, with the aspect row */
+static void panel_apply(void) { kz_panel_mode(s_ini["overlay"] == "fps" ? 1 : s_ini["overlay"] == "panel" ? 2 : 0); }
 static void notice_apply(void) { kz_notice_options(s_ini["trophy_notices"] != "off", s_ini["trophy_sound"] != "off"); }
 static void aniso_apply(void);    /* below, with the anisotropic row */
 static void temporal_apply(void); /* below, with the temporal row */
@@ -448,6 +451,7 @@ extern "C" void kz_pc_settings_env(void)
     kz_flash_view_install(s_ps2_flash ? &s_ps2_flash : nullptr, s_ps2_glow ? &s_ps2_glow : nullptr);
     if (s_ini["intro"] == "off") setenv("KZ_SKIP_INTRO", "1", 0);   /* sail.cpp */
     notice_apply();
+    panel_apply();
     { const std::string& a = s_ini["anisotropic"];
       setenv("PS3RECOMP_VK_ANISO", a == "off" ? "1" : a == "game" ? "0" : a.c_str(), 0); }
     setenv("PS3RECOMP_VK_FSR", s_ini["upscaler"] == "fsr" ? "1" : "0", 0);
@@ -831,9 +835,17 @@ static void display_seq_tick(long long t)
                 (double)(t - t0) / 1000.0, mode.c_str(), w, h, d.scale, d.set);
     }
 }
-static void get_overlay(ppu_context* c) { attr_log("get_overlay", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["overlay"] == "mangohud"; }
+#ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
+static const char* const kOverlays[] = { "off", "fps", "panel", "mangohud" };
+#else
+static const char* const kOverlays[] = { "off", "fps", "panel" };
+#endif
+static constexpr int kOverlayN = (int)(sizeof kOverlays / sizeof *kOverlays);
+static void get_overlay(ppu_context* c) { attr_log("get_overlay", c); int i = 0;
+    for (int k = 0; k < kOverlayN; k++) if (s_ini["overlay"] == kOverlays[k]) i = k;
+    wrf((uint32_t)c->gpr[4], (float)i); }
 static void set_overlay(ppu_context* c) { attr_log("set_overlay", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["overlay"] = vm_base[(uint32_t)c->gpr[4]] ? "mangohud" : "off"; ini_write(); }
+    s_ini["overlay"] = kOverlays[std::clamp((int)lroundf(in_f(c)), 0, kOverlayN - 1)]; ini_write(); panel_apply(); }
 static const char* const kAniso[] = { "game", "off", "2", "4", "8", "16" };
 /* as PS3RECOMP_VK_ANISO: 0 the game's, 1 off, else the value */
 static void aniso_apply(void) { const std::string& a = s_ini["anisotropic"]; rsx_vulkan_set_aniso(a == "off" ? 1 : a == "game" ? 0 : atoi(a.c_str())); }
@@ -1222,7 +1234,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "MouseYaw",              kFloatVtbl, get_yaw,     set_yaw },
         { kSysClass, "MousePitch",            kFloatVtbl, get_pitch,   set_pitch },
         { kSysClass, "MouseInvert",           kBoolVtbl,  get_inv,     set_inv },
-        { kSysClass, "Overlay",               kBoolVtbl,  get_overlay, set_overlay },
+        { kSysClass, "Overlay",               kFloatVtbl, get_overlay, set_overlay },
         { kSysClass, "Quit",                  kBoolVtbl,  get_quit,    set_quit },
         { kSysClass, "Ready",                 kBoolVtbl,  get_ready,   set_ready },
         { kSysClass, "Trace",                 kBoolVtbl,  get_trace,   set_trace },
@@ -1306,6 +1318,11 @@ static std::string kz_lua(void)
     const std::string qu = U("Quality") + ";", ba = U("Balanced") + ";", pe = U("Performance") + ";";
     const std::string tl = fs + qu + fs + ba + fs + pe + fs + U("Native AA") + ";" +
                            dl + qu + dl + ba + dl + pe + "DLAA" + (tb & 2 ? "" : nb);
+#ifndef _WIN32
+    const std::string overlays = "0.0;1.0;2.0;3.0|$Conditions.Off$;" + UL("Frame Rate;Detailed") + ";MangoHUD" + rs;
+#else
+    const std::string overlays = "0.0;1.0;2.0|$Conditions.Off$;" + UL("Frame Rate;Detailed");
+#endif
     /* the post strengths' rows (post.h): 0 % to 100 %, 100 the game's */
     std::string kPct, kPctL;
     for (int r = 0; r <= 10; r++) {
@@ -1384,9 +1401,7 @@ static std::string kz_lua(void)
     "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
     "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
     "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
-#ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
-#endif
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|" + overlays + "', '" + U("Performance Overlay") + "'))\n"
     "  KZPCDEP()\n"
     " end\n"
     "end\n"

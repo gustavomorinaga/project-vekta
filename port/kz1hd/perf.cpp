@@ -42,6 +42,7 @@
 #include <vector>
 #include "perf_threads.h"
 #include "stall_log.h"
+#include "trophies.h"   /* kz_panel_frame */
 #ifdef __linux__
 #include <dlfcn.h>
 #endif
@@ -249,6 +250,7 @@ void stall_present(Clock::time_point now)
 extern "C" void kz_perf_present(void)
 {
     renderdoc_present();
+    kz_panel_frame();
     stall_present(Clock::now());
     if (!s_open) return;
     const Clock::time_point now = Clock::now();

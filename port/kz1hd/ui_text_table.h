@@ -71,5 +71,7 @@ inline constexpr const char* kUiText[][kUiCols] = {
     { "Eye and Lamp Glow" },
     { "Reflections" },
     { "Performance Overlay" },
+    { "Frame Rate" },
+    { "Detailed" },
     { "Quit Game" },
 };

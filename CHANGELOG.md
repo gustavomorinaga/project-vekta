@@ -7,6 +7,11 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Performance Overlay now has a panel of the game's own, on Windows too: Frame Rate shows the frame rate in a corner,
+  Detailed adds the frame times, the 1 % low, and the game's processor and memory use (`overlay` in `kz1hd_pc.ini`).
+  Both change at once. MangoHUD stays as a choice on Linux.
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where

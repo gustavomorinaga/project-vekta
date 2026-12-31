@@ -36,6 +36,7 @@ uint64_t rsx_stall_wait_log_ns;
 }
 
 #include "perf.cpp"
+extern "C" void kz_panel_frame(void) {}   /* trophy_notice.cpp: the overlay, not under test */
 
 /* the KZ_PERF_EVERY thread is detached and never ends: leave without static destructors */
 [[noreturn]] static void leave(int rc)
