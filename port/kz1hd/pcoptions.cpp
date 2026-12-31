@@ -348,6 +348,10 @@ static void aspect_apply(void);   /* below, with the aspect row */
 static void notice_apply(void) { kz_notice_options(s_ini["trophy_notices"] != "off", s_ini["trophy_sound"] != "off"); }
 static void aniso_apply(void);    /* below, with the anisotropic row */
 static void temporal_apply(void); /* below, with the temporal row */
+/* SDL2's, as SDL.h declares them: the port's own files are built without SDL's headers (the runtime has them) */
+extern "C" uint32_t SDL_WasInit(uint32_t flags);
+extern "C" struct SDL_Window* SDL_GetKeyboardFocus(void);
+static constexpr uint32_t kSdlVideo = 0x20;   /* SDL_INIT_VIDEO */
 /* Every frame (kz_view_update): focus_pause.h. KZ_TEST_FOCUS="<away s>,<back s>" (testing; default none): the focus
  * goes and comes back at these times from the first frame, whatever the window's, for a run without one. */
 static void focus_pause_tick(long long t)
@@ -357,7 +361,7 @@ static void focus_pause_tick(long long t)
     if (!t0) { t0 = t; if (const char* e = getenv("KZ_TEST_FOCUS")) sscanf(e, "%lf,%lf", &away, &back); }
     const double s = (double)(t - t0) / 1000.0;
     const int focused = away >= 0 ? s < away || (back > away && s >= back)
-                                  : SDL_WasInit(SDL_INIT_VIDEO) && SDL_GetKeyboardFocus() != nullptr;
+                                  : SDL_WasInit(kSdlVideo) && SDL_GetKeyboardFocus() != nullptr;
     const int r = focus_pause_step(&f, s_ini["focus_pause"] == "on", focused, t);
     if (r < 0) return;
     vm_base[KZ_SYSTEM_MENU_OPEN] = (uint8_t)r;
