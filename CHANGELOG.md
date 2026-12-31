@@ -11,6 +11,8 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
   they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.
+- Stereo sound: the ambient sound of every level, and sounds behind you, were 3 dB too quiet beside the rest, and now
+  play at the usual level. Speech, music, movies and sounds in front of you do not change, nor does 5.1 or 7.1 output.
 
 ## [0.9.0] - 2026-12-29 (release)
 
