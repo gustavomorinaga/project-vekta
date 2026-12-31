@@ -7,6 +7,11 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Changed
+- The game's shaders are now translated in the background while a level loads, not at the moment something is first
+  drawn. This shortens the stop at the start of a level in the first run after an update. On a first
+  install your graphics driver still compiles each shader the first time it is seen, so some stutter stays there.
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where

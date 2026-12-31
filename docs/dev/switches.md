@@ -177,7 +177,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_MLAA_ON` | patch 2072 |  |
 | `PS3RECOMP_MLAA_SHADER` | patch 2087 | [testing.md](testing.md) |
 | `PS3RECOMP_NV0039` | patch 2035 | [patch-numbers.md](patch-numbers.md), [wws-jm-post.md](wws-jm-post.md) |
-| `PS3RECOMP_SPIRV_INVARIANT` | patch 2027, 2028 |  |
+| `PS3RECOMP_SPIRV_INVARIANT` | patch 2027, 2028, 2127 |  |
 | `PS3RECOMP_TEMPORAL` | patch 2045, 2066 | [patch-numbers.md](patch-numbers.md), [upscalers.md](upscalers.md) |
 | `PS3RECOMP_TEMPORAL_DUMP` | patch 2045 | [upscalers.md](upscalers.md) |
 | `PS3RECOMP_TEMPORAL_DUMP_EVERY` | patch 2045 |  |
@@ -199,7 +199,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_FSR_SHARPNESS` | patch 2033 |  |
 | `PS3RECOMP_VK_LABELS` | patch 2065, 2066 | [testing.md](testing.md) |
 | `PS3RECOMP_VK_PRESENT` | patch 0001, 4004 |  |
-| `PS3RECOMP_VK_PREWARM` | patch 2044 | [testing.md](testing.md) |
+| `PS3RECOMP_VK_PREWARM` | patch 2044, 2127 | [measuring.md](measuring.md), [testing.md](testing.md) |
 | `PS3RECOMP_VK_QUALCOMM_NATIVE` | patch 2114 |  |
 | `PS3RECOMP_VK_QUIT_WAIT_MS` | patch 2090 |  |
 | `PS3RECOMP_VK_REFLEX` | patch 2038 |  |

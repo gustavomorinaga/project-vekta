@@ -1,0 +1,795 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Thu, 31 Dec 2026 10:54:56 -0300
+Subject: [PATCH] draw engine: programs are translated before their first draw
+
+A program met for the first time in a frame cost that frame its HLSL to
+SPIR-V translation, 5 to 37 ms each. The files kept in the shader cache
+prevent that until an update makes them unreadable, and on a first install
+there are none. Measured in Killzone HD on 2026-12-31, level 11 with the kept
+SPIR-V gone and the driver's cache there: 65 programs in 619 ms, 22 of them in
+the level's first full frame, which took 335 ms.
+
+The title loads every program long before it draws with it. Its host now hands
+each one over then (rsx_prewarm_program), and one thread of low priority
+(rsx_prewarm.h) makes its text and has the backend translate it into the
+shader cache (program_translate, new and optional in the backend's table). The
+draw then finds the file. The draw's state is not known that early, so the text
+is a guess: no alpha test, no special texture units, SHADER_CONTROL 0x40. That
+was the text of 578 of the 609 ms. A file is named by the hash of its exact
+text, so a wrong guess is a file nobody reads and never a wrong picture. The
+driver's own pipeline builds are not touched by this.
+
+- The text for the draw and for the guess comes from the same two functions
+  (eng_vs_text, eng_fs_text), so they cannot drift apart.
+- Newest program first, at most 8 MB of copies waiting.
+- While a draw makes its pipeline, and for 50 ms after, the thread starts
+  nothing: the translator does one at a time, and the draw must not queue
+  behind another program. On Windows the thread gets the normal priority back
+  for that time, since it would otherwise be starved with the lock held; on
+  Linux it runs at nice 5.
+- The vertex decompiler's text buffer was a static: it is allocated per call
+  now, and the branch settings are the thread's own. (Thread-local, the 192 KB
+  buffer would have come out of every thread's stack.)
+- The thread writes through a temporary name of its own. When the file cannot
+  be written the translator still has the words in memory for the draw.
+- A shutdown, or an exit(), waits for the one translation that is running.
+
+PS3RECOMP_VK_PREWARM=0 turns it off, as it does the pipelines built ahead. One
+"[rsx prewarm]" line per batch gives the programs translated and how many first
+draws found theirs ready. rsx_shader_spirv.cpp and .h are not touched on
+purpose: the translator's id is a hash of them, and another id makes every kept
+file unreadable once more.
+
+Test: tools/tests/test_program_prewarm.sh.
+---
+ libs/video/rsx_draw_engine.c    | 208 +++++++++++++++++++++++++-----
+ libs/video/rsx_draw_engine.h    |  20 +++
+ libs/video/rsx_prewarm.h        | 215 ++++++++++++++++++++++++++++++++
+ libs/video/rsx_vp_decompiler.c  |  18 ++-
+ libs/video/rsx_vulkan_backend.c | 105 ++++++++++++----
+ 5 files changed, 505 insertions(+), 61 deletions(-)
+ create mode 100644 libs/video/rsx_prewarm.h
+
+diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
+index 7067685..f8072f4 100644
+--- a/libs/video/rsx_draw_engine.c
++++ b/libs/video/rsx_draw_engine.c
+@@ -15,6 +15,7 @@
+ #include "../../runtime/memory/vm_wtrack.h"
+ 
+ #include "rsx_fp_decompiler.h"
++#include "rsx_prewarm.h"
+ #include "rsx_primitives.h"
+ #include "rsx_restart_cuts.h"
+ #include "rsx_tiling.h"
+@@ -2796,6 +2797,170 @@ static void eng_depth_bounds_prepare(u32 zslot, const rsx_be_render_state* rs,
+     s_dbz.mn = mn; s_dbz.mx = mx;
+ }
+ 
++/* ---- the programs' texts --------------------------------------------------
++ * Made here for the draw and for the prewarm alike: the backend keeps a
++ * translation under the text's hash, so the two must agree to the byte. */
++
++static int eng_vs_text(const u8* uc, u32 instrs, u32 vtex_mask, u32 input_mask,
++                       u32 branch_bits, u32 ucp, char* out, u32 cap)
++{
++    rsx_vp_set_branch_bits(branch_bits);
++    const int n = rsx_vp_decompile_compact_ex(uc, instrs * 16u, vtex_mask, input_mask, out, cap);
++    if (n > 0 && ucp && rsx_vp_apply_user_clip(out, cap, ucp) < 0) {
++        static u32 said;
++        if (PS3_LOG_FIRST(said, 8))
++            fprintf(stderr, "[rsx engine] user clip planes 0x%06X: vertex program text not in the"
++                            " decompiler's form, draw skipped\n", rsx_dsp_reg(&g.rsx, 0x1478u));
++        return -1;
++    }
++    return n;
++}
++
++/* What a fragment program's text depends on beside the program. All zero but
++ * `ctrl` is a draw with no alpha test and only plain 2D textures. */
++typedef struct eng_fs_state {
++    u32 ctrl, cube_mask, vol_mask;
++    const rsx_fp_shadow_desc* shadow;      /* or NULL */
++    const u8* gamma_masks;                 /* or NULL */
++    const u8* expand_masks;                /* or NULL */
++    const u32* wpos_grid;                  /* or NULL */
++    u32 unnorm_mask;
++    const u32 (*unnorm_dim)[3];
++    u32 srgb_output;
++    u32 alpha_test, alpha_func;
++} eng_fs_state;
++
++static int eng_fs_text(const u8* uc, u32 size, const eng_fs_state* s,
++                       char* out, u32 cap, u32* nconst)
++{
++    int n = rsx_fp_decompile_buffered_shadow_color_expand_vol_ex(uc, size, s->ctrl, s->cube_mask, s->vol_mask,
++            s->shadow, s->gamma_masks, s->expand_masks, out, cap, nconst);
++    if (n > 0 && s->wpos_grid && rsx_fp_apply_wpos_grid(out, cap, s->wpos_grid[0], s->wpos_grid[1]) < 0) n = -1;
++    if (n > 0 && rsx_fp_apply_unnorm_scale(out, cap, s->unnorm_mask, s->unnorm_dim, s->cube_mask, s->vol_mask) < 0)
++        n = -1;
++    if (n > 0 && s->srgb_output && rsx_fp_apply_srgb_output(out, cap) < 0) n = -1;
++    if (n > 0 && s->alpha_test && rsx_fp_apply_alpha_test_buffered(out, cap, s->alpha_func) < 0) n = -1;
++    return n;
++}
++
++/* ---- programs translated before their first draw --------------------------
++ * A program met for the first time in a frame costs that frame its HLSL to
++ * SPIR-V translation, 5 to 37 ms each: Killzone HD's level 11 started with 22
++ * of them in one frame of 335 ms when an update had made the kept ones
++ * unreadable (2026-12-31). The title loads every program long before, during
++ * the loading screen, so its host hands each one over then
++ * (rsx_prewarm_program) and one low-priority thread (rsx_prewarm.h) has the
++ * backend translate it. The draw's own state is not known there. The guess is
++ * the plain one: no alpha test, no special texture units, no branch bits.
++ * PS3RECOMP_VK_PREWARM=0 turns this off with the pipelines built ahead. */
++static void eng_prewarm_work(void* user, u32 kind, u8* bytes, u32 size);
++static void eng_prewarm_batch(void* user, u32 dropped);
++static rsx_prewarm s_pw = RSX_PREWARM_INIT;
++
++#define ENG_PW_KNOWN 4096u               /* Killzone HD has 1,248 programs */
++typedef struct { u64 key[ENG_PW_KNOWN]; u32 n; } eng_pw_set;
++static eng_pw_set s_pw_seen;             /* programs handed over; the worker's */
++static eng_pw_set s_pw_asked;            /* texts the draws asked for; the draw thread's */
++static char* s_pw_text;                  /* the worker's */
++static struct { u32 made, kept, failed; u64 ns; } s_pw_batch;   /* the worker's */
++static u32 s_pw_first, s_pw_ready;       /* first draws since the last line; atomic */
++
++/* 1 when the set holds the key, else adds it. A full set starts over: the
++ * worst is a file looked for twice. */
++static int eng_pw_known(eng_pw_set* s, u64 key)
++{
++    if (!key) key = 1;
++    if (s->n >= ENG_PW_KNOWN / 4 * 3) memset(s, 0, sizeof *s);
++    u32 i = (u32)(key ^ (key >> 32)) & (ENG_PW_KNOWN - 1u);
++    for (; s->key[i]; i = (i + 1u) & (ENG_PW_KNOWN - 1u))
++        if (s->key[i] == key) return 1;
++    s->key[i] = key;
++    s->n++;
++    return 0;
++}
++
++static int eng_prewarm_on(void)
++{
++    static int on = -1;
++    if (on < 0) { const char* e = getenv("PS3RECOMP_VK_PREWARM"); on = !(e && *e && atoi(e) <= 0); }
++    return on;
++}
++
++void rsx_prewarm_program(u32 kind, const u8* bytes, u32 size)
++{
++    if (!eng_prewarm_on() || kind > RSX_PREWARM_FRAGMENT || size < 16u || size > ENG_FP_MAX_BYTES) return;
++    rsx_prewarm_push(&s_pw, kind, bytes, size);
++}
++
++void rsx_prewarm_drawn(u64 key, int ready)
++{
++    if (!s_pw.running || eng_pw_known(&s_pw_asked, key)) return;
++    __atomic_fetch_add(&s_pw_first, 1u, __ATOMIC_RELAXED);
++    if (ready) __atomic_fetch_add(&s_pw_ready, 1u, __ATOMIC_RELAXED);
++}
++
++/* The worker's thread. Never touches `g`: that is the draw thread's. */
++static void eng_prewarm_work(void* user, u32 kind, u8* bytes, u32 size)
++{
++    const rsx_draw_backend* be = (const rsx_draw_backend*)user;
++    if (eng_pw_known(&s_pw_seen, eng_fnv1a(bytes, size, 1469598103934665603ull ^ kind))) return;
++    int n;
++    const u32 cap = sizeof s_vs_hlsl;
++    if (kind == RSX_PREWARM_VERTEX) {
++        /* the register file holds SET_TRANSFORM_PROGRAM's words in host order */
++        for (u32 i = 0; i + 4u <= size; i += 4u) {
++            const u32 w = (u32)bytes[i] << 24 | (u32)bytes[i + 1] << 16 | (u32)bytes[i + 2] << 8 | bytes[i + 3];
++            memcpy(bytes + i, &w, 4);
++        }
++        n = (int)rsx_vp_program_size_instrs(bytes, size);
++        if (n > 0) n = eng_vs_text(bytes, (u32)n, 0, 0xFFFFu, 0, 0, s_pw_text, cap);
++    } else {
++        /* ASSUMPTION: 32-bit colour exports and no depth export (SHADER_CONTROL
++         * 0x40), as in all 65 pipelines of the 2026-12-31 run of Killzone HD. */
++        const eng_fs_state plain = { .ctrl = 0x40u };
++        u32 nconst = 0;
++        n = (int)rsx_fp_program_size(bytes, size);
++        if (n > 0) n = eng_fs_text(bytes, (u32)n, &plain, s_pw_text, cap, &nconst);
++    }
++    const u64 t0 = eng_now_ns();
++    const int r = n > 0 ? be->program_translate(be->user, s_pw_text, kind == RSX_PREWARM_FRAGMENT) : -1;
++    if (r > 0) { s_pw_batch.made++; s_pw_batch.ns += eng_now_ns() - t0; }
++    else if (r == 0) s_pw_batch.kept++;
++    else s_pw_batch.failed++;
++}
++
++static void eng_prewarm_batch(void* user, u32 dropped)
++{
++    (void)user;
++    if (!(s_pw_batch.made | s_pw_batch.kept | s_pw_batch.failed | dropped)) return;   /* only programs seen before */
++    const u32 ready = __atomic_exchange_n(&s_pw_ready, 0u, __ATOMIC_RELAXED);
++    const u32 first = __atomic_exchange_n(&s_pw_first, 0u, __ATOMIC_RELAXED);
++    fprintf(stderr, "[rsx prewarm] %u programs translated before their first draw in %.2f s, %u already kept,"
++                    " %u failed, %u dropped; first draws since the last line: %u, found ready: %u\n",
++            s_pw_batch.made, s_pw_batch.ns / 1e9, s_pw_batch.kept, s_pw_batch.failed, dropped, first, ready);
++    memset(&s_pw_batch, 0, sizeof s_pw_batch);
++}
++
++static void eng_prewarm_stop(void) { rsx_prewarm_stop(&s_pw); }
++
++static void eng_prewarm_start(void)
++{
++    if (s_pw.running || !g.be->program_translate || !eng_prewarm_on()) return;
++    if (!s_pw_text && !(s_pw_text = (char*)malloc(sizeof s_vs_hlsl))) return;
++    memset(&s_pw_seen, 0, sizeof s_pw_seen);
++    memset(&s_pw_asked, 0, sizeof s_pw_asked);
++    s_pw.work = eng_prewarm_work;
++    s_pw.batch_end = eng_prewarm_batch;
++    s_pw.user = (void*)g.be;
++    s_pw.quiet_ns = 20000000000ull;      /* 20 s: the line then has the level's first draws too */
++    const int err = rsx_prewarm_start(&s_pw);
++    if (err) { fprintf(stderr, "[rsx prewarm] off: no thread (%s)\n", strerror(err)); return; }
++    /* A title that ends in exit(): the thread is stopped before the
++     * translator's own statics go (g.be->init has made them already). */
++    static int once;
++    if (!once) { once = 1; atexit(eng_prewarm_stop); }
++}
++
+ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
+                             const rsx_be_render_state* rs,
+                             rsx_be_format rt_fmt, u32 rt_count, int* out_fixed,
+@@ -2928,6 +3093,7 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
+     if (g.n_pipelines >= ENG_MAX_PIPELINES) return 0;
+ 
+     const u64 miss_t0 = eng_now_ns();
++    rsx_prewarm_hold(&s_pw, 1);   /* no translation but this draw's is started meanwhile */
+     u32 handle = 0;
+     int vi = 1, fi = 1;
+     u32 nconst = 0;
+@@ -2936,35 +3102,18 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
+         snprintf(s_vs_hlsl, sizeof s_vs_hlsl, "%s", kEngFixedVS);
+         snprintf(s_ps_hlsl, sizeof s_ps_hlsl, "%s", kEngFixedPS);
+     } else {
+-        rsx_vp_set_branch_bits(vp_branch_bits);
+-        vi = rsx_vp_decompile_compact_ex(vp_uc, vp_instrs * 16u, vtex_mask,
+-                                         layout->mask, s_vs_hlsl,
+-                                         sizeof s_vs_hlsl);
+-        if (vi > 0 && ucp && rsx_vp_apply_user_clip(s_vs_hlsl, sizeof s_vs_hlsl, ucp) < 0) {
+-            vi = -1;
+-            static u32 said;
+-            if (PS3_LOG_FIRST(said, 8))
+-                fprintf(stderr, "[rsx engine] user clip planes 0x%06X: vertex program text not in the"
+-                                " decompiler's form, draw skipped\n", rsx_dsp_reg(&g.rsx, 0x1478u));
+-        }
+-        fi = rsx_fp_decompile_buffered_shadow_color_expand_vol_ex(fp_uc, fp_size, fp_ctrl, cube_mask, vol_mask,
+-                shadow_mask ? shadow : NULL, gamma_masks, expand_units ? expand_masks : NULL,
+-                s_ps_hlsl, sizeof s_ps_hlsl, &nconst);
++        vi = eng_vs_text(vp_uc, vp_instrs, vtex_mask, layout->mask, vp_branch_bits, ucp,
++                         s_vs_hlsl, sizeof s_vs_hlsl);
++        const eng_fs_state fs = {
++            .ctrl = fp_ctrl, .cube_mask = cube_mask, .vol_mask = vol_mask,
++            .shadow = shadow_mask ? shadow : NULL, .gamma_masks = gamma_masks,
++            .expand_masks = expand_units ? expand_masks : NULL,
++            .wpos_grid = wpos_scaled ? wpos_grid : NULL,
++            .unnorm_mask = unnorm_mask, .unnorm_dim = (const u32 (*)[3])unnorm_dim,
++            .srgb_output = srgb_output,
++            .alpha_test = rs->alpha_test_enable, .alpha_func = rs->alpha_func };
++        fi = eng_fs_text(fp_uc, fp_size, &fs, s_ps_hlsl, sizeof s_ps_hlsl, &nconst);
+         if (fi > 0 && nconst != g.fp_constants.count) fi = -1;
+-        if (fi > 0 && wpos_scaled &&
+-            rsx_fp_apply_wpos_grid(s_ps_hlsl, sizeof s_ps_hlsl, wpos_grid[0], wpos_grid[1]) < 0)
+-            fi = -1;
+-        if (fi > 0 && rsx_fp_apply_unnorm_scale(s_ps_hlsl, sizeof s_ps_hlsl, unnorm_mask,
+-                                                (const u32 (*)[3])unnorm_dim, cube_mask,
+-                                                vol_mask) < 0)
+-            fi = -1;
+-        if (fi > 0 && srgb_output &&
+-            rsx_fp_apply_srgb_output(s_ps_hlsl, sizeof s_ps_hlsl) < 0)
+-            fi = -1;
+-        if (fi > 0 && rs->alpha_test_enable &&
+-            rsx_fp_apply_alpha_test_buffered(s_ps_hlsl, sizeof s_ps_hlsl,
+-                                             rs->alpha_func) < 0)
+-            fi = -1;
+         if (fi > 0 && dbz) {
+             if (rsx_fp_apply_depth_bounds(s_ps_hlsl, sizeof s_ps_hlsl, dbz - 1u) > 0) {
+                 dbz_bit = 1u << (dbz - 1u);   /* read with Load: no rsx_samp[] names it */
+@@ -3031,6 +3180,7 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
+             }
+         }
+     }
++    rsx_prewarm_hold(&s_pw, 0);
+     { static u32 logs = 0; if (PS3_LOG_FIRST(logs, 32))
+         fprintf(stderr, "[rsx engine] pipeline %016llx: %s vp %d, fp %d,"
+                         " %u constants, fp %016llx -> %s\n",
+@@ -5111,6 +5261,7 @@ int rsx_draw_engine_init(u32 width, u32 height)
+     rsx_dispatch_init(&g.rsx, &sink);
+     g.decoded_textures_valid = 0;
+     g.ready = 1;
++    eng_prewarm_start();
+     /* Display buffers the title registered before the backend came up. */
+     cellGcm_replay_display_buffers_to_engine();
+     fprintf(stderr, "[rsx engine] register-file draw engine up (%ux%u)\n",
+@@ -5121,6 +5272,7 @@ int rsx_draw_engine_init(u32 width, u32 height)
+ void rsx_draw_engine_shutdown(void)
+ {
+     if (!g.be) return;
++    eng_prewarm_stop();                  /* it calls the backend */
+     eng_churn_report(1);
+     s_churn_on = 0;
+     if (g.ready && g.be->submit_and_wait)
+diff --git a/libs/video/rsx_draw_engine.h b/libs/video/rsx_draw_engine.h
+index 546515d..8909a64 100644
+--- a/libs/video/rsx_draw_engine.h
++++ b/libs/video/rsx_draw_engine.h
+@@ -376,6 +376,13 @@ typedef struct rsx_draw_backend {
+     int  (*debug_enabled)(void* user);
+     void (*debug_pass)(void* user, const char* text);
+     void (*debug_name)(void* user, u32 handle, const char* text);
++
++    /* Optional. One program's HLSL, translated and kept where pipeline_create
++     * will find it, on the engine's prewarm thread (rsx_prewarm_program), at
++     * the same time as any other call: it may touch nothing the draw thread
++     * owns. Returns 1 when it translated, 0 when there was nothing to do
++     * (it is kept already, or the backend keeps none), -1 when it could not. */
++    int  (*program_translate)(void* user, const char* hlsl, int fragment);
+ } rsx_draw_backend;
+ 
+ /* ---- the engine --------------------------------------------------------- */
+@@ -521,6 +528,19 @@ u64  rsx_stall_now_ns(void);
+  * least this long; 0 (the default) logs none. */
+ extern u64 rsx_stall_wait_log_ns;
+ 
++/* A program the title has just loaded, before any draw uses it: `bytes` is its
++ * microcode as guest memory holds it (copied here), `size` in bytes. The
++ * engine makes the text its first draw will most likely ask for and has the
++ * backend translate it in the background, so that draw does not wait for the
++ * translation. A wrong guess costs one unused cache file. Any thread, at any
++ * time; does nothing with PS3RECOMP_VK_PREWARM=0 or a backend without
++ * program_translate. */
++enum { RSX_PREWARM_VERTEX = 0, RSX_PREWARM_FRAGMENT = 1 };
++void rsx_prewarm_program(u32 kind, const u8* bytes, u32 size);
++/* The backend, each time a draw's program is looked up in what it keeps (`key`
++ * names it): the first time counts for the prewarm's log line. */
++void rsx_prewarm_drawn(u64 key, int ready);
++
+ /* 1: draws whose alpha test keeps only alpha above one half sample their
+  * textures' largest level, so distant leaves keep their coverage. 0 (the
+  * default): the title's own mips. Any thread; applies from the next draw. */
+diff --git a/libs/video/rsx_prewarm.h b/libs/video/rsx_prewarm.h
+new file mode 100644
+index 0000000..9394433
+--- /dev/null
++++ b/libs/video/rsx_prewarm.h
+@@ -0,0 +1,215 @@
++/* The queue and the thread behind rsx_prewarm_program (rsx_draw_engine.h): a
++ * title's programs, translated in the background before their first draw.
++ *
++ *  - Newest first: what a title loads last is the level about to be drawn. The
++ *    copies waiting are bounded (RSX_PREWARM_BYTES); past it the oldest goes.
++ *  - The draw comes first. The translator (rsx_shader_spirv.cpp) runs one
++ *    translation at a time under a lock, so while the draw thread makes a
++ *    pipeline of its own it holds the worker (rsx_prewarm_hold): nothing new
++ *    is started then, nor for RSX_PREWARM_REST_NS after, since first draws
++ *    come in bursts. A draw waits for at most the rest of one translation.
++ *  - The load comes first too: the thread runs below the title's. It may be
++ *    inside the translator's lock when the draw thread wants it, so it must
++ *    never be starved there. Linux: nice 5, a quarter of a contended core (a
++ *    nice value cannot be taken back without privileges, and 10 would leave a
++ *    tenth). Windows never runs a lower priority while a higher one is ready:
++ *    a hold gives the thread the normal priority back until that program is
++ *    done.
++ *
++ * Every field is under `mu` but `hold`, which the worker also reads outside
++ * it. Header-only and free of the engine, so a host test can include it. */
++#ifndef RSX_PREWARM_H
++#define RSX_PREWARM_H
++
++#include <errno.h>
++#include <pthread.h>   /* winpthreads on MinGW */
++#include <stdint.h>
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++#ifdef _WIN32
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#elif defined(__linux__)
++#include <sys/resource.h>
++#include <sys/syscall.h>
++#include <unistd.h>
++#endif
++
++#define RSX_PREWARM_BYTES   (8u << 20)      /* the copies waiting, their headers included */
++#define RSX_PREWARM_REST_NS 50000000ull     /* 50 ms after the last hold */
++#define RSX_PREWARM_STACK   (8u << 20)      /* glslang runs on it */
++
++typedef struct rsx_prewarm_job {
++    struct rsx_prewarm_job *newer, *older;
++    uint32_t kind, size;
++    uint8_t bytes[];
++} rsx_prewarm_job;
++
++typedef struct rsx_prewarm {
++    pthread_mutex_t mu;
++    pthread_cond_t cv;
++    rsx_prewarm_job *newest, *oldest;
++    uint32_t bytes, dropped;    /* waiting; dropped since the last batch ended */
++    int hold, stop, running;
++    uint64_t rest_until;
++    pthread_t thread;
++#ifdef _WIN32
++    HANDLE handle;
++#endif
++    /* Set before rsx_prewarm_start. All three on the worker's thread. */
++    void (*work)(void* user, uint32_t kind, uint8_t* bytes, uint32_t size);
++    void (*batch_end)(void* user, uint32_t dropped);   /* nothing queued for quiet_ns after work */
++    void* user;
++    uint64_t quiet_ns;
++} rsx_prewarm;
++
++#define RSX_PREWARM_INIT { .mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER }
++
++static inline uint64_t rsx_prewarm_now(void)   /* pthread_cond_timedwait's clock */
++{
++    struct timespec t;
++    clock_gettime(CLOCK_REALTIME, &t);
++    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
++}
++
++static inline void rsx_prewarm_unlink(rsx_prewarm* q, rsx_prewarm_job* j)
++{
++    if (j->newer) j->newer->older = j->older; else q->newest = j->older;
++    if (j->older) j->older->newer = j->newer; else q->oldest = j->newer;
++    q->bytes -= (uint32_t)sizeof *j + j->size;
++}
++
++/* A copy of the program on top of the queue. Any thread, also before the
++ * worker runs. */
++static inline void rsx_prewarm_push(rsx_prewarm* q, uint32_t kind, const void* bytes, uint32_t size)
++{
++    rsx_prewarm_job* j = size < RSX_PREWARM_BYTES / 2 ? (rsx_prewarm_job*)malloc(sizeof *j + size) : NULL;
++    if (!j) return;
++    j->kind = kind; j->size = size; j->newer = NULL;
++    memcpy(j->bytes, bytes, size);
++    rsx_prewarm_job* gone = NULL;
++    pthread_mutex_lock(&q->mu);
++    j->older = q->newest;
++    if (q->newest) q->newest->newer = j; else q->oldest = j;
++    q->newest = j;
++    q->bytes += (uint32_t)sizeof *j + size;
++    while (q->bytes > RSX_PREWARM_BYTES) {
++        rsx_prewarm_job* o = q->oldest;
++        rsx_prewarm_unlink(q, o);
++        o->older = gone; gone = o;
++        q->dropped++;
++    }
++    pthread_cond_signal(&q->cv);
++    pthread_mutex_unlock(&q->mu);
++    while (gone) { rsx_prewarm_job* o = gone; gone = o->older; free(o); }
++}
++
++#ifdef _WIN32
++#define RSX_PREWARM_PRIO(q, low) \
++    SetThreadPriority((q)->handle, (low) ? THREAD_PRIORITY_BELOW_NORMAL : THREAD_PRIORITY_NORMAL)
++#else
++#define RSX_PREWARM_PRIO(q, low) ((void)0)
++#endif
++
++/* The draw thread, around the making of a pipeline. */
++static inline void rsx_prewarm_hold(rsx_prewarm* q, int on)
++{
++    pthread_mutex_lock(&q->mu);
++    __atomic_store_n(&q->hold, on, __ATOMIC_SEQ_CST);
++    if (on && q->running) RSX_PREWARM_PRIO(q, 0);
++    if (!on) {
++        q->rest_until = rsx_prewarm_now() + RSX_PREWARM_REST_NS;
++        pthread_cond_signal(&q->cv);
++    }
++    pthread_mutex_unlock(&q->mu);
++}
++
++static void* rsx_prewarm_main(void* p)
++{
++    rsx_prewarm* q = (rsx_prewarm*)p;
++#if defined(__linux__)
++    setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 5);
++#endif
++    int open = 0;                /* a batch: work done since the last batch_end */
++    uint64_t quiet_at = 0;
++    pthread_mutex_lock(&q->mu);
++#ifdef _WIN32
++    q->handle = OpenThread(THREAD_SET_INFORMATION, FALSE, GetCurrentThreadId());
++#endif
++    while (!q->stop) {
++        const uint64_t now = rsx_prewarm_now();
++        rsx_prewarm_job* j = q->newest;
++        if (j && !q->hold && now >= q->rest_until) {
++            rsx_prewarm_unlink(q, j);
++            pthread_mutex_unlock(&q->mu);
++            /* Below normal only outside the mutex; a hold that came in between
++             * raised the thread before or after this, and wins either way. */
++            RSX_PREWARM_PRIO(q, 1);
++            if (__atomic_load_n(&q->hold, __ATOMIC_SEQ_CST)) RSX_PREWARM_PRIO(q, 0);
++            q->work(q->user, j->kind, j->bytes, j->size);
++            free(j);
++            RSX_PREWARM_PRIO(q, 0);
++            pthread_mutex_lock(&q->mu);
++            open = 1;
++            quiet_at = rsx_prewarm_now() + q->quiet_ns;
++            continue;
++        }
++        if (open && !j && now >= quiet_at) {
++            const uint32_t dropped = q->dropped;
++            q->dropped = 0;
++            open = 0;
++            pthread_mutex_unlock(&q->mu);
++            q->batch_end(q->user, dropped);
++            pthread_mutex_lock(&q->mu);
++            continue;
++        }
++        const uint64_t at = j ? (q->hold ? 0 : q->rest_until) : open ? quiet_at : 0;
++        if (at) {
++            const struct timespec ts = { (time_t)(at / 1000000000ull), (long)(at % 1000000000ull) };
++            pthread_cond_timedwait(&q->cv, &q->mu, &ts);
++        } else pthread_cond_wait(&q->cv, &q->mu);
++    }
++    const uint32_t dropped = q->dropped;
++    q->dropped = 0;
++    pthread_mutex_unlock(&q->mu);
++    if (open) q->batch_end(q->user, dropped);
++    return NULL;
++}
++
++/* 0, or the errno value the thread could not be made for. */
++static inline int rsx_prewarm_start(rsx_prewarm* q)
++{
++    if (q->running) return 0;
++    pthread_attr_t a;
++    pthread_attr_init(&a);
++    pthread_attr_setstacksize(&a, RSX_PREWARM_STACK);
++    q->stop = 0;
++    const int err = pthread_create(&q->thread, &a, rsx_prewarm_main, q);
++    pthread_attr_destroy(&a);
++    q->running = !err;
++    return err;
++}
++
++/* Waits for the program being translated, not for the ones queued. */
++static inline void rsx_prewarm_stop(rsx_prewarm* q)
++{
++    if (!q->running) return;
++    rsx_prewarm_hold(q, 1);
++    pthread_mutex_lock(&q->mu);
++    q->stop = 1;
++    pthread_cond_signal(&q->cv);
++    pthread_mutex_unlock(&q->mu);
++    pthread_join(q->thread, NULL);
++    q->running = 0;
++    q->hold = 0;
++#ifdef _WIN32
++    CloseHandle(q->handle);
++    q->handle = NULL;
++#endif
++    while (q->newest) { rsx_prewarm_job* j = q->newest; rsx_prewarm_unlink(q, j); free(j); }
++}
++
++#endif
+diff --git a/libs/video/rsx_vp_decompiler.c b/libs/video/rsx_vp_decompiler.c
+index 113553a..758c548 100644
+--- a/libs/video/rsx_vp_decompiler.c
++++ b/libs/video/rsx_vp_decompiler.c
+@@ -30,6 +30,7 @@
+  */
+ #include "rsx_vp_decompiler.h"
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ /* ---- little-endian word read (RPCS3-capture native order) --------------- */
+@@ -136,10 +137,12 @@ static void emit_store(Out* b, const char* dst_fmt, u32 idx, const char* m)
+  * a branch target or block leader past slot 511 must still open a block. */
+ #define RSX_VP_MAX_INSTR 544
+ 
+-static u32 s_vp_branch_base = 0;   /* VP slot the program being decompiled starts at */
++/* The two settings are the calling thread's own: the draw engine decompiles on
++ * the draw thread and on its prewarm thread. */
++static _Thread_local u32 s_vp_branch_base = 0;   /* VP slot the program being decompiled starts at */
+ void rsx_vp_set_branch_base(u32 start_slot) { s_vp_branch_base = start_slot; }
+ 
+-static u32 s_vp_branch_bits = 0;   /* SET_TRANSFORM_BRANCH_BITS, tested by BRB/CLB */
++static _Thread_local u32 s_vp_branch_bits = 0;   /* SET_TRANSFORM_BRANCH_BITS, tested by BRB/CLB */
+ void rsx_vp_set_branch_bits(u32 bits) { s_vp_branch_bits = bits; }
+ 
+ int rsx_vp_uses_branch_bits(const u8* ucode, u32 max_bytes)
+@@ -317,8 +320,10 @@ static int rsx_vp_decompile_impl(
+     if (!ucode || !out || out_size < 256) return -1;
+ 
+     /* Body is built first, preamble/epilogue wrap it. */
+-    static char body[192 * 1024];
+-    Out b = { body, sizeof(body), 0, 0 };
++    enum { BODY_BYTES = 192 * 1024 };
++    char* const body = (char*)malloc(BODY_BYTES);
++    if (!body) return -1;
++    Out b = { body, BODY_BYTES, 0, 0 };
+     body[0] = '\0';
+ 
+     int n_cond_skipped = 0, n_flow_skipped = 0;
+@@ -335,7 +340,7 @@ static int rsx_vp_decompile_impl(
+      * bounded loop, with a small call stack for CAL/RET. Branch-free programs
+      * are emitted exactly as before. Targets are VP slot addresses; the slot
+      * the program starts at comes from rsx_vp_set_branch_base(). */
+-    static u8 leader[RSX_VP_MAX_INSTR + 1];
++    u8 leader[RSX_VP_MAX_INSTR + 1];
+     memset(leader, 0, sizeof leader);
+     int has_flow = 0;
+     {
+@@ -583,7 +588,7 @@ static int rsx_vp_decompile_impl(
+     }
+     if (block_open) emit(&b, "        _pc = -1;\n    }\n");
+ 
+-    if (b.overflow) return -1;
++    if (b.overflow) { free(body); return -1; }
+ 
+     /* ---- assemble full shader ---- */
+     Out o = { out, out_size, 0, 0 };
+@@ -682,6 +687,7 @@ static int rsx_vp_decompile_impl(
+         emit(&o, "    int _pc = 0; int _cs[8]; int _csp = 0;\n"
+                  "    [loop] for (int _it = 0; _it < 16384 && _pc >= 0; _it++) {\n");
+     emit(&o, body);
++    free(body);
+     if (has_flow) emit(&o, "    }\n");
+ 
+     /* Output register map (see header comment): o0 = HPOS through the RSX
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index 07cdd8e..1976fd2 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -3896,13 +3896,21 @@ static void* vk_resample(const void* src, u32 src_pitch, u32 w, u32 h, u32 bpp,
+     return out;
+ }
+ 
++static u64 vk_spv_path(const char* hlsl, int stage, char* path, size_t cap);
+ static int vk_eng_init(void* user, u32 width, u32 height)
+ {
+     (void)user; (void)width; (void)height;
+ 
+     memset(s_eobj, 0, sizeof s_eobj);
+     memset(&s_eng_bound, 0, sizeof s_eng_bound);
+-    return s_vk.device ? 0 : -1;
++    if (!s_vk.device) return -1;
++    /* before the engine starts its prewarm thread: vk_spv_path's statics, and
++     * the translator's own (its cache outlives the thread's stop at exit) */
++    char path[600];
++    vk_spv_path("", RSX_SHADER_STAGE_VERTEX, path, sizeof path);
++    RsxSpirvCacheStats st;
++    rsx_hlsl_to_spirv_cache_stats(&st);
++    return 0;
+ }
+ 
+ static int s_eng_closing;   /* vk_eng_shutdown: releases destroy, recycled or not */
+@@ -6319,11 +6327,13 @@ static const char* vk_cache_dir(void)
+ }
+ 
+ /* Written through a temporary name, so a run killed mid-write leaves the old
+- * file, never a torn one. */
++ * file, never a torn one. The prewarm thread has a name of its own: it and the
++ * draw thread may write the same file at the same time. */
++static _Thread_local const char* s_vk_cache_tmp = ".tmp";
+ static int vk_cache_write(const char* path, const void* data, size_t size)
+ {
+     char tmp[620];
+-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
++    snprintf(tmp, sizeof tmp, "%s%s", path, s_vk_cache_tmp);
+     FILE* f = fopen(tmp, "wb");
+     if (!f) return 0;
+     int ok = fwrite(data, 1, size, f) == size;
+@@ -6427,31 +6437,70 @@ static void vk_pipeline_cache_save(void)
+     free(data);
+ }
+ 
+-static int vk_eng_translate(const char* hlsl, int stage, VkShaderModule* out, u64* file_hash)
++/* The file a program's SPIR-V is kept in and its key; "" and 0 with the caches
++ * off. vk_eng_init asks first, so the statics are set before there is a second
++ * thread to read them. */
++static u64 vk_spv_path(const char* hlsl, int stage, char* path, size_t cap)
+ {
+-    u32 words = 0;
+-    *file_hash = 0;
++    path[0] = 0;
+     const char* dir = vk_cache_dir();
+-    char path[600] = "";
+-    if (dir) {
+-        /* PS3RECOMP_SPIRV_INVARIANT=0 translates differently: its own files */
+-        static int inv = -1;
+-        if (inv < 0) { const char* e = getenv("PS3RECOMP_SPIRV_INVARIANT"); inv = !(e && *e && atoi(e) == 0); }
+-        static u64 tid;
+-        if (!tid) {
+-            tid = rsx_hlsl_to_spirv_id();
+-            VK_LOG("shader cache: translator %016llx\n", (unsigned long long)tid);
+-        }
+-        const u64 h = rsx_vk_spv_key(hlsl, stage, inv, VK_CACHE_VERSION, tid);
+-        snprintf(path, sizeof path, "%s/%016llx.spv", dir, (unsigned long long)h);
+-        *file_hash = h;
+-        FILE* f = fopen(path, "rb");
+-        if (f) {
+-            const size_t n = fread(s_g.spv, 4, VK_SPV_WORDS, f);
+-            fclose(f);
+-            if (n >= 5 && n < VK_SPV_WORDS && s_g.spv[0] == 0x07230203u) words = (u32)n;   /* SPIR-V magic */
+-        }
+-    }
++    if (!dir) return 0;
++    /* PS3RECOMP_SPIRV_INVARIANT=0 translates differently: its own files */
++    static int inv = -1;
++    if (inv < 0) { const char* e = getenv("PS3RECOMP_SPIRV_INVARIANT"); inv = !(e && *e && atoi(e) == 0); }
++    static u64 tid;
++    if (!tid) {
++        tid = rsx_hlsl_to_spirv_id();
++        VK_LOG("shader cache: translator %016llx\n", (unsigned long long)tid);
++    }
++    const u64 h = rsx_vk_spv_key(hlsl, stage, inv, VK_CACHE_VERSION, tid);
++    snprintf(path, cap, "%s/%016llx.spv", dir, (unsigned long long)h);
++    return h;
++}
++
++/* The file's words into `spv` (room for VK_SPV_WORDS); 0 when it is not there
++ * or not SPIR-V. */
++static u32 vk_spv_read(const char* path, u32* spv)
++{
++    FILE* f = fopen(path, "rb");
++    if (!f) return 0;
++    const size_t n = fread(spv, 4, VK_SPV_WORDS, f);
++    fclose(f);
++    return n >= 5 && n < VK_SPV_WORDS && spv[0] == 0x07230203u ? (u32)n : 0;   /* SPIR-V magic */
++}
++
++/* The engine's prewarm thread: the draw's vk_eng_translate, done ahead as far
++ * as the file. No Vulkan call and none of the draw thread's buffers. When the
++ * file cannot be written (a full disk, a folder that lost its write access)
++ * the translator still has the words in memory for the draw. */
++static int vk_eng_program_translate(void* user, const char* hlsl, int fragment)
++{
++    (void)user;
++    static u32* spv;
++    const int stage = fragment ? RSX_SHADER_STAGE_FRAGMENT : RSX_SHADER_STAGE_VERTEX;
++    char path[600];
++    if (!rsx_hlsl_to_spirv_available() || !vk_spv_path(hlsl, stage, path, sizeof path)) return 0;
++    if (!spv && !(spv = (u32*)malloc(VK_SPV_WORDS * sizeof(u32)))) return -1;
++    if (vk_spv_read(path, spv)) return 0;
++    char log[256];
++    u32 words = 0;
++    PS3_TRACE_BEGIN(_tr);
++    const int bad = rsx_hlsl_to_spirv(hlsl, stage, spv, VK_SPV_WORDS, &words, log, sizeof log) || !words;
++    PS3_TRACE_END(_tr, "spirv ahead", stage);
++    if (bad) return -1;
++    s_vk_cache_tmp = ".ahead.tmp";
++    static int said;
++    if (!vk_cache_write(path, spv, (size_t)words * 4u) && !said++)
++        VK_LOG("shader cache: could not write %s: %s; programs translated ahead stay in memory\n", path, strerror(errno));
++    return 1;
++}
++
++static int vk_eng_translate(const char* hlsl, int stage, VkShaderModule* out, u64* file_hash)
++{
++    char path[600];
++    *file_hash = vk_spv_path(hlsl, stage, path, sizeof path);
++    u32 words = path[0] ? vk_spv_read(path, s_g.spv) : 0;
++    if (path[0]) rsx_prewarm_drawn(*file_hash, words != 0);
+     if (!words) {
+         PS3_TRACE_BEGIN(_tr);
+         const int bad = rsx_hlsl_to_spirv(hlsl, stage, s_g.spv, VK_SPV_WORDS, &words, s_g.log, sizeof s_g.log) || !words;
+@@ -6925,7 +6974,8 @@ static VkResult vk_eng_build(const vk_plist_rec* R, VkShaderModule vs, VkShaderM
+  * A pipeline the title asks for before its worker got to it is built on the
+  * spot; one a worker is building is waited for (never skipped: a skipped draw
+  * is a missing one). PS3RECOMP_VK_PREWARM=<threads> (default 2; 0 = record
+- * the list but build nothing ahead). */
++ * the list but build nothing ahead, nor translate programs before their first
++ * draw: rsx_draw_engine.c). */
+ #define VK_PLIST_VERSION (0x504C0000u + VK_CACHE_VERSION)   /* "PL" + the SPIR-V version */
+ 
+ typedef struct vk_plist_entry {
+@@ -7983,6 +8033,7 @@ static const rsx_draw_backend s_vk_engine_backend = {
+     .debug_enabled        = vk_eng_debug_enabled,
+     .debug_pass           = vk_eng_debug_pass,
+     .debug_name           = vk_eng_debug_name,
++    .program_translate    = vk_eng_program_translate,
+     .color_target_write   = vk_eng_color_target_write,
+     /* Uploads are recorded into the open batch behind a barrier, after the
+      * draws that sampled the old bytes. */

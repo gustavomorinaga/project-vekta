@@ -59,6 +59,12 @@ run test_audio_device -std=gnu17 -I "$P/include" -I "$P/libs/audio" "$KZ_ROOT/to
 run test_gcm_flip_wait -std=gnu17 -I "$P/libs/video" "$KZ_ROOT/tools/tests/test_gcm_flip_wait.c"
 # the Vulkan caches: the folder without HOME, a replace over an existing file (rename fails there), patch 2099
 run test_vk_disk_cache -std=gnu17 -I "$P/libs/video" "$KZ_ROOT/tools/tests/test_vk_disk_cache.c"
+# programs translated before their first draw (patch 2127): the queue's thread and its priority, below the game's until
+# a draw waits for it
+V="$P/libs/video"
+run test_program_prewarm -std=gnu17 -I "$P/include" -I "$V" -I "$V/tests" "$KZ_ROOT/tools/tests/test_program_prewarm.c" \
+  "$V/rsx_draw_engine.c" "$V/rsx_dispatch.c" "$V/rsx_vertex_compact.c" "$V/rsx_texture_layout.c" \
+  "$V/rsx_vp_decompiler.c" "$V/rsx_fp_decompiler.c" "$P/runtime/ps3_trace.c" "$P/runtime/memory/vm_wtrack.c" -pthread
 # the install's prepare mode (port/kz1hd/klic_pipe.h): a pipe HANDLE by number, kept from children, 20 bytes then EOF
 run test_klic_pipe -std=gnu17 -I "$KZ_ROOT/port/kz1hd" "$KZ_ROOT/tools/tests/test_klic_pipe.c"
 # the disc package's data step on Windows (tools/kzbuild.py klic_from_game, tools/release/console_feed.py), with the

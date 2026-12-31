@@ -6,7 +6,7 @@
 // shader reads must be what the always-lifted model gives. Covers: vertex vectors, a 4f entry on a 3-float parameter,
 // the matrix; a fragment set skipped only when equal and primed; a parameter whose shadow already equals its first
 // value (not primed); a program set-up or release unpriming everything; a record replaced under the same handle;
-// bad handles; an unhandled setter; KZ_CG_SKIP=0 (argument "off"); and KZ_NATIVE_VERIFY passing on the faithful model
+// bad handles; an unhandled setter; the program handed over for its translation (patch 2127); KZ_CG_SKIP=0 (argument "off"); and KZ_NATIVE_VERIFY passing on the faithful model
 // and catching a shadow changed behind the entries' back.
 #include <cstdint>
 #include <cstdio>
@@ -21,6 +21,9 @@ void kz_native_check(const char*, const void* a, const void* b, size_t n) { g_ch
 void kz_native_fallback(const char*) { g_fallback++; }
 void kz_native_skip(const char*) { g_skipped_check++; }
 void kz_native_at_quit(void (*)(void)) {}
+static int g_handed; static uint32_t g_kind, g_size; static const uint8_t* g_bytes;
+extern "C" void rsx_prewarm_program(uint32_t kind, const uint8_t* bytes, uint32_t size) { g_handed++; g_kind = kind; g_bytes = bytes; g_size = size; }
+extern "C" { thread_local void (*g_trampoline_fn)(void*); }
 #include "cg_skip.cpp"
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); g_ok = 0; } } while (0)
@@ -81,7 +84,10 @@ void func_00366898_lifted(ppu_context* c) { model_entry(c, 1); }
 void func_00366998_lifted(ppu_context* c) { model_entry(c, 2); }
 void func_00366A8C_lifted(ppu_context* c) { model_entry(c, 3); }
 void func_00366B74_lifted(ppu_context* c) { model_entry(c, 4); }
-void func_00342660_lifted(ppu_context*) {}
+static uint64_t g_init_result;                                  // what cgProgram_InitFromBinary returns: 1 accepted, 0 refused
+// the lifter's two halves: the first returns with the second pending and r3 still the program's record
+static void init_rest(void* p) { ppu_context* c = (ppu_context*)p; c->gpr[3] = g_init_result; c->gpr[4] = c->gpr[5] = c->gpr[6] = 0xBAD; }
+void func_00342660_lifted(ppu_context*) { g_trampoline_fn = init_rest; }
 void func_0034249C_lifted(ppu_context*) {}
 
 static uint32_t g_opd_next = OPD;
@@ -218,6 +224,22 @@ int main(int argc, char** argv)
         call(0, 4, 1, 9, 3, 5);                                // equal to the shadow, not to the microcode
         CHECK(g_bad > 0);
         kz_native_verify = 0;
+    }
+
+    // A program the set-up accepted goes to the draw engine with its kind, microcode and size (the header's second
+    // word, in 16-byte units; the registers are the caller's, gone after the call); a refused one does not.
+    {
+        const uint32_t header = 0x00160000u, ucode = 0x00161000u;
+        wr(header, 0x1B5C0000u); wr(header + 4, 7);
+        ppu_context c{};
+        c.gpr[3] = 0x00162000u; c.gpr[4] = 1; c.gpr[5] = header; c.gpr[6] = ucode;
+        g_handed = 0;
+        func_00342660(&c);
+        CHECK(g_handed == 0 && c.gpr[3] == 0);
+        c.gpr[3] = 0x00162000u; c.gpr[4] = 1; c.gpr[5] = header; c.gpr[6] = ucode;
+        g_init_result = 1;
+        func_00342660(&c);
+        CHECK(g_handed == 1 && g_kind == 1 && g_bytes == vm_base + ucode && g_size == 7 * 16 && c.gpr[3] == 1);
     }
 
     if (!g_ok) return 1;

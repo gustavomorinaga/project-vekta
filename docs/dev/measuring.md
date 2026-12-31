@@ -109,6 +109,18 @@ Windows).
 Status, 2026-12-11: built and linked on Linux and checked by the host test `tools/tests/test_stall_log.sh` only.
 Not yet run in the game and not yet built for Windows, so no `[kz-stall]` line from a real stutter is on record.
 
+Programs translated ahead (patch 2127): each program the game loads is translated to SPIR-V by a low-priority thread
+and kept in the shader cache, so that its first draw reads a file instead of waiting for the translator. Twenty seconds
+after the last one, one line tells what a load brought:
+
+    [rsx prewarm] 184 programs translated before their first draw in 4.46 s, 3 already kept, 0 failed, 0 dropped; first draws since the last line: 54, found ready: 47
+
+(Level 11 with an empty cache, Linux, 2026-12-31.) `already kept` had their file from an earlier run, `dropped` were
+pushed out of the 8 MB queue. `first draws` counts each shader text once, when a draw first asks for it, and `found ready` those whose
+file was there. The text is made for a draw without an alpha test or special texture units; a draw with them has
+another text and is translated when first drawn, as before. The driver's own pipeline builds are not covered.
+`PS3RECOMP_VK_PREWARM=0` turns it off. Host test: `tools/tests/test_program_prewarm.sh`.
+
 Bursts of new textures (OT7, seen in Battlefields with bots every 90 to 110 s on 2026-11-27): a new texture no
 longer flushes the open batch and waits twice on the GPU for its first layout barrier (patch 2118);
 `PS3RECOMP_VK_TEX_SYNC=1` brings that back for an A/B on the same build. A new texture that evicts a cache entry

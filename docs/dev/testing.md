@@ -163,7 +163,8 @@ What changes under RenderDoc (RenderDoc 1.46 on Linux, 2026-11-13):
   and RenderDoc has no frame to capture.
 - The pipeline list is not built ahead on worker threads (patch 2066): RenderDoc crashed inside its
   `vkCreateGraphicsPipelines` on those threads. Each pipeline is built when first drawn instead, so the first minute
-  stutters; `PS3RECOMP_VK_PREWARM=2` forces the prewarm back.
+  stutters; `PS3RECOMP_VK_PREWARM=2` forces the prewarm back. (The programs translated ahead, patch 2127, make no Vulkan
+  call and stay on.)
 - A Level 1 capture (1280x720 guest frame shown at 3440x1320) is about 530 MB.
 
 - **Linux**: `KZ_RENDERDOC=1 tools/play.sh` starts the game under `renderdoccmd` (RenderDoc installed, `renderdoccmd`
