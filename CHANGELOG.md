@@ -7,6 +7,10 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Detail Distance, on the PC page and in RecompLauncher (`detail_distance`): detailed models, grass and small objects
+  stay in view 1.5, 2 or 3 times as far away. 100 % is the game's own distance and the default.
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
