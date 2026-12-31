@@ -97,7 +97,7 @@ int main(int argc, char** argv)
     std::set<int> bytes, cps;
     for (const kz_letter& l : kDrawn) {
         bytes.insert(l.byte); cps.insert(l.cp);
-        check(l.byte >= 0x80 && !kz_letter_kept(l.byte), "a drawn letter takes no byte of a letter that stays");
+        check(l.byte >= 0x7F && l.byte != 0xAA && l.byte != 0xB4 && !kz_letter_kept(l.byte), "a drawn letter takes no byte of a letter that stays");
     }
     check(bytes.size() == std::size(kDrawn), "each byte once");
     for (const kz_letter& l : kSame) cps.insert(l.cp);
@@ -107,9 +107,10 @@ int main(int argc, char** argv)
 
     uint32_t bad = 0;
     check(enc("Abc \xC3\xA9\xC3\xA3\xC3\x91 \xC2\xBF\xC2\xAB\xC2\xBB", &bad) == "Abc \xE9\xE3\xD1 \xBF\xAB\xBB" && !bad, "the game's own languages stay Latin-1");
-    check(enc("\xD0\x9C\xD0\xB8\xD1\x80 \xE2\x80\x94 \xD1\x91\xD0\xB6", &bad) == "M\x9Bp \xA9 \xEB\x99" && !bad, "Russian");
+    check(enc("\xD0\x9C\xD0\xB8\xD1\x80 \xE2\x80\x94 \xD1\x91\xD0\xB6", &bad) == "M\x9Bp - \xEB\x99" && !bad, "Russian");
     check(enc("\xC5\xBB\xC3\xB3\xC5\x82w \xE2\x80\x9E" "a\xE2\x80\x9D\xE2\x80\xA6", &bad) == "\xF7\xF3\xBDw \"a\"..." && !bad, "Polish");
     check(enc("\xD0\x87\xD2\x91\xD1\x94", &bad) == "\xCF\xFF\xF0" && !bad, "Ukrainian");
+    check(enc("zo\xC2\xB4n \xD1\x89", &bad) == "zo'n \x7F" && !bad, "an accent alone, and the letter at 7F");
     check(enc("\xE6\x97\xA5\xF0\x9F\x98\x80\xC4\x9F", &bad) == "???" && bad == 3, "letters it cannot draw");
     bad = 0;
     check(enc("a\x80\xC3", &bad) == "a??" && bad == 2, "broken UTF-8");
@@ -122,7 +123,7 @@ int main(int argc, char** argv)
         data.push_back(file(assets + "/Letters-" + w + ".ttf"));
         stbtt_fontinfo t;
         if (data.back().empty() || !stbtt_InitFont(&t, data.back().data(), 0)) { check(false, "the font opens"); return 1; }
-        for (const int c : cps) check(c == 0x2014 || stbtt_FindGlyphIndex(&t, c), "the font has every letter");
+        for (const int c : cps) check(stbtt_FindGlyphIndex(&t, c), "the font has every letter");
         fonts.push_back(t);
     }
     for (int w = 0; w < 5; w++) {

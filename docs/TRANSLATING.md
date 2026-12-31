@@ -10,7 +10,7 @@ The translation packs are ENHANCEMENT: the PS3 game has no such thing.
 Swedish and Finnish, and Danish and Norwegian with "ae" for the one letter they lack. For the packs the port adds the
 letters of Polish, Russian, Ukrainian and Bulgarian, drawn to match the game's. Czech, Turkish, Hungarian, Greek,
 Chinese, Japanese and Korean have letters that are still missing: they show as "?", and `check` below lists them.
-Typographic quotes become straight ones, and both dashes look the same. Cyrillic text runs wider than English, so
+Typographic quotes become straight ones, and dashes become hyphens. Cyrillic text runs wider than English, so
 look at the long menu rows first.
 
 **Please share only what you wrote.** The game's own texts, in any language it was ever sold in, belong to its
