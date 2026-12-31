@@ -24,15 +24,17 @@
  *
  * Each wrapper scales its value for the call and puts the game's back after
  * (unless the game wrote another one meanwhile). The Colorize values are
- * never touched: colour grading stays the game's.
+ * touched only while a damage flash runs (func_0029B9A8 below): colour grading
+ * stays the game's.
  */
 #include "native_ppu.h"
+#include "../damage_flash.h"
 #include "../post.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 
-extern "C" volatile int kz_post_pct[KZ_POST_COUNT] = { KZ_POST_FULL, KZ_POST_FULL, KZ_POST_FULL };
+extern "C" volatile int kz_post_pct[KZ_POST_COUNT] = { KZ_POST_FULL, KZ_POST_FULL, KZ_POST_FULL, KZ_POST_FULL };
 
 namespace {
 
@@ -87,4 +89,43 @@ void func_0029C030(ppu_context* ctx)
 {
     const uint32_t fx = (uint32_t)ctx->gpr[3];
     scaled_call(ctx, "film_grain", fx, fx + 0x1F4, kz_post_pct[KZ_POST_FILM_GRAIN], func_0029C030_lifted);
+}
+
+/* The effects' update (PostProcess::Update, once a frame per player): while a
+ * damage flash runs, the grade between the one without it and the game's
+ * (damage_flash.h). The body runs twice from the same state; its callees keep
+ * no state of their own (read 2026-12-31), and what stays is the game's run,
+ * apart from the blended grade. */
+void func_0029B9A8(ppu_context* ctx)
+{
+    const uint32_t fx = (uint32_t)ctx->gpr[3];
+    const int pct = kz_post_pct[KZ_POST_DAMAGE_FLASH];
+    if (pct >= KZ_POST_FULL || !fx || (ldf(fx + 0x20) <= 0.0 && ldf(fx + 0x40) <= 0.0)) { func_0029B9A8_lifted(ctx); return; }
+    uint32_t was[0x210 / 4];
+    float clean[KZ_FLASH_OUT_WORDS];
+    const ppu_context in = *ctx;
+    for (int i = 0; i < 0x210 / 4; i++) was[i] = vm_read32(fx + 4 * i);
+    vm_write32(fx + 0x20, 0);
+    vm_write32(fx + 0x40, 0);
+    func_0029B9A8_lifted(ctx);
+    for (int i = 0; i < KZ_FLASH_OUT_WORDS; i++) clean[i] = (float)ldf(fx + KZ_FLASH_OUT + 4 * i);
+    for (int i = 0; i < 0x210 / 4; i++) vm_write32(fx + 4 * i, was[i]);
+    *ctx = in;
+    func_0029B9A8_lifted(ctx);
+    for (int i = 0; i < KZ_FLASH_OUT_WORDS; i++)
+        if (kz_flash_is_grade(i)) {
+            const uint32_t ea = fx + KZ_FLASH_OUT + 4 * i;
+            const float game = (float)ldf(ea), v = kz_flash_blend(clean[i], game, pct);
+            if (i == 1 && log_on()) fprintf(stderr, "[kz-post] damage_flash fx 0x%08X brightness game %.4g drawn %.4g (%d %%)\n", fx, game, v, pct);
+            stf(ea, v);
+        }
+}
+
+/* A colour from four floats to bytes (32 callers): the alpha (f4) of the HUD's
+ * four damage marks. */
+void func_000669A8(ppu_context* ctx)
+{
+    const int pct = kz_post_pct[KZ_POST_DAMAGE_FLASH];
+    if (pct < KZ_POST_FULL && kz_flash_mark_site((uint32_t)ctx->lr)) ctx->fpr[4] = kz_flash_mark_alpha(ctx->fpr[4], pct);
+    func_000669A8_lifted(ctx);
 }

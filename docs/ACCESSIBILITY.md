@@ -28,6 +28,10 @@ PlayStation or Nintendo.
 
 - **Motion blur, film grain and glow** from 0 to 100 % in steps of 10 (100 % is the game's own value), and the
   game's anti-aliasing on or off.
+- **Damage flash** from 0 to 100 % in steps of 10 (100 % is the game's own): the second of white after a grenade
+  explodes in view, the short flash of each hit, and the marks at the screen's edges. At 0 % the first two are gone
+  and the marks, which show where the hit came from, stay at a fifth of their strength. The light of an explosion in
+  the level itself is not changed, so 0 % does not make the game free of flashes.
 - **Field of view** from 70 to 120 degrees at 16:9, for the world and, apart, for the first-person weapon.
 - **HUD size and position**, and the **crosshair size** apart from the HUD.
 - **Window, borderless or fullscreen** (Alt+Enter switches), any resolution and aspect ratio, with menus and movies
