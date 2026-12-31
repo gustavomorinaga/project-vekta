@@ -1569,11 +1569,11 @@ static std::string kz_lua(void)
     "  b:AddTextItem('$PauseMenu.Controls') b:SetItemCookie(2, 3)\n"
     "  b:AddTextItem('PC') b:SetItemCookie(3, 7)\n"
     "  b:AddTextItem(KZTRDATA and KZTRDATA.page or " + tl::lua_str(tl::words().page) + ") b:SetItemCookie(4, 8)\n"
-    "  b:AddTextItem('$PauseMenu.Restart') b:SetItemCookie(5, 4)\n"
-    "  b:AddTextItem('$PauseMenu.Quit') b:SetItemCookie(6, 5)\n"
-    "  local n = 7\n"
+    "  local n = 5\n"
     "  if (tonumber(gGameSystem:GetAttribute('PC settings.Campaign')) or 0) > 0 then b:AddTextItem('" + U("Cheats") + "') b:SetItemCookie(n, 9) n = n + 1 end\n"
-    "  if not gGameSystem:IsSubmission() then b:AddTextItem('Debug Options') b:SetItemCookie(n, 6) end\n"
+    "  b:AddTextItem('$PauseMenu.Restart') b:SetItemCookie(n, 4)\n"
+    "  b:AddTextItem('$PauseMenu.Quit') b:SetItemCookie(n + 1, 5)\n"
+    "  if not gGameSystem:IsSubmission() then b:AddTextItem('Debug Options') b:SetItemCookie(n + 2, 6) end\n"
     " end\n"
     /* made again each time the menu opens: a menu opened while the game was
      * still loading (pausing to skip the intro) also got the game's own items
