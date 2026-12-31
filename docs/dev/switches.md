@@ -41,7 +41,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_FLIP_PLAY_HZ` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_FONT_LEAK_FIX` | [native_ppu/font.cpp](../../port/kz1hd/native_ppu/font.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) |
 | `KZ_FPW_BONES` | [native_ppu/fp_camera.cpp](../../port/kz1hd/native_ppu/fp_camera.cpp) | [weapon-skin-sync.md](weapon-skin-sync.md) |
-| `KZ_FPW_LOG` | [native_ppu/fp_camera.cpp](../../port/kz1hd/native_ppu/fp_camera.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
+| `KZ_FPW_LOG` | [native_ppu/fp_camera.cpp](../../port/kz1hd/native_ppu/fp_camera.cpp) | [FEATURES.md](../FEATURES.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_FRAME_CLOCK_WAIT` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_FRAME_WAIT_SPIN` | [native_ppu/clock.cpp](../../port/kz1hd/native_ppu/clock.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [performance.md](performance.md) |
 | `KZ_GLOW` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
