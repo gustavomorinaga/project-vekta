@@ -350,5 +350,7 @@ The three difficulty trophies and the four character ones are added up from the 
 (`func_002956E0`), so a level won with a cheat could pay out in a later session. At the end of a level in such a session
 the port puts the best difficulty (`+0x21C`) and the characters' bytes back as they were; a level not won before gets
 -1, which opens the next level, counts for none of them, and is raised by a later win without cheats, as the game
-always does. Not covered: a checkpoint saved with a cheat on and continued in a later session counts as a level played
-without one.
+always does. A checkpoint needs no mark of its own: its state is only in memory (`func_00216FD0` writes it, the retry
+reads it back), and the profile keeps where to restart (the part of the level, its difficulty, the character, health
+and weapons). After the game is started again, Continue plays that part from its start, without the cheat. What does
+carry over is the loadout the game last saved: up to four weapons and their ammunition.
