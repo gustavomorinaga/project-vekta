@@ -166,6 +166,12 @@ impl Cmd {
             In::Null => Stdio::null(),
             In::Pipe => Stdio::piped(),
         });
+        #[cfg(windows)]
+        let _without = (self.new_console
+            && !self.merge
+            && self.stdin == In::Inherit
+            && matches!((&self.stdout, &self.stderr), (Out::Inherit, Out::Inherit)))
+        .then(crate::win::WithoutStd::new);
         let mut out = None;
         let mut err = None;
         if self.merge {

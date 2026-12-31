@@ -4,6 +4,9 @@ use std::fs::File;
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+use windows_sys::Win32::System::Console::{
+    GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle,
+};
 use windows_sys::Win32::System::Registry::*;
 
 pub fn wide(s: &str) -> Vec<u16> {
@@ -16,6 +19,55 @@ pub fn from_wide(w: &[u16]) -> String {
 pub fn message_box(text: &str, flags: u32) -> i32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW;
     unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide("Project Vekta").as_ptr(), flags) }
+}
+/// Whether standard input (0), output (1) or error (2) can be used: none in a program started without a console and
+/// without handles; one that was closed since counts as none too, as in Python.
+pub fn has_std(n: usize) -> bool {
+    use windows_sys::Win32::Foundation::{GetLastError, INVALID_HANDLE_VALUE, SetLastError};
+    use windows_sys::Win32::Storage::FileSystem::{FILE_TYPE_UNKNOWN, GetFileType};
+    // SAFETY: GetFileType only looks at the handle, whatever it is
+    unsafe {
+        let h = GetStdHandle(STD[n]);
+        SetLastError(0);
+        !h.is_null() && h != INVALID_HANDLE_VALUE && (GetFileType(h) != FILE_TYPE_UNKNOWN || GetLastError() == 0)
+    }
+}
+const STD: [u32; 3] = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
+/// While it lives this process has no standard handles. A child started with CREATE_NEW_CONSOLE meanwhile uses its new
+/// console; std's Command would hand it this program's own handles, and its window would stay empty.
+pub struct WithoutStd([windows_sys::Win32::Foundation::HANDLE; 3], std::sync::MutexGuard<'static, ()>);
+impl WithoutStd {
+    pub fn new() -> WithoutStd {
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: the handles stay open, and drop puts them back
+        WithoutStd(
+            STD.map(|n| unsafe {
+                let h = GetStdHandle(n);
+                SetStdHandle(n, std::ptr::null_mut());
+                h
+            }),
+            one,
+        )
+    }
+}
+impl Drop for WithoutStd {
+    fn drop(&mut self) {
+        for (n, h) in STD.iter().zip(self.0) {
+            // SAFETY: the handle `new` took out
+            unsafe { SetStdHandle(*n, h) };
+        }
+    }
+}
+/// os.startfile: a file or an address in the program Windows has for it.
+pub fn shell_open(what: &str) -> bool {
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    let none = std::ptr::null();
+    // SAFETY: the texts live until the call returns
+    let r = unsafe {
+        ShellExecuteW(std::ptr::null_mut(), wide("open").as_ptr(), wide(what).as_ptr(), none, none, SW_SHOWNORMAL)
+    };
+    r as usize > 32
 }
 /// GetDriveTypeW of "X:": 2 removable, 3 fixed, 4 network, 5 CD.
 pub fn drive_type(drive: &str) -> u32 {

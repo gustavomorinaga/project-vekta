@@ -62,6 +62,8 @@ const TOOLS: &[(&str, &str, Main)] = &[
     ("x-sessions", "tools/release/sessions.py", sessions::selftest),
     #[cfg(debug_assertions)]
     ("x-support", "tools/release/support.py", support::selftest),
+    #[cfg(debug_assertions)]
+    ("x-launch", "tools/release/launch.py", launch::selftest),
 ];
 /// What a player types: (word, the tool, the options it stands for). The scripts/ wrappers say the same.
 const ALIASES: &[(&str, &str, &[&str])] = &[
