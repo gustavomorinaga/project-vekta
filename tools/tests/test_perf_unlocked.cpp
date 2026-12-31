@@ -30,7 +30,11 @@ inline std::vector<Cpu> thread_cpu()
 extern "C" {
 volatile unsigned kz_route_frame;
 volatile unsigned kz_view_3d;
-int kz_sail_movie_size(int*, int*) { return 0; }
+static int s_movie, s_in_play;
+static unsigned s_settings;
+int kz_sail_movie_size(int*, int*) { return s_movie; }
+int kz_in_play(void) { return s_in_play; }
+unsigned kz_settings_changes(void) { return s_settings; }
 void rsx_stall_read(uint64_t* ns, uint32_t* n) { for (int i = 0; i < 4; i++) ns[i] = n[i] = 0; }
 uint64_t rsx_stall_wait_log_ns;
 }
@@ -82,6 +86,20 @@ static int run(int argc, char** argv)
     }
     fclose(f);
     if (!w1 || route_n != 9) { fprintf(stderr, "FAIL: KZ_PERF_OUT window 1 %d, route intervals %d\n", w1, route_n); return 1; }
+    /* the frame rate of play (fps_note.h), on made-up times: only play counts, and a changed setting drops the
+     * figure at once, before the next present */
+    auto t = Clock::now();
+    const auto frames = [&t](int secs, int fps) {
+        for (int i = 0; i < secs * fps; i++) { t += std::chrono::microseconds(1000000 / fps + 1); kz_view_3d++; play_present(t); }
+    };
+    frames(70, 30);                                    /* the pause menu */
+    s_in_play = s_movie = 1; frames(70, 30);           /* a movie */
+    const int none = kz_perf_play_fps();
+    s_movie = 0; frames(61, 72);
+    const int play = kz_perf_play_fps();
+    s_settings++;
+    const int changed = kz_perf_play_fps();
+    if (none || play != 72 || changed) { fprintf(stderr, "FAIL: play's frame rate: %d before play, %d at 72, %d after a setting changed\n", none, play, changed); return 1; }
     puts("ok");
     return 0;
 }

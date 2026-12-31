@@ -32,6 +32,7 @@
  * Headless runs have no swapchain for RenderDoc to cut frames at.
  */
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -40,6 +41,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "fps_note.h"
 #include "perf_threads.h"
 #include "stall_log.h"
 #ifdef __linux__
@@ -53,6 +55,8 @@
 extern "C" volatile unsigned kz_route_frame;   /* route.cpp */
 extern "C" volatile unsigned kz_view_3d;       /* pcoptions.cpp: 3D pictures drawn */
 extern "C" int kz_sail_movie_size(int* w, int* h);   /* sail.cpp: 1 while a movie is open */
+extern "C" int kz_in_play(void);                 /* pcoptions.cpp: the player ticked just now */
+extern "C" unsigned kz_settings_changes(void);   /* pcoptions.cpp */
 /* patch 2110 (rsx_draw_engine.h) */
 extern "C" void rsx_stall_read(uint64_t* ns, uint32_t* count);
 extern "C" uint64_t rsx_stall_wait_log_ns;
@@ -243,13 +247,36 @@ void stall_present(Clock::time_point now)
     last = now;
 }
 
+/* at each present, on the presenting thread: the frame rate of recent play (fps_note.h) */
+std::atomic<int> s_play_fps{0};
+std::atomic<unsigned> s_play_settings{0};   /* the settings it was measured with */
+
+void play_present(Clock::time_point now)
+{
+    static fps_play play;
+    static Clock::time_point last;
+    const double ms = std::chrono::duration<double, std::milli>(now - last).count();
+    last = now;
+    int w, h;
+    if (!fps_play_add(&play, ms, kz_in_play() && !kz_sail_movie_size(&w, &h), kz_view_3d, kz_settings_changes())) return;
+    s_play_fps = fps_play_get(&play);
+    s_play_settings = play.settings;
+}
+
 }  // namespace
+
+/* The frame rate of recent play, 0 when there is too little of it since the last change to the settings. */
+extern "C" int kz_perf_play_fps(void)
+{
+    return s_play_settings == kz_settings_changes() ? s_play_fps.load() : 0;
+}
 
 /* main.cpp, each guest frame handed to the backend */
 extern "C" void kz_perf_present(void)
 {
     renderdoc_present();
     stall_present(Clock::now());
+    play_present(Clock::now());
     if (!s_open) return;
     const Clock::time_point now = Clock::now();
     std::lock_guard<std::mutex> g(s_lock);

@@ -32,6 +32,8 @@ inline constexpr const char* kUiText[][kUiCols] = {
     { "V-Sync" },
     { "Unlimited" },
     { "Frame Rate Limit" },
+    { "monitor" },
+    { "in play" },
     { "On + Boost" },
     { "not available" },
     { "Any is Player 1" },
