@@ -7,6 +7,10 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Opening Movie, on the PC page (Options > PC) and in the launchers, has a third choice, Off, No Logos (`intro = skip`
+  in `kz1hd_pc.ini`): the game goes to the main menu once your profile is loaded, without the health notice, the logos
+  and the movie. The default stays On, and Off still skips only the movie.
 ### Fixed
 - Leaving through Quit Game, or closing the window, no longer sometimes counts as a failure in RecompLauncher
   ("exit 1"). Project Vekta's launcher looks at the log once a second and stopped a game that had said it was quitting

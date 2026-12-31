@@ -376,10 +376,10 @@ void descriptor_set_es(ppu_context* ctx)
 void player_open_stream(ppu_context* ctx)
 {
     delete g_player.movie;
-    /* KZ_SKIP_INTRO (intro = off in kz1hd_pc.ini): the opening movie is a blank
+    /* KZ_SKIP_INTRO=1 (intro = off in kz1hd_pc.ini): the opening movie is a blank
      * stream, so the game goes from the logos straight to the main menu. Only its
      * start-up open: Extras > Game Intro plays the whole movie (intro_skip.h). */
-    static const bool skip_intro = getenv("KZ_SKIP_INTRO") != nullptr;
+    static const bool skip_intro = kz_intro_mode(getenv("KZ_SKIP_INTRO")) == KZ_INTRO_NO_MOVIE;
     static int intro_opened = 0;
     const bool blank = kz_intro_blank(skip_intro, g_player.path == resolve("Movies/Intro/Intro.avi"), &intro_opened);
     if (getenv("KZ_SAIL_LOG") && blank) fprintf(stderr, "[kz-sail] intro = off: start-up intro blank\n");
