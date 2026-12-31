@@ -55,3 +55,6 @@ __pycache__/
 
 # Browser tests of the site: their npm packages (tools/site-tests/package-lock.json pins them)
 /tools/site-tests/node_modules/
+
+# The Rust toolkit (experiment X5)
+/toolkit/target/

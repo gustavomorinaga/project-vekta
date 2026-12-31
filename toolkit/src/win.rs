@@ -1,0 +1,54 @@
+//! The few Windows calls the tools make.
+#![cfg(windows)]
+use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+use windows_sys::Win32::System::Registry::*;
+
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+pub fn from_wide(w: &[u16]) -> String {
+    String::from_utf16_lossy(&w[..w.iter().position(|c| *c == 0).unwrap_or(w.len())])
+}
+/// MessageBoxW without an owner window: the button's id.
+pub fn message_box(text: &str, flags: u32) -> i32 {
+    use windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW;
+    unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide("Project Vekta").as_ptr(), flags) }
+}
+/// GetDriveTypeW of "X:": 2 removable, 3 fixed, 4 network, 5 CD.
+pub fn drive_type(drive: &str) -> u32 {
+    unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(wide(&format!("{drive}\\")).as_ptr()) }
+}
+/// GetLogicalDrives: one bit for each letter.
+pub fn drives() -> u32 {
+    unsafe { windows_sys::Win32::Storage::FileSystem::GetLogicalDrives() }
+}
+/// SetErrorMode: the old mode.
+pub fn error_mode(mode: u32) -> u32 {
+    unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(mode) }
+}
+/// A text value of the registry (REG_SZ or REG_EXPAND_SZ, not expanded). `view`: 0, KEY_WOW64_64KEY or KEY_WOW64_32KEY.
+pub fn reg_text(hive: HKEY, key: &str, name: &str, view: u32) -> Option<String> {
+    unsafe {
+        let mut k: HKEY = std::ptr::null_mut();
+        if RegOpenKeyExW(hive, wide(key).as_ptr(), 0, KEY_READ | view, &mut k) != ERROR_SUCCESS {
+            return None;
+        }
+        let (mut kind, mut n) = (0u32, 0u32);
+        let nm = wide(name);
+        let mut out = None;
+        if RegQueryValueExW(k, nm.as_ptr(), std::ptr::null(), &mut kind, std::ptr::null_mut(), &mut n) == ERROR_SUCCESS
+            && (kind == REG_SZ || kind == REG_EXPAND_SZ)
+        {
+            let mut b = vec![0u16; n as usize / 2 + 1];
+            if RegQueryValueExW(k, nm.as_ptr(), std::ptr::null(), &mut kind, b.as_mut_ptr().cast(), &mut n)
+                == ERROR_SUCCESS
+            {
+                out = Some(from_wide(&b));
+            }
+        }
+        RegCloseKey(k);
+        out
+    }
+}
+pub const HKCU: HKEY = HKEY_CURRENT_USER;
+pub const HKLM: HKEY = HKEY_LOCAL_MACHINE;

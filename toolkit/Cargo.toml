@@ -1,0 +1,47 @@
+[package]
+name = "vekta"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+description = "Project Vekta's player-side tools in one program (experiment X5)"
+publish = false
+
+[[bin]]
+name = "vekta"
+path = "src/main.rs"
+
+[dependencies]
+flate2 = { version = "1.2.0", default-features = false, features = ["zlib-rs"] }
+lzma-rust2 = "0.27.0"
+regex-lite = "0.1.9"
+rustls-native-certs = "0.8.5"
+serde_json = { version = "1.0.158", features = ["preserve_order"] }
+sha2 = "0.11.3"
+tar = { version = "0.4.47", default-features = false }
+ureq = { version = "3.6.1", default-features = false, features = ["rustls"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# SHA-256, inflate and the ISO/psarc readers go over gigabytes: speed there, size everywhere else
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.zlib-rs]
+opt-level = 3
+
+[target."cfg(unix)".dependencies]
+libc = "0.2.192"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = [
+    "Win32_Foundation", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_LibraryLoader",
+    "Win32_System_Pipes", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading",
+    "Win32_System_Time", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
