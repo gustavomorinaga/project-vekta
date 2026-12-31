@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The install matrix: before each release, every copy form the port accepts goes through a clean install of the
-release candidate, in Linux containers and (with --windows) a Windows virtual machine, up to the end of the compile
-(the machines have no GPU: the game is not started). docs/RELEASE-CRITERIA.md makes its result a gate.
+"""The install matrix: before a release that touches the install, every copy form the port accepts goes through a
+clean install of the release candidate, in Linux containers and (with --windows) a Windows virtual machine, up to the
+end of the compile (the machines have no GPU: the game is not started). docs/RELEASE-CRITERIA.md, gate 8, says when
+it runs.
 
     tools/install-matrix.py --config FILE [--windows] [--only ID,...] [--images IMAGE,...] [--out DIR] [--dry-run]
     tools/install-matrix.py --example-config     (prints a config to start from)

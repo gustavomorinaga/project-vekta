@@ -49,6 +49,8 @@ def git(cwd, *args):
 check(release_version.valid("0.1.0") and not any(map(release_version.valid, ["0.1", "v0.1.0", "0.1.0-rc1", "01.1.0"])),
       "only MAJOR.MINOR.PATCH is a version")
 check(release_version.from_tag("v0.2.3") == "0.2.3" and release_version.from_tag("0.2.3") is None, "tags are vX.Y.Z")
+check([release_version.kind(v) for v in ("0.1.0", "0.8.2", "0.9.0", "0.9.1", "0.10.0", "1.0.0")] ==
+      ["pre-release"] * 2 + ["release"] * 4, "pre-releases up to 0.8.2, normal releases from 0.9.0")
 check(release_version.valid(release_version.read(str(ROOT))), "VERSION holds a version")
 
 # release_notes
@@ -85,6 +87,8 @@ check("Project Vekta 0.2.0, a pre-release" in body and "New in 0.2.0:\n- A featu
       and "Fixed:\n- A crash on two lines." in body, "notes list the new items and the fixes apart")
 check("/blob/v0.2.0/docs/BUILDING.md" in body and "project-vekta-0.2.0-source.tar.gz" in body,
       "notes link the tag's files and name the archive")
+check("Project Vekta 0.9.0, a release:" in release_notes.notes("0.9.0", es["0.2.0"]),
+      "from 0.9.0 the notes call the version a release")
 check(all(f"project-vekta-0.2.0-{f}" in body for f in ("setup.exe", "windows.zip")) and "Project Vekta.exe" in body,
       "notes after 0.1.0 name the setup program, the Windows zip and the launcher")
 check("setup.exe" not in release_notes.notes("0.1.0", es["0.2.0"], True), "v0.1.0's notes name the source only")
@@ -162,11 +166,14 @@ with tempfile.TemporaryDirectory() as tmp:
     r = run(tmp / "tools/release/bump_version.py", new, "--date", "2026-12-24", "--root", tmp)
     check(r.returncode == 0, "bump_version runs: " + r.stdout[-300:] + r.stderr[-600:])
     check((tmp / "VERSION").read_text() == new + "\n", "VERSION moves")
-    check(f"## [Unreleased]\n\n## [{new}] - 2026-12-24 (pre-release)\n\n### Fixed\n- A test item." in log.read_text(),
+    check(f"## [Unreleased]\n\n## [{new}] - 2026-12-24 (release)\n\n### Fixed\n- A test item." in log.read_text(),
           "[Unreleased] becomes the entry, under a new empty [Unreleased]")
     check(f'version: "{new}"' in (tmp / "CITATION.cff").read_text(), "CITATION.cff takes the version")
-    check(f"releases/tag/v{new}" in (tmp / "README.md").read_text(), "the README links the release")
-    check(f"releases/tag/v{new}" in (tmp / "site/index.html").read_text(), "the page offers the release")
+    readme = (tmp / "README.md").read_text()
+    check(f"releases/tag/v{new})<!-- /release -->" in readme and "a pre-release" not in readme,
+          "the README links the release and does not call it a pre-release")
+    page = (tmp / "site/index.html").read_text()
+    check(f"releases/tag/v{new}" in page and f"<b>v{new}</b>release download" in page, "the page offers the release")
     r = run(tmp / "tools/release/bump_version.py", new, "--date", "2026-12-24", "--root", tmp)
     check(r.returncode == 0 and "nothing to change" in r.stdout, "a second run changes nothing")
     check(run(tmp / "tools/release/bump_version.py", cur, "--root", tmp).returncode == 2, "an older version is refused")

@@ -10,7 +10,7 @@ An unofficial fan port by static recompilation. Work in progress, playable from 
 
 <p align="center">
   <a href="https://github.com/gustavomorinaga/project-vekta/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/gustavomorinaga/project-vekta/ci.yml?label=CI&style=flat-square&labelColor=0a0d10"></a>
-  <a href="https://github.com/gustavomorinaga/project-vekta/releases"><img alt="Latest pre-release" src="https://img.shields.io/github/v/release/gustavomorinaga/project-vekta?include_prereleases&label=pre-release&color=3f7fb5&style=flat-square&labelColor=0a0d10"></a>
+  <a href="https://github.com/gustavomorinaga/project-vekta/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/gustavomorinaga/project-vekta?label=release&color=3f7fb5&style=flat-square&labelColor=0a0d10"></a>
   <a href="https://github.com/gustavomorinaga/project-vekta/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/gustavomorinaga/project-vekta/total?style=flat-square&labelColor=0a0d10&color=3f7fb5"></a>
   <a href="https://github.com/gustavomorinaga/project-vekta/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/gustavomorinaga/project-vekta?style=flat-square&color=3f7fb5&labelColor=0a0d10"></a>
 </p>
@@ -54,7 +54,7 @@ first Killzone is fought.
 
 ## Status
 
-Latest release: <!-- release -->[v0.9.0](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.9.0), a pre-release<!-- /release -->. The whole campaign, levels 1 to 11, has been played from start to end on Linux and on
+Latest release: <!-- release -->[v0.9.0](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.9.0)<!-- /release -->. The whole campaign, levels 1 to 11, has been played from start to end on Linux and on
 Windows. The levels are not yet each compared with reference footage of the PS3 game.
 
 | | | | |
@@ -89,7 +89,7 @@ The full dated table is [docs/STATUS.md](docs/STATUS.md).
 
 **Install:**
 
-1. Download from <!-- release -->[v0.9.0](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.9.0), a pre-release<!-- /release --> on the [releases page](https://github.com/gustavomorinaga/project-vekta/releases): the **setup program**
+1. Download from <!-- release -->[v0.9.0](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.9.0)<!-- /release --> on the [releases page](https://github.com/gustavomorinaga/project-vekta/releases): the **setup program**
    (`project-vekta-X.Y.Z-setup.exe`) or the **zip** on Windows, the **folder** (`project-vekta-X.Y.Z-linux.tar.xz`)
    on Linux. Check it against `SHA256SUMS`.
 2. Start it: the setup, `Project Vekta.exe` in the zip or `./project-vekta` in the Linux folder. It asks one

@@ -63,7 +63,7 @@ def check_release(rel, tag, version):
         errs.append(f"release tag_name {rel.get('tag_name')!r} is not {tag!r}")
     if rel.get("draft"):
         errs.append("release is still a draft")
-    want_pre = release_version.key(version) < release_version.key("0.9.0")   # 0.9.0 on: normal releases
+    want_pre = release_version.kind(version) == "pre-release"
     if bool(rel.get("prerelease")) != want_pre:
         errs.append(f"prerelease is {bool(rel.get('prerelease'))} but version {version} needs {want_pre}")
     if rel.get("name") != tag:
