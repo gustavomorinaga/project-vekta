@@ -89,6 +89,11 @@ RULES = [
     ("tools/check-game-files.py", "tools/check-game-files.py", "file", {}),
     ("tools/psarc_ls.py", "tools/psarc_ls.py", "file", {}),
     ("tools/extract_spu_modules.py", "tools/extract_spu_modules.py", "file", {}),
+    # the translators' tool (docs/TRANSLATING.md) and what it imports
+    ("tools/translation.py", "tools/translation.py", "file", {}),
+    ("tools/subtitle_export.py", "tools/subtitle_export.py", "file", {}),
+    ("tools/ui_text.py", "tools/ui_text.py", "file", {}),
+    ("tools/release/rl_list.py", "tools/release/rl_list.py", "file", {}),
     ("tools/release/firstrun.py", "tools/release/firstrun.py", "file", {}),
     ("tools/release/launch.py", "tools/release/launch.py", "file", {}),
     ("tools/release/rpcs3_import.py", "tools/release/rpcs3_import.py", "file", {}),
