@@ -15,6 +15,7 @@ path = "src/main.rs"
 flate2 = { version = "1.2.0", default-features = false, features = ["zlib-rs"] }
 lzma-rust2 = "0.27.0"
 regex-lite = "0.1.9"
+rustls = { version = "0.23.49", default-features = false }
 rustls-native-certs = "0.8.5"
 serde_json = { version = "1.0.158", features = ["preserve_order"] }
 sha2 = "0.11.3"
@@ -33,6 +34,8 @@ strip = true
 [profile.release.package.sha2]
 opt-level = 3
 [profile.release.package.zlib-rs]
+opt-level = 3
+[profile.release.package.lzma-rust2]
 opt-level = 3
 
 [target."cfg(unix)".dependencies]
