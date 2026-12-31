@@ -27,6 +27,18 @@ int main(void)
     EXPECT(kz_saved_weapons(0) == 0 && kz_saved_weapons(3) == 3 && kz_saved_weapons(4) == 4, "up to four weapons: the game's save as it is");
     EXPECT(kz_saved_weapons(5) == 4 && kz_saved_weapons(15) == 4, "more than four: four, the profile's room");
 
+    EXPECT(kz_cheat_difficulty(0, 1, 0) == -1, "a level first won with a cheat counts for no difficulty");
+    EXPECT(kz_cheat_difficulty(1, 2, 0) == 0, "won before without one: that win stays, the cheat's does not raise it");
+    EXPECT(kz_cheat_difficulty(1, 2, -1) == -1, "won with a cheat twice: still none");
+    EXPECT(kz_cheat_difficulty(0, 0, 0) == 0, "a level not won is left alone");
+    int flags = 0;
+    for (int i = 0; i < 4; i++) flags += kz_profile_characters[i].n > 0 && kz_profile_characters[i].n <= 0x24 &&
+        (i == 3 || kz_profile_characters[i].at + kz_profile_characters[i].n <= kz_profile_characters[i + 1].at);
+    EXPECT(flags == 4, "the characters' bytes: four spans, apart, each within the copy");
+    EXPECT(KZ_PROFILE_DIFFICULTY + 4 * KZ_PROFILE_LEVELS == KZ_PROFILE_WON, "the two level tables lie side by side");
+    EXPECT(kz_opened_by_name(1, 5, 0) && !kz_opened_by_name(1, 5, 1), "open with no win before it: the profile's name");
+    EXPECT(!kz_opened_by_name(1, 1, 0) && !kz_opened_by_name(0, 5, 0), "the first level is always open");
+
     uint8_t b[5] = { 0 };
     EXPECT(kz_cheat_bytes(b) == 0, "none of the game's cheats on");
     b[3] = 1; EXPECT(kz_cheat_bytes(b) == 0, "the movies' cheat does not count");

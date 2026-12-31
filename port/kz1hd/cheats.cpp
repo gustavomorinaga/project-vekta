@@ -22,6 +22,13 @@ std::atomic<unsigned> s_gen;
 
 bool guest_ok(uint32_t a) { return a >= 0x10000u && a < 0xF0000000u; }
 
+// A PlayerProfile's saved data, as the game reaches it: **(profile + 0x10). 0: none.
+uint32_t profile_data(uint32_t profile)
+{
+    const uint32_t a = guest_ok(profile) ? vm_read32(profile + 0x10) : 0, d = guest_ok(a) ? vm_read32(a) : 0;
+    return guest_ok(d) ? d : 0;
+}
+
 void used(const char* what)
 {
     if (s_used.exchange(true)) return;
@@ -34,11 +41,64 @@ void level_unlocked(ppu_context* ctx)
 {
     static const bool all = kz_switch_on(getenv("KZ_UNLOCK_LEVELS"));
     if (all || kz_cheat_get(KZ_CHEAT_LEVELS)) { ctx->gpr[3] = 1; return; }
+    const uint32_t data = profile_data((uint32_t)ctx->gpr[3]);
+    const int level = (int)ctx->gpr[4];
     func_00298578(ctx);
+    if (!s_used && data && level > 1 && level <= KZ_PROFILE_LEVELS &&
+        kz_opened_by_name((int)ctx->gpr[3], level, (int)vm_read32(data + KZ_PROFILE_WON + 4 * (level - 2))))
+        used("the profile's name opens every level");
 }
 
-// GamePlayInfo::UpdatePlayerProfiles's script binding, the level's end: the save sees four weapons at most.
+// GetMaxDifficulty's script binding: a level won only with cheats (-1) reads as the lowest.
+void max_difficulty(ppu_context* ctx)
+{
+    func_002984B4(ctx);
+    if ((int32_t)ctx->gpr[3] < 0) ctx->gpr[3] = 0;
+}
+
+// The parts of a profile the campaign's trophies are added up from (cheats.h).
+struct Kept {
+    uint32_t data;
+    int won[KZ_PROFILE_LEVELS], best[KZ_PROFILE_LEVELS];
+    uint8_t characters[4][0x24];
+    void take(uint32_t d)
+    {
+        data = d;
+        for (int i = 0; i < KZ_PROFILE_LEVELS; i++) {
+            won[i] = (int)vm_read32(d + KZ_PROFILE_WON + 4 * i);
+            best[i] = (int)vm_read32(d + KZ_PROFILE_DIFFICULTY + 4 * i);
+        }
+        for (int c = 0; c < 4; c++)
+            for (uint32_t i = 0; i < kz_profile_characters[c].n; i++) characters[c][i] = vm_read8(d + kz_profile_characters[c].at + i);
+    }
+    void put_back() const
+    {
+        for (int i = 0; i < KZ_PROFILE_LEVELS; i++)
+            vm_write32(data + KZ_PROFILE_DIFFICULTY + 4 * i,
+                       (uint32_t)kz_cheat_difficulty(won[i], (int)vm_read32(data + KZ_PROFILE_WON + 4 * i), best[i]));
+        for (int c = 0; c < 4; c++)
+            for (uint32_t i = 0; i < kz_profile_characters[c].n; i++) vm_write8(data + kz_profile_characters[c].at + i, characters[c][i]);
+    }
+};
+
+void save_weapons(ppu_context* ctx);
+
+// GamePlayInfo::UpdatePlayerProfiles's script binding, the level's end.
 void update_profiles(ppu_context* ctx)
+{
+    if (!s_used) { save_weapons(ctx); return; }
+    const uint32_t gpi = (uint32_t)ctx->gpr[3], n = vm_read32(gpi + 0x218), records = vm_read32(gpi + 0x220);
+    Kept kept[4];
+    unsigned k = 0;
+    for (uint32_t i = 0; i < n && k < 4 && guest_ok(records); i++)   // the game's own walk, 0x1E0 a player
+        if (const uint32_t d = profile_data(vm_read32(records + 0x1E0 * i + 0x80))) kept[k++].take(d);
+    save_weapons(ctx);
+    while (k) kept[--k].put_back();
+    std::fprintf(stderr, "[cheats] level end: this level counts for no trophy\n");
+}
+
+// The save sees four weapons at most.
+void save_weapons(ppu_context* ctx)
 {
     const uint32_t actor = s_life.actor, at = actor + 0x194;
     const int carried = guest_ok(actor) ? (int)vm_read32(at) : 0, keep = kz_saved_weapons(carried);
@@ -72,6 +132,7 @@ extern "C" int kz_cheats_campaign(void)
 extern "C" void kz_cheats_register(void)
 {
     ppu_register_function(KZ_GA(0x00298578), level_unlocked);
+    ppu_register_function(KZ_GA(0x002984B4), max_difficulty);
     ppu_register_function(KZ_GA(0x0020D1A4), update_profiles);
 }
 

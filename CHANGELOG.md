@@ -12,7 +12,8 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
   every level in the level select. It also turns on three cheats the game itself has, which are still typed on the
   controller as before: stronger shots, stronger companions and big heads. Everything is off each time the game
   starts. Once a cheat has been on, no trophy unlocks until you restart the game, and this now holds for the game's
-  own cheats typed on the controller too (#305).
+  own cheats too, typed on the controller or as a profile name. A level you win with a cheat opens the next one but
+  does not count for the campaign's trophies until you win it without (#305).
 
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the

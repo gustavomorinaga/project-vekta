@@ -343,6 +343,12 @@ blocks (before 0.8.2 it turned the feature on and still stored trophies). Add an
 The Cheats page (`port/kz1hd/cheats.h`, 2026-12-31) blocks at run time: the first cheat turned on, or one of the game's
 own cheats that change the play (the bytes at `0x1318968`: 0, 1, 2 and 4, polled once a frame), calls
 `ps3_trophy_set_blocked(1)` and sends RecompLauncher `casual` with the reason `cheats`. Turning the cheat off again does
-not lift the block; starting the game again does. The game awards its level trophies from counters in the profile, so
-progress saved while a cheat was on still counts in a later session. The profile name that opens every level is not
-detected.
+not lift the block; starting the game again does. The two profile names that open levels block as well, when the level
+select asks for a level no win has opened.
+
+The three difficulty trophies and the four character ones are added up from the profile at each level's end
+(`func_002956E0`), so a level won with a cheat could pay out in a later session. At the end of a level in such a session
+the port puts the best difficulty (`+0x21C`) and the characters' bytes back as they were; a level not won before gets
+-1, which opens the next level, counts for none of them, and is raised by a later win without cheats, as the game
+always does. Not covered: a checkpoint saved with a cheat on and continued in a later session counts as a level played
+without one.

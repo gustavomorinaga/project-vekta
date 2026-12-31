@@ -57,6 +57,31 @@ static inline int kz_cheat_clip(const struct kz_ammo* a, unsigned on)
 #define KZ_SAVED_WEAPONS 4
 static inline int kz_saved_weapons(int carried) { return carried > KZ_SAVED_WEAPONS ? KZ_SAVED_WEAPONS : carried; }
 
+/* What the profile keeps of a level won with a cheat. At each level's end the
+ * game adds up the profile for the trophies of the whole campaign: the three
+ * for its difficulty need 36 levels won (a count each, from +0x2DC) and count
+ * the best difficulty of each (0 to 2, from +0x21C, only ever raised); one per
+ * character needs a byte set for each of its levels. A session with a cheat
+ * would leave its levels in there for a later one to be paid for. So:
+ *
+ *   the best difficulty stays as it was, and is -1 for a level not won before:
+ *   the level is won and opens the next one, but none of the three counts it,
+ *   until it is won without cheats, which raises -1 as the game always does;
+ *   the characters' bytes stay as they were. */
+#define KZ_PROFILE_LEVELS     48
+#define KZ_PROFILE_DIFFICULTY 0x21Cu
+#define KZ_PROFILE_WON        0x2DCu
+static inline int kz_cheat_difficulty(int won_before, int won_now, int best_before)
+{
+    return won_before <= 0 && won_now > 0 ? -1 : best_before;
+}
+static const struct { uint32_t at, n; } kz_profile_characters[4] = { { 0x3B4, 0x24 }, { 0x3DC, 0x1C }, { 0x3FC, 0x15 }, { 0x418, 0x19 } };
+
+/* 1 when the game says a level is open that no win opened: the two profile
+ * names that open levels (func_00298578). `level` counts from 1, `won` is the
+ * count of the level before it. */
+static inline int kz_opened_by_name(int open, int level, int won) { return open && level > 1 && won <= 0; }
+
 /* The bytes at KZ_CHEAT_BYTES as a mask, only those that change the play. */
 static inline unsigned kz_cheat_bytes(const uint8_t* b)
 {
