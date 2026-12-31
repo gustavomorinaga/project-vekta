@@ -39,6 +39,26 @@ pub fn write_std(err: bool, text: &str, newline: bool) {
     }
 }
 
+/// sys.stdin is not None, and the next two: on Windows false when a program without a console started this one with
+/// DETACHED_PROCESS and no handles (Project Vekta.exe; Python's pythonw.exe). Messages are then boxes and windows.
+pub fn has_stdin() -> bool {
+    has_std(0)
+}
+pub fn has_stdout() -> bool {
+    has_std(1)
+}
+pub fn has_stderr() -> bool {
+    has_std(2)
+}
+#[cfg(windows)]
+fn has_std(n: usize) -> bool {
+    crate::win::has_std(n)
+}
+#[cfg(not(windows))]
+fn has_std(_: usize) -> bool {
+    true
+}
+
 // ------------------------------------------------------------------------------------------------------- paths
 /// os.path.join of any number of parts.
 #[macro_export]
@@ -468,6 +488,55 @@ pub fn copytree(src: &str, dst: &str) -> io::Result<()> {
         }
     }
     Ok(())
+}
+/// shutil.move(src, dst) for a dst that is not there: a rename, else (another drive) a copy, and src goes only once the
+/// whole copy has its name. A copy that stops half way never has it, so it is not taken for the moved files later.
+/// Links stay links, and a name that is no UTF-8 is copied too.
+pub fn move_path(src: &str, dst: &str) -> io::Result<()> {
+    fn remove(p: &Path) -> io::Result<()> {
+        if fs::symlink_metadata(p)?.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) }
+    }
+    fn copy(a: &Path, b: &Path) -> io::Result<()> {
+        let kind = fs::symlink_metadata(a)?;
+        if kind.is_symlink() {
+            let to = fs::read_link(a)?;
+            #[cfg(unix)]
+            return std::os::unix::fs::symlink(to, b);
+            #[cfg(windows)]
+            return if a.is_dir() {
+                std::os::windows::fs::symlink_dir(to, b)
+            } else {
+                std::os::windows::fs::symlink_file(to, b)
+            };
+        }
+        if kind.is_dir() {
+            fs::create_dir(b)?;
+            for e in fs::read_dir(a)? {
+                let name = e?.file_name();
+                copy(&a.join(&name), &b.join(&name))?;
+            }
+        } else {
+            fs::copy(a, b)?;
+            let f = File::options().write(true).open(b);
+            if let (Ok(f), Ok(t)) = (f, kind.modified()) {
+                let _ = f.set_modified(t);
+            }
+        }
+        fs::set_permissions(b, kind.permissions())
+    }
+    if fs::rename(src, dst).is_ok() {
+        return Ok(());
+    }
+    let half = format!("{dst}.moving");
+    let half = Path::new(&half);
+    if fs::symlink_metadata(half).is_ok() {
+        remove(half)?;
+    }
+    if let Err(e) = copy(Path::new(src), half).and_then(|_| fs::rename(half, dst)) {
+        let _ = remove(half);
+        return Err(e);
+    }
+    remove(Path::new(src))
 }
 /// shutil.disk_usage(p).free
 pub fn disk_free(p: &str) -> io::Result<u64> {
