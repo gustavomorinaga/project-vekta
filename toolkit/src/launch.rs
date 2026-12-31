@@ -25,6 +25,8 @@
 //!   signature, and the offer of a support package; after it is made, the offer to open GitHub's bug form in the
 //!   browser, filled in (only on a yes: nothing is sent, the player attaches the zip). One that started and never ended
 //!   (the PC lost power, the launcher was stopped) is named once at the next start, with the same offer.
+//! - On Linux Ctrl+C, SIGTERM or a closed terminal while the game runs is the player ending the game: it is waited for,
+//!   the session gets its end, and the launcher ends as that signal ends a program (Python lost the session's end).
 //! - Every message goes to stderr and, on Linux with no terminal, to a window too (zenity or kdialog); on Windows with
 //!   no console it is a message box. Children that need a console get one of their own.
 //!
@@ -37,7 +39,7 @@ use crate::proc::{Cmd, Env, Out, Proc, code_text, getenv, myself, which};
 use crate::py::*;
 use crate::sessions::{self, Codes};
 use crate::version_check::Ini;
-use crate::{errln, join, kzbuild, outln, rpcs3_disc, rpcs3_import, support};
+use crate::{errln, join, kzbuild, outln, rpcs3_disc, rpcs3_import, stop, support};
 use serde_json::Value;
 use std::io::{self, BufRead, IsTerminal, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -66,7 +68,20 @@ const PLAYER_FILES: [&str; 3] = ["kz1hd_pc.ini", "kz1hd_keys.ini", "gamedata"];
 const EARLY_EXIT: i64 = 20;
 const ISSUE_FORM: &str = "https://github.com/gustavomorinaga/project-vekta/issues/new";
 const INPUTS: [(&str, &str); 3] = [("game", "KZ_GAME"), ("eboot", "KZ_EBOOT"), ("psarc", "KZ_PSARC")];
-const POLL: Duration = Duration::from_secs(1);
+
+/// The times of a game's run; the tests have shorter ones.
+struct Pace {
+    /// Between two looks at the log.
+    poll: Duration,
+    /// For a game that says it is quitting: main.cpp's kz_quit writes that line first, then waits up to 5 s for a save
+    /// that is being written.
+    quit: Duration,
+    /// For the game to answer a signal it got together with the launcher: its frame clock does at once, its quit watch
+    /// after 2 s.
+    #[cfg_attr(windows, allow(dead_code))]
+    own: Duration,
+}
+const PACE: Pace = Pace { poll: Duration::from_secs(1), quit: Duration::from_secs(10), own: Duration::from_secs(3) };
 
 // ------------------------------------------------------------------------------------------------------ exit codes
 /// The one table of exit codes (KZ1HD's own and this launcher's, each with the line the player is told), so the exe,
@@ -301,8 +316,18 @@ impl Watch {
         CLOSED.iter().any(|c| holds(&data, c))
     }
 }
-/// Runs the game; its output goes to log (on Windows the exe writes KZ_LOG itself).
-fn run(argv: &[String], cwd: &str, env: &Env, log: &str, poll: Duration) -> Res<i32> {
+/// How the game's run ended.
+#[derive(Debug, PartialEq)]
+enum Run {
+    /// Its exit code, and whether a signal to the launcher ended it.
+    Ended(i32, bool),
+    /// It went on after that signal; it is left alone.
+    #[cfg_attr(windows, allow(dead_code))]
+    GoesOn,
+}
+/// Runs the game; its output goes to log (on Windows the exe writes KZ_LOG itself). stopped: stop::seen, the signal the
+/// launcher got.
+fn run(argv: &[String], cwd: &str, env: &Env, log: &str, pace: &Pace, stopped: &dyn Fn() -> i32) -> Res<Run> {
     let own = env.get("KZ_LOG") == Some(log);
     // The exe empties its log only once it runs: until then the file holds the last session, whose "window closed"
     // would stop this one at once (an install over an earlier version keeps that log). It is emptied here first.
@@ -314,16 +339,39 @@ fn run(argv: &[String], cwd: &str, env: &Env, log: &str, poll: Duration) -> Res<
         Out::File(file)
     };
     let mut p = Cmd::new(argv).cwd(cwd).env(env).stdout(out).merge().spawn().at(&argv[0])?;
-    // The window closing leaves the process running headless: stop it then.
     let mut seen = Watch::default();
+    let (mut looked, mut quitting) = (None::<Instant>, None::<Instant>);
+    #[cfg(unix)]
+    let (mut signalled, mut passed_on) = (None::<Instant>, false);
     while p.poll()?.is_none() {
-        if seen.closed(log) {
+        if quitting.is_none() && looked.is_none_or(|t| t.elapsed() >= pace.poll) {
+            looked = Some(Instant::now());
+            quitting = seen.closed(log).then(Instant::now);
+        }
+        // The window closing can leave the process running headless: it is stopped then, but not before it had the time
+        // to finish a save (Python killed it at once).
+        if quitting.is_some_and(|t| t.elapsed() >= pace.quit) {
             p.kill();
             break;
         }
-        std::thread::sleep(poll);
+        #[cfg(unix)]
+        if stopped() != 0 {
+            let since = signalled.get_or_insert_with(Instant::now).elapsed();
+            // Ctrl+C in a terminal and Steam's stop reach the game too, and a second signal ends it at once, in the
+            // middle of a save: it is passed on only to a game that does not say it is quitting.
+            if since >= pace.own && !passed_on && quitting.is_none() {
+                p.signal(stopped());
+                passed_on = true;
+            }
+            if since >= pace.own + pace.quit && quitting.is_none() {
+                return Ok(Run::GoesOn);
+            }
+        }
+        std::thread::sleep(pace.poll);
     }
-    Ok(p.wait()?)
+    let rc = p.wait()?;
+    // also one that came in the last moment
+    Ok(Run::Ended(rc, stopped() != 0))
 }
 
 // ------------------------------------------------------------------------------------------------- the player's side
@@ -790,9 +838,34 @@ fn check_unfinished(root: &str, work: &str, log: &str) -> bool {
     let _ = sessions::mark_interrupted(work, log);
     true
 }
-/// One session: the log history, the run, the session's line and record (sessions). (exit code, record). A game that
-/// cannot be started is a session that failed, with the system's reason in its log.
-fn play(root: &str, argv: &[String], cwd: &str, env: &Env, log: &str, poll: Duration) -> (i32, Dict) {
+/// `play`, with Ctrl+C, SIGTERM and a closed terminal caught meanwhile: after one of them this program ends as the
+/// signal says, once the session has its end.
+fn play_or_stop(root: &str, argv: &[String], cwd: &str, env: &Env, log: &str) -> (i32, Dict) {
+    // Windows: the game is on no console, so Ctrl+C there ends the launcher alone, as before
+    #[cfg(unix)]
+    stop::catch(true);
+    let played = play(root, argv, cwd, env, log, &PACE, &stop::seen);
+    #[cfg(unix)]
+    {
+        stop::release();
+        if stop::seen() != 0 {
+            stop::end_by(stop::seen());
+        }
+    }
+    played.unwrap_or_default() // None only after a signal
+}
+/// One session: the log history, the run, the session's line and record (sessions). (exit code, record), None for a game
+/// that goes on after a signal to the launcher. A game that cannot be started is a session that failed, with the
+/// system's reason in its log.
+fn play(
+    root: &str,
+    argv: &[String],
+    cwd: &str,
+    env: &Env,
+    log: &str,
+    pace: &Pace,
+    stopped: &dyn Fn() -> i32,
+) -> Option<(i32, Dict)> {
     let work = env.text("KZ_WORK");
     let start = || -> Res<Dict> {
         makedirs(env.text("KZ_CRASH_DIR"))?;
@@ -807,15 +880,19 @@ fn play(root: &str, argv: &[String], cwd: &str, env: &Env, log: &str, poll: Dura
     let sess = start().ok();
     let before = sessions::report_files(work);
     let t0 = Instant::now();
-    let rc = run(argv, cwd, env, log, poll).unwrap_or_else(|e| {
+    let ended = run(argv, cwd, env, log, pace, stopped).unwrap_or_else(|e| {
         let _ = std::fs::write(log, format!("[launcher] the game could not be started: {e}\n"));
-        1
+        Run::Ended(1, false)
     });
+    let Run::Ended(rc, by_player) = ended else { return None };
     let seconds = t0.elapsed().as_secs_f64();
     let seen = sessions::scan(log);
     let reports = sessions::reports_since(work, &before);
     let wide = wide_code(rc);
-    let kind = sessions::classify(wide, &seen, &EXIT, &reports);
+    let mut kind = sessions::classify(wide, &seen, &EXIT, &reports);
+    if by_player && !sessions::is_bad(&kind) {
+        kind = "quit".into(); // also a game that was still starting, and ended by the signal itself
+    }
     let line = sessions::end_line(wide, seconds, &kind, &EXIT);
     // each on its own: a log that cannot be written again (a full disk) does not leave the session without its end
     let _ = sessions::tidy(log, &*firstrun::redactor(), &line);
@@ -832,7 +909,7 @@ fn play(root: &str, argv: &[String], cwd: &str, env: &Env, log: &str, poll: Dura
         rec.set("signature", seen.text("signature"));
         rec
     });
-    (rc, rec)
+    Some((rc, rec))
 }
 
 // ------------------------------------------------------------------------------------------ what the launcher was given
@@ -999,7 +1076,8 @@ fn prepare(root: &str, a: &Given, tool: &[String], out: &mut dyn FnMut(&str)) ->
         let mut argv = tool.to_vec();
         argv.extend(["--root", root, "--stop-file", &stop].map(String::from));
         argv.extend(firstrun_args(root, a, &Env::os()));
-        let p = Cmd::new(&argv).cwd(root).env(&firstrun_env(root)).stdout(Out::Pipe).merge().no_window().spawn()?;
+        let p =
+            Cmd::new(&argv).cwd(root).env(&firstrun_env(root)).stdout(Out::Pipe).merge().tree().no_window().spawn()?;
         Ok((stop, p))
     };
     let (stop, mut p) = match started() {
@@ -1066,9 +1144,9 @@ fn run_build(root: &str, args: &[String], ui: Option<&mut dyn Ui>, tool: &[Strin
     let env = firstrun_env(root);
     let mut failed = vec![];
     let rc = match ui.and_then(|ui| ui.progress()) {
-        None => exit_of(Cmd::new(&argv(&["--bar"])).cwd(root).env(&env).new_console().status(), &mut failed),
+        None => exit_of(Cmd::new(&argv(&["--bar"])).cwd(root).env(&env).tree().new_console().status(), &mut failed),
         Some(mut window) => {
-            let p = Cmd::new(&argv(&[])).cwd(root).env(&env).stdout(Out::Pipe).merge().spawn();
+            let p = Cmd::new(&argv(&[])).cwd(root).env(&env).stdout(Out::Pipe).merge().tree().spawn();
             let rc = p.and_then(|mut p| {
                 each_line(&mut p, |line| {
                     if line.starts_with("PROGRESS ") {
@@ -1126,7 +1204,7 @@ fn questions_code(rc: i32) -> i32 {
 }
 /// argv (the first run's console questions) in this terminal, on Windows in a console of its own.
 fn console(root: &str, argv: &[String]) -> i32 {
-    questions_code(Cmd::new(argv).cwd(root).new_console().status().unwrap_or(1))
+    questions_code(Cmd::new(argv).cwd(root).tree().new_console().status().unwrap_or(1))
 }
 /// argv (the first run's console questions) in a new terminal window (oneq::terminal_argv with its markers), waited for
 /// until the questions end, even when the terminal program returns at once (gnome-terminal): 0 when built, else
@@ -1338,7 +1416,18 @@ fn spec() -> Spec {
     .opt("--move-data", "move the saves and settings to %APPDATA%\\Project Vekta or into the install folder")
     .choices(&["appdata", "portable"])
 }
+/// An error in this program itself, said where the player sees it: without a console the text on standard error went
+/// nowhere, and the window just closed.
+fn say_panics() {
+    std::panic::set_hook(Box::new(|info| {
+        let text = "Project Vekta stopped: there is an error in the program itself. Start it again; if this comes back, \
+                    please report it with the text below";
+        notify(&format!("{text}: {ISSUE_FORM}\n\n{info}"), true);
+        std::process::exit(1);
+    }));
+}
 pub fn main(argv: &[String]) -> i32 {
+    say_panics();
     let a = match spec().parse(argv) {
         Ok(a) => a,
         Err(rc) => return rc,
@@ -1428,7 +1517,7 @@ pub fn main(argv: &[String]) -> i32 {
         return code("NO_VULKAN");
     }
     check_unfinished(&root, work, &log);
-    let play = || play(&root, &argv, &cwd, &env, &log, POLL);
+    let play = || play_or_stop(&root, &argv, &cwd, &env, &log);
     let (mut rc, rec) = play();
     let own = exit_code_text(rc, &log);
     let kind = rec.text("kind");
@@ -1462,6 +1551,7 @@ pub fn main(argv: &[String]) -> i32 {
 #[cfg(debug_assertions)]
 pub fn selftest(argv: &[String]) -> i32 {
     use serde_json::json;
+    say_panics();
     let driver = getenv("VEKTA_TTY_DRIVER");
     if !driver.is_empty() {
         let line: Vec<String> =
@@ -1693,6 +1783,7 @@ mod tests {
         move_path(&src, &dst).unwrap();
         assert!(!exists(&src) && read_text(&join!(&dst, "a", "save")).unwrap() == "1" && islink(&join!(&dst, "link")));
         assert_eq!(listdir(&other.0).unwrap(), ["gamedata"]);
+        assert!(listdir(&t.0).unwrap().is_empty(), "nor does the source keep another name");
         let gone = join!(&t.0, "no", "folder");
         assert!(move_path(&dst, &gone).is_err() && isfile(&join!(&dst, "a", "save")) && !lexists(&gone));
     }
@@ -1855,8 +1946,48 @@ mod tests {
             let e = game(t, body);
             let w = join!(&t.0, "work");
             let (argv, log) = (vec![join!(&w, "build", "KZ1HD")], join!(&w, "play.log"));
-            let (rc, rec) = play(&t.0, &argv, &join!(&w, "vfs"), &e, &log, Duration::from_millis(20));
+            let (rc, rec) = play(&t.0, &argv, &join!(&w, "vfs"), &e, &log, &QUICK, &|| 0).unwrap();
             (rc, rec, read_text(&log).unwrap())
+        }
+        const QUICK: Pace =
+            Pace { poll: Duration::from_millis(20), quit: Duration::from_millis(600), own: Duration::from_millis(300) };
+        /// The game says it is quitting before it has finished a save (main.cpp, kz_quit): it gets the time for it.
+        #[test]
+        fn a_save_is_finished() {
+            let t = Temp::new("launch-save");
+            let (rc, rec, _) = one(&t, "echo '[kz] quitting (window closed)'; sleep 0.3; echo all > save; exit 0");
+            assert_eq!((rc, rec.text("kind")), (0, "quit"));
+            assert_eq!(read_text(&join!(&t.0, "work", "vfs", "save")).unwrap(), "all\n");
+        }
+        /// A signal to the launcher: the game that got it too is only waited for, another gets it now, and one that
+        /// goes on is left alone.
+        #[test]
+        fn stopped_by_the_player() {
+            let t = Temp::new("launch-stopped");
+            let w = join!(&t.0, "work");
+            let log = join!(&w, "play.log");
+            let go = |body: &str| {
+                let e = game(&t, body);
+                let ready = join!(&w, "vfs", "ready");
+                let _ = std::fs::remove_file(&ready);
+                let stopped = || if exists(&ready) { libc::SIGTERM } else { 0 };
+                play(&t.0, &[join!(&w, "build", "KZ1HD")], &join!(&w, "vfs"), &e, &log, &QUICK, &stopped)
+            };
+            let last = || sessions::read_journal(&w).pop().unwrap();
+            let (rc, rec) =
+                go("trap 'echo second' TERM; echo > ready; echo '[kz] quitting (signal)'; sleep 0.4").unwrap();
+            assert_eq!((rc, rec.text("kind"), last() == rec), (0, "quit", true));
+            assert!(!read_text(&log).unwrap().contains("second"), "a second signal would cut a save short");
+            let (rc, rec) = go("echo > ready; while :; do sleep 0.02; done").unwrap();
+            assert_eq!((rc, rec.text("kind"), last().truthy("end")), (-15, "quit", true));
+            let (_, rec) = go("echo > ready; echo '[kz-crash] begin'; kill -SEGV $$").unwrap();
+            assert_eq!(rec.text("kind"), "crash", "a crash is no quit");
+            let body = "trap '' TERM; echo > ready; while [ ! -e over ]; do sleep 0.02; done; echo > ended";
+            assert!(go(body).is_none() && sessions::unfinished(&w).is_some());
+            put(&join!(&w, "vfs", "over"), "");
+            while !exists(&join!(&w, "vfs", "ended")) {
+                std::thread::sleep(Duration::from_millis(20)); // else it looks for "over" in a deleted folder for ever
+            }
         }
         /// Every end leaves its line in the log and in sessions.jsonl.
         #[test]
@@ -1883,7 +2014,7 @@ mod tests {
             let e = game(&t, "");
             let w = join!(&t.0, "work");
             let log = join!(&w, "play.log");
-            let (rc, rec) = play(&t.0, &[join!(&w, "vfs")], &w, &e, &log, POLL);
+            let (rc, rec) = play(&t.0, &[join!(&w, "vfs")], &w, &e, &log, &QUICK, &|| 0).unwrap();
             assert_eq!((rc, rec.text("kind")), (1, "failed"));
             assert!(read_text(&log).unwrap().starts_with("[launcher] the game could not be started: [Errno 13]"));
             assert!(sessions::unfinished(&w).is_none());
@@ -1896,7 +2027,7 @@ mod tests {
             put(&log, "[kz] quitting (window closed)\n");
             let p = script(&join!(&t.0, "game"), "sleep 0.2; echo started > \"$KZ_LOG\"");
             let e = env(&[("KZ_LOG", &log), ("PATH", "/usr/bin:/bin")]);
-            assert_eq!(run(&[p], &t.0, &e, &log, Duration::from_millis(20)).unwrap(), 0);
+            assert_eq!(run(&[p], &t.0, &e, &log, &QUICK, &|| 0).unwrap(), Run::Ended(0, false));
             assert_eq!(read_text(&log).unwrap(), "started\n");
         }
         #[test]

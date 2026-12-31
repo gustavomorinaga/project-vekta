@@ -75,7 +75,8 @@ pub struct Cmd {
     pub low: bool,
     /// start_new_session=True (Linux): the group `Proc::kill_group` ends.
     pub session: bool,
-    /// The child and all it starts can be ended with `Proc::stop_tree`, and on Windows end with this program.
+    /// The child and all it starts can be ended with `Proc::stop_tree`, and they end when this program does, however
+    /// that happens: on Windows a job, on Linux a SIGTERM the kernel sends the child (its own children are its to end).
     pub tree: bool,
     /// CREATE_NO_WINDOW (Windows)
     pub no_window: bool,
@@ -201,13 +202,17 @@ impl Cmd {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
-            let (low, session) = (self.low, self.session);
-            if low || session {
-                // SAFETY: setsid and nice are async-signal-safe and touch no memory of ours
+            let (low, session, tree) = (self.low, self.session, self.tree);
+            if low || session || tree {
+                let me = std::process::id();
+                // SAFETY: only async-signal-safe calls, which touch no memory of ours
                 unsafe {
                     c.pre_exec(move || {
                         if session {
                             libc::setsid();
+                        }
+                        if tree {
+                            end_with_parent(me, libc::SIGTERM);
                         }
                         if low {
                             libc::nice(10);
@@ -283,6 +288,21 @@ impl Cmd {
         Ok((rc, a.join().unwrap_or_default(), b.join().unwrap_or_default()))
     }
 }
+/// The kernel sends this process sig when its parent (process id `parent`) ends, also by SIGKILL. Python left a build
+/// running, unseen, when the launcher was stopped. For a new child, between fork and exec: only system calls.
+#[cfg(unix)]
+pub fn end_with_parent(parent: u32, sig: i32) {
+    #[cfg(target_os = "linux")]
+    // SAFETY: plain system calls
+    unsafe {
+        libc::prctl(libc::PR_SET_PDEATHSIG, sig as libc::c_ulong);
+        if libc::getppid() as u32 != parent {
+            libc::_exit(128 + sig); // it ended before the line above
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (parent, sig);
+}
 /// This program's own standard output, for both of a child's.
 fn stdout_twice() -> io::Result<(Stdio, Stdio)> {
     #[cfg(unix)]
@@ -350,6 +370,11 @@ impl Proc {
     }
     pub fn kill(&mut self) {
         let _ = self.child.kill();
+    }
+    #[cfg(unix)]
+    pub fn signal(&mut self, sig: i32) {
+        // SAFETY: a signal to a child that is not reaped yet
+        unsafe { libc::kill(self.pid() as i32, sig) };
     }
     /// The child and everything it started: its process group when it has its own (`session`), else the child alone.
     pub fn kill_group(&mut self, hard: bool) {
@@ -573,6 +598,15 @@ mod tests {
         assert_eq!(e.kind(), io::ErrorKind::TimedOut);
         assert!(t.elapsed() < Duration::from_secs(3));
         assert!(which("sh").is_some() && which("no-such-program").is_none());
+    }
+    /// A child ends with this program, also when that is killed: to the kernel the parent is the thread that started it,
+    /// so a thread that ends stands for the program.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_child_ends_with_its_parent() {
+        let start = || Cmd::new(&["sleep", "60"]).tree().spawn().unwrap();
+        let mut p = std::thread::spawn(start).join().unwrap();
+        assert_eq!(p.wait().unwrap(), -15);
     }
     /// A child that is gone at SIGTERM, a grandchild that is not, and one in a session of its own.
     #[cfg(unix)]

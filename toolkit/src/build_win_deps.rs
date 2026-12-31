@@ -79,7 +79,7 @@ impl Builder {
         // the environment's own PATH decides, also on Windows
         let exe = proc::which_in(argv[0], self.env.text("PATH")).unwrap_or_else(|| argv[0].to_string());
         let line: Vec<&str> = std::iter::once(exe.as_str()).chain(argv[1..].iter().copied()).collect();
-        let (rc, out) = Cmd::new(&line).env(&self.env).stdout(Out::Pipe).merge().output(None).at(argv[0])?;
+        let (rc, out) = Cmd::new(&line).env(&self.env).stdout(Out::Pipe).merge().tree().output(None).at(argv[0])?;
         let out = newlines(&String::from_utf8_lossy(&out));
         self.log.write_all(out.as_bytes())?;
         if rc != 0 {

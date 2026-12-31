@@ -690,7 +690,7 @@ fn run_one(
         argv = feeder().into_iter().chain(["--".to_string()]).chain(argv).collect();
     }
     // no_window: on Windows console_feed gets a console of its own with no window, never one in Windows Terminal
-    let cmd = Cmd::new(&argv).cwd(prep).env(&rpcs3_env(cfg)).merge().session().no_window();
+    let cmd = Cmd::new(&argv).cwd(prep).env(&rpcs3_env(cfg)).merge().session().tree().no_window();
     let cmd = match key {
         Some(_) => cmd.stdin(In::Pipe).stdout(Out::Pipe),
         None => cmd.stdin(In::Null).stdout(Out::File(log.try_clone()?)),

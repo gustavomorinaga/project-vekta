@@ -682,6 +682,7 @@ fn install_run(
         .stdout(Out::File(out))
         .merge()
         .session()
+        .tree()
         .no_window()
         .spawn()
         .at(argv.first().map_or("", |a| a))?;

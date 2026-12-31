@@ -1846,6 +1846,9 @@ fn quit_on_ctrl_c() {
         }
         libc::signal(libc::SIGINT, on as extern "C" fn(i32) as usize);
         libc::signal(libc::SIGTERM, libc::SIG_DFL);
+        if !stop::ignored(libc::SIGHUP) {
+            libc::signal(libc::SIGHUP, libc::SIG_DFL);
+        }
     }
     #[cfg(windows)]
     unsafe {

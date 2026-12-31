@@ -168,7 +168,7 @@ fn run<S: AsRef<str>>(argv: &[S], e: &Env, to: To) -> Res<String> {
         // a bare name from env's PATH, on Windows too
         argv[0] = which_in(&argv[0], e.text("PATH")).unwrap_or_else(|| argv[0].clone());
     }
-    let c = Cmd::new(&argv).env(e);
+    let c = Cmd::new(&argv).env(e).tree(); // Ninja and the lifters end with this program
     let done = match to {
         To::Through => c.status().map(|rc| (rc, vec![])),
         To::Null => c.stdout(Out::Null).status().map(|rc| (rc, vec![])),
@@ -586,10 +586,12 @@ impl Game {
             let mut c = std::process::Command::new(&argv[0]);
             c.args(&argv[1..]).current_dir(cwd).env_clear().envs(&env.0);
             c.stdin(std::process::Stdio::null()).stdout(log.try_clone()?).stderr(log);
+            let me = std::process::id();
             // SAFETY: only system calls that are allowed between fork and exec, and no memory of ours
             unsafe {
                 c.pre_exec(move || {
                     libc::setsid();
+                    crate::proc::end_with_parent(me, libc::SIGKILL);
                     close_on_exec_but(fd);
                     Ok(())
                 });
