@@ -22,6 +22,12 @@ developers are linked.
 
 ## Game
 
+- **Black movies on Linux and the Steam Deck in 0.8.2 and 0.9.0 (reported 2026-12-31, #337; fixed after 0.9.0).** The
+  logos, the opening movie, the main menu's background and the level movies are black when the game is started with
+  `project-vekta` or a launcher, unless the system has FFmpeg 9 itself: the program was not told where the folder's own
+  FFmpeg is, and `work/play.log` says `[kz-sail] FFmpeg not found`. Until the next version, start the game with
+  `scripts/play.sh` in the install folder. Reproduced with the port's movie loader and the released FFmpeg on a PC
+  without FFmpeg 9; the fix is not yet tried in the game or on a Deck.
 - **The Steam Deck drops below 60 fps in Level 3 (reported 2026-12-05, #209).** A player saw 40 to 50 fps in the
   park, and 45 to 50 with an external monitor where the Deck's own screen holds 60. Not looked into on a Deck yet.
   The Performance preset on the PC page lowers the resolution the game draws at; whether it is enough is not known.
