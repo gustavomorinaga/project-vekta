@@ -215,3 +215,4 @@
 4028-cellPad-SDL-s-search-for-controllers-runs-on-its-own.patch
 3053-cellSaveData-a-save-without-its-PARAM.SFO-is-not-new.patch
 2125-Vulkan-window-a-free-mouse-pointer-hides-when-it-res.patch
+4027-cellPad-SDL-calls-newer-than-2.0.10-are-looked-up-at.patch

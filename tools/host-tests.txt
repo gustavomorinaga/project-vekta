@@ -42,6 +42,7 @@ tools/tests/test_spu_put_recheck.sh
 tools/tests/test_pad_rawinput.sh
 tools/tests/test_pad_slow_search.sh
 tools/tests/test_pad_mouse_drop.sh
+tools/tests/test_sdl_old_lib.sh
 tools/tests/test_pad_actions.sh
 tools/tests/test_weapon_keys.sh
 tools/tests/test_wall_clock.sh
