@@ -200,7 +200,8 @@ with tempfile.TemporaryDirectory() as tmp:
                       ("NVIDIA RTX A4000", "RTX 30"), ("AMD Radeon 890M Graphics", "RDNA 3.5"),
                       ("AMD Radeon 780M Graphics", "RDNA 3"), ("AMD Radeon Pro W7900", "RDNA 3"),
                       ("Intel(R) Arc(TM) Graphics", "iGPU"), ("Intel(R) Arc(TM) A770 Graphics", "Arc"),
-                      ("AMD Radeon(TM) Graphics", "iGPU")):
+                      ("AMD Radeon(TM) Graphics", "iGPU"), ("AMD Radeon(TM) 8060S Graphics", "RDNA 3.5"),
+                      ("Radeon 8060S", "RDNA 3.5"), ("AMD Radeon(TM) 680M", "RDNA 2")):
         check(tr.gpu_family(gpu)[1] == want, f"{gpu}: {tr.gpu_family(gpu)}")
     for cpu, want in (("Core i7-920", "Core gen 1"), ("Core i7-9700K", "Core gen 9"), ("Core i5-1135G7", "Core gen 11"),
                       ("Core i5-10400F", "Core gen 10"), ("Ryzen 5 PRO 4650G", "Ryzen 4000"),

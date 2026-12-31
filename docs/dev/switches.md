@@ -168,14 +168,14 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_GLOW_STRENGTH` | patch 2078 | [wws-jm-post.md](wws-jm-post.md) |
 | `PS3RECOMP_MB_GPU` | patch 2043 | [patch-numbers.md](patch-numbers.md), [wws-jm-post.md](wws-jm-post.md) |
 | `PS3RECOMP_MB_ON` | patch 2043 | [wws-jm-post.md](wws-jm-post.md) |
-| `PS3RECOMP_MLAA_BUILD` | patch 2086 | [testing.md](testing.md) |
+| `PS3RECOMP_MLAA_BUILD` | patch 2086 | [amd-reports.md](amd-reports.md), [testing.md](testing.md) |
 | `PS3RECOMP_MLAA_DUMP` | patch 2036 | [FEATURES.md](../FEATURES.md), [wws-jm-post.md](wws-jm-post.md) |
 | `PS3RECOMP_MLAA_DUMP_GLOW` | patch 2078 | [wws-jm-post.md](wws-jm-post.md) |
 | `PS3RECOMP_MLAA_DUMP_MOVING` | patch 2043 | [wws-jm-post.md](wws-jm-post.md) |
 | `PS3RECOMP_MLAA_DUMP_NATIVE` | patch 2080 | [FEATURES.md](../FEATURES.md), [wws-jm-post.md](wws-jm-post.md) |
 | `PS3RECOMP_MLAA_GPU` | patch 2036 | [patch-numbers.md](patch-numbers.md), [wws-jm-post.md](wws-jm-post.md) |
 | `PS3RECOMP_MLAA_ON` | patch 2072 |  |
-| `PS3RECOMP_MLAA_SHADER` | patch 2087 | [testing.md](testing.md) |
+| `PS3RECOMP_MLAA_SHADER` | patch 2087 | [amd-reports.md](amd-reports.md), [testing.md](testing.md) |
 | `PS3RECOMP_NV0039` | patch 2035 | [patch-numbers.md](patch-numbers.md), [wws-jm-post.md](wws-jm-post.md) |
 | `PS3RECOMP_SPIRV_INVARIANT` | patch 2027, 2028 |  |
 | `PS3RECOMP_TEMPORAL` | patch 2045, 2066 | [patch-numbers.md](patch-numbers.md), [upscalers.md](upscalers.md) |
@@ -206,13 +206,13 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_REFLEX_LOG` | patch 2038 | [ROADMAP.md](../ROADMAP.md) |
 | `PS3RECOMP_VK_REFRESH` | patch 0001 |  |
 | `PS3RECOMP_VK_RESOLUTION` | patch 0001 |  |
-| `PS3RECOMP_VK_ROBUST` | patch 2083 | [testing.md](testing.md) |
+| `PS3RECOMP_VK_ROBUST` | patch 2083 | [amd-reports.md](amd-reports.md), [testing.md](testing.md) |
 | `PS3RECOMP_VK_SCALE` | patch 0001 | [upscalers.md](upscalers.md), [wws-jm-post.md](wws-jm-post.md) |
 | `PS3RECOMP_VK_SCALE_FIT` | patch 0001, 2093, 2094 | [upscalers.md](upscalers.md) |
 | `PS3RECOMP_VK_SCALE_XY` | patch 0001 |  |
 | `PS3RECOMP_VK_SC_FAIL` | patch 2057 |  |
 | `PS3RECOMP_VK_TEX_SYNC` | patch 2118 | [measuring.md](measuring.md) |
-| `PS3RECOMP_VK_VALIDATION` | patch 2064, 2065 | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [tooling.md](tooling.md) |
+| `PS3RECOMP_VK_VALIDATION` | patch 2064, 2065 | [ROADMAP.md](../ROADMAP.md), [amd-reports.md](amd-reports.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `PS3RECOMP_VK_WINDOW` | [main.cpp](../../port/kz1hd/main.cpp) | [AGENTS.md](../../AGENTS.md), [BUILDING.md](../BUILDING.md), [editions.md](editions.md), [port-journal.md](port-journal.md), [ps3recomp-v020-migration.md](ps3recomp-v020-migration.md), [testing.md](testing.md), [tooling.md](tooling.md), [windows-build.md](windows-build.md) |
 | `PS3RECOMP_VK_WINDOW_THREAD` | patch 2090 |  |
 | `PS3RECOMP_WTRACK` | patch 3031 | [patch-numbers.md](patch-numbers.md), [ps3recomp-v020-migration.md](ps3recomp-v020-migration.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |

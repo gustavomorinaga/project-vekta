@@ -9,7 +9,8 @@
 Prints the facts (version, system, GPU and driver, from the session header), how the run ended (a crash or hang
 report and its signature), the known problems of tools/crash-signatures.tsv the log matches, the stall log's summary
 (the [kz-stall] and [rsx stall] lines: long frames by cause, the worst ones, long shader waits) and a frame limit
-above the display's refresh rate with V-Sync on (#121, Report 6), and the install record's last installs (at which
+above the display's refresh rate with V-Sync on (#121, Report 6), on an AMD card its driver and what the log says of it
+(docs/dev/amd-reports.md), and the install record's last installs (at which
 step each stopped: work/install-record.jsonl, tools/release/install_record.py). A support package is read without
 unpacking it: only its .log, .txt and .json(l) members; an install-record.jsonl can be given alone too. Standard library only; nothing is sent anywhere.
 """
@@ -114,6 +115,24 @@ def limit_over_refresh(log):
             f"capped at the refresh while the game clock runs at the limit, so ticks per frame are uneven (#121 Report 6)")
 
 
+def amd_notes(log):
+    """[lines]: AMD's driver by its id, and what only its reports need (docs/dev/amd-reports.md); [] on another."""
+    drv = DRIVER_RX.search(log)
+    m = re.search(r"\(driver id ([123]),", drv.group(1)) if drv else None
+    if not m:
+        return []
+    kind = {"1": "AMD's own (Adrenalin)", "2": "AMDVLK, discontinued: ask for a run on RADV", "3": "RADV"}[m.group(1)]
+    out = [f"AMD driver: {kind} (docs/dev/amd-reports.md)"]
+    mode = re.search(r"window present mode (\d)", log)
+    if settings(log).get("vsync") == "on" and mode and mode.group(1) == "2":
+        out.append("  V-Sync On runs as FIFO: this driver offers no MAILBOX")
+    # vk_create_post_pipeline's lines (patch 2086)
+    steps = re.findall(r"^\[RSX vulkan\] (building the .+ pass|the .+ pass: (?:built|failed))", log, re.M)
+    if steps and steps[-1].startswith("building"):
+        out.append(f"  the log ends inside a compile: {steps[-1]} (#129 looked like this)")
+    return out
+
+
 def report(texts, table):
     log = main_log(texts)
     out = []
@@ -154,6 +173,7 @@ def report(texts, table):
     note = limit_over_refresh(log)
     if note:
         out.append("note: " + note)
+    out += amd_notes(log)
     out += install_lines(texts)
     return out, found
 
