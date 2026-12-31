@@ -14,6 +14,8 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
   `work/last-folder`), not always in your home folder.
 
 ### Fixed
+- Linux: the install works again on Python 3.10 and 3.11, for example on Ubuntu 22.04 and Debian 12. In 0.9.0 it stopped
+  at the first step with "your copy cannot be used ... SyntaxError", whatever the copy: one line needed Python 3.12.
 - The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used
   and hides after 3 seconds without it, or as soon as a controller is used (patch 2125; `PS3RECOMP_VK_POINTER_MS`
   changes the time, 0 shows it always).
