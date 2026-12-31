@@ -8,10 +8,10 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 ## [Unreleased]
 
 ### Added
-- Damage Flash, on the PC page (Options > PC): how strongly the screen flashes when you are hit, from 0 to 100 % in
-  steps of 10 (`damage_flash` in `kz1hd_pc.ini`). It covers the white-out of a grenade that explodes in view, the short
-  flash of each hit and the marks at the screen's edges. The marks also show where the hit came from, so they stay
-  faintly visible at 0 %. The default, 100 %, is the game's own.
+- Damage Flash, on the PC page (Options > PC) and in RecompLauncher: how strongly the screen flashes when you are hit,
+  from 0 to 100 % in steps of 10 (`damage_flash` in `kz1hd_pc.ini`). It covers the white-out of a grenade that
+  explodes in view, the short flash of each hit and the marks at the screen's edges. The marks also show where the hit
+  came from, so they stay faintly visible at 0 %. The default, 100 %, is the game's own.
 
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the

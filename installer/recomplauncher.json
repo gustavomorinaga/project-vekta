@@ -192,6 +192,20 @@
         {"label": "90%", "set": {"glow": "90"}},
         {"label": "100% (Original)", "set": {"glow": "100"}}
       ] },
+    {"id": "damage_flash", "label": "Damage Flash", "group": "Picture", "defaults": {"damage_flash": "100"},
+      "choices": [
+        {"label": "0%", "set": {"damage_flash": "0"}},
+        {"label": "10%", "set": {"damage_flash": "10"}},
+        {"label": "20%", "set": {"damage_flash": "20"}},
+        {"label": "30%", "set": {"damage_flash": "30"}},
+        {"label": "40%", "set": {"damage_flash": "40"}},
+        {"label": "50%", "set": {"damage_flash": "50"}},
+        {"label": "60%", "set": {"damage_flash": "60"}},
+        {"label": "70%", "set": {"damage_flash": "70"}},
+        {"label": "80%", "set": {"damage_flash": "80"}},
+        {"label": "90%", "set": {"damage_flash": "90"}},
+        {"label": "100% (Original)", "set": {"damage_flash": "100"}}
+      ] },
     {"id": "foliage", "label": "Foliage", "help": "PS2 Style keeps distant bushes full.", "group": "Picture", "defaults": {"foliage": "ps3"},
       "choices": [
         {"label": "PS3 Style", "set": {"foliage": "ps3"}},
