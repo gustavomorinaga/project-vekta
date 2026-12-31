@@ -8,6 +8,10 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 ## [Unreleased]
 
 ### Fixed
+- The sound of the opening movie is in time with the picture (#322). It came about 0.3 s late, from the first seconds
+  to the end: the movie player stopped reading ahead before it reached the next piece of sound, and a gap was never
+  made up. 26 of the game's 28 story movies are laid out so that it could happen in them. Sound that falls behind for
+  another reason, such as a stall, is now skipped instead of staying late.
 - A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more
   seconds (15 when the file cannot be read at all); after that the port renames the save's folder (for example
   `BCUS98116.damaged-` and the date and time, beside the original) and the game starts with a new profile. Nothing in
