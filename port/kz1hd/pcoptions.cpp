@@ -51,6 +51,7 @@
 #include "pc_rates.h"   /* the game clock and flip cadence, the look scale */
 #include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
+#include "native_ppu/subtitle_size.h"   /* the subtitles' sizes */
 #include "post.h"     /* the post-processing strengths */
 #include "view_flat.h"   /* when the picture goes 16:9 */
 #include "view_aspect.h" /* the aspect setting */
@@ -229,6 +230,9 @@ static void ini_save(void)
  *                             voices: as the voices. KZ_SUBTITLE_LANGUAGE. On the page the menus
  *                             change at once, the subtitles when the menu closes, the voices with
  *                             the next level or movie; it lists what the copy holds, languages.h)
+ *   subtitle_size = 1 | 1.25 | 1.5 | 2 | 2.5   (ENHANCEMENT: the subtitles of levels and movies; 1: the game's.
+ *                             Applied at once; a level's line on screen keeps its line breaks. subtitle_size.h)
+ *   subtitle_background = off | on   (ENHANCEMENT: a dark box behind them, applied at once)
  *   reflex     = off | on | boost   (NVIDIA Reflex, VK_NV_low_latency2: the game's thread
  *                             waits after each flip until the driver wants the next frame;
  *                             boost also keeps the GPU's clocks up. PS3RECOMP_VK_REFLEX,
@@ -263,6 +267,7 @@ static const struct { const char* key; const char* def; } kVideo[] = {
     { "hud_size", "1" }, { "hud_position", "1" }, { "crosshair_size", "1" }, { "intro", "on" }, { "anisotropic", "game" },
     { "upscaler", "linear" }, { "sharpness", "0.2" }, { "temporal", "off" }, { "speakers", "2" }, { "language", "system" },
     { "voice_language", "menus" }, { "subtitle_language", "voices" },
+    { "subtitle_size", "1" }, { "subtitle_background", "off" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
     { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
     { "aim", "toggle" }, { "sprint", "hold" },
@@ -287,7 +292,7 @@ static void overlay_env(void)
 }
 /* ---- the picture: widescreen, FOV and the HUD (view.h) ----------------- */
 
-extern "C" struct KzView kz_view = { 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1 };
+extern "C" struct KzView kz_view = { 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0, 1 };
 extern "C" volatile unsigned kz_view_3d = 0, kz_view_menu = 0;
 extern "C" unsigned cellGcm_flip_request_count(void);   /* frames the game asked to flip */
 extern "C" {
@@ -317,6 +322,8 @@ static void view_load(void)
     kz_view.hud_scale = std::clamp((float)atof(s_ini["hud_size"].c_str()), 0.5f, 1.5f);
     kz_view.hud_pos = std::clamp((float)atof(s_ini["hud_position"].c_str()), 0.0f, 1.0f);
     kz_view.crosshair_size = (float)crosshair_clamp(atof(s_ini["crosshair_size"].c_str()));
+    kz_view.subtitle_size = (float)subtitle_size_clamp(atof(s_ini["subtitle_size"].c_str()));
+    kz_view.subtitle_box = s_ini["subtitle_background"] == "on";
 }
 /* The post-processing strengths (post.h): the ini's text to kz_post_pct,
  * written back as the step it became (an older file's motion_blur = on/off
@@ -951,17 +958,18 @@ static void set_reflex(ppu_context* c) { attr_log("set_reflex", c); if ((int32_t
 /* Presets: a set of the options above, written at once (the temporal
  * upscaler at the next start, the rest at once;
  * the screen's rows follow at once). Custom: whatever does not match one.
- * Original is the PS3's: 30 fps, 16:9 with bars, its FOV and weapon FOV, HUD
- * and crosshair, its post-processing, foliage, muzzle flashes and glows (the last
+ * Original is the PS3's: 30 fps, 16:9 with bars, its FOV and weapon FOV, HUD,
+ * crosshair and subtitles, its post-processing, foliage, muzzle flashes and glows (the last
  * two at the next start), no upscaler; the others keep the picture widescreen. */
 static void post_apply(void);   /* below, with the post rows */
 static void foliage_apply(void) { rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2"); }
-static const int kPresetKeys = 19;
+static const int kPresetKeys = 21;
 static const struct { const char* name; const char* kv[kPresetKeys][2]; } kPresets[] = {
     { "original",    { { "fps_limit", "30" }, { "widescreen", "off" }, { "field_of_view", "87" }, { "weapon_fov", "87" }, { "hud_size", "1" },
                        { "crosshair_size", "1" }, { "scale", "100" }, { "anisotropic", "game" }, { "upscaler", "linear" }, { "temporal", "off" },
                        { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { "foliage", "ps3" },
                        { "muzzle_flash", "ps3" }, { "eye_lamp_glow", "ps3" }, { "reflections", "ps3" },
+                       { "subtitle_size", "1" }, { "subtitle_background", "off" },
                        { nullptr, nullptr } } },
     { "performance", { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "75" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
                        { "anisotropic", "game" }, { nullptr, nullptr } } },
@@ -1149,6 +1157,13 @@ static void set_hud_size(ppu_context* c) { attr_log("set_hud_size", c); if ((int
 static void get_xhair(ppu_context* c) { attr_log("get_xhair", c); wrf((uint32_t)c->gpr[4], (float)crosshair_to_slider(kz_view.crosshair_size)); }
 static void set_xhair(ppu_context* c) { attr_log("set_xhair", c); if ((int32_t)c->gpr[5] != 2) return;
     set_num("crosshair_size", (float)crosshair_from_slider(in_f(c))); }
+/* ENHANCEMENT: the subtitles' size and the box behind them (subtitle_size.h). */
+static void get_sub_size(ppu_context* c) { attr_log("get_sub_size", c); wrf((uint32_t)c->gpr[4], (float)subtitle_size_row(kz_view.subtitle_size)); }
+static void set_sub_size(ppu_context* c) { attr_log("set_sub_size", c); if ((int32_t)c->gpr[5] != 2) return;
+    set_num("subtitle_size", (float)subtitle_size_at((int)lroundf(in_f(c)))); }
+static void get_sub_box(ppu_context* c) { attr_log("get_sub_box", c); vm_base[(uint32_t)c->gpr[4]] = kz_view.subtitle_box != 0; }
+static void set_sub_box(ppu_context* c) { attr_log("set_sub_box", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["subtitle_background"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); view_load(); }
 static void get_hud_pos(ppu_context* c) { attr_log("get_hud_pos", c); wrf((uint32_t)c->gpr[4], kz_view.hud_pos); }
 static void set_hud_pos(ppu_context* c) { attr_log("set_hud_pos", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_HUD_POSITION)) return;
     set_num("hud_position", std::clamp(in_f(c), 0.0f, 1.0f)); }
@@ -1160,7 +1175,7 @@ static unsigned s_nopts;
  * mask, a write is the menu saying it has applied it (s_deps_dirty: a setting
  * a row depends on changed, the menu should look again; lua_binding). The PC
  * screen's row of each PC_DEP_* bit: */
-static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 32 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
+static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 34 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
 static unsigned deps_mask(void)
 {
     const pc_deps_in in = { s_ini["display"].c_str(), s_ini["widescreen"].c_str(), s_ini["upscaler"].c_str(),
@@ -1253,6 +1268,8 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "Language",              kFloatVtbl, get_language, set_language },
         { kSysClass, "VoiceLanguage",         kFloatVtbl, get_voice_language, set_voice_language },
         { kSysClass, "SubtitleLanguage",      kFloatVtbl, get_sub_language, set_sub_language },
+        { kSysClass, "SubtitleSize",          kFloatVtbl, get_sub_size, set_sub_size },
+        { kSysClass, "SubtitleBox",           kBoolVtbl,  get_sub_box, set_sub_box },
         { kSysClass, "Reflex",                kFloatVtbl, get_reflex,  set_reflex },
         { kSysClass, "Preset",                kFloatVtbl, get_preset,  set_preset },
         { kSysClass, "Deps",                  kFloatVtbl, get_deps,    set_deps },
@@ -1376,16 +1393,18 @@ static std::string kz_lua(void)
     "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
     "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
     "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
-    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
-    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
-    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
-    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
-    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
-    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
-    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
-    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
+    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleSize|0.0;1.0;2.0;3.0;4.0|" + U("Original") + ";1.25x;1.5x;2x;2.5x', '" + U("Subtitle Size") + "'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleBox|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Subtitle Background") + "'))\n"
+    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(39, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
+    "  KZPCR(40, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"

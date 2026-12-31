@@ -42,7 +42,14 @@ PlayStation or Nintendo.
   level (or Restart) and the next movie. Subtitles are turned on in the game's own Options, Audio.
 - The trophy notice and the Trophies page are in the game's language; the notice and its sound can each be turned
   off on the PC page.
-- The game's subtitles and fonts are drawn as shipped; their size cannot be changed yet.
+- **Subtitle size**: the game's own, 1.25x, 1.5x, 2x or 2.5x, and a **dark background** behind the subtitles, each on
+  the PC page and applied at once. They cover speech and radio messages in the levels, with one player or two and in
+  matches against bots, and the movies. A line that would leave the screen at the chosen size breaks into more lines; in
+  a level, the line on the screen when you change the size keeps its line breaks, so a long one can pass the screen's
+  edges until the next.
+- They do not cover the game's other texts: the menus, the HUD, the tutorials and the objectives are drawn at the
+  game's own size. The font, the thin black outline of the subtitles in the levels (it does not grow with the text) and
+  how dark the background is cannot be changed. Choosing the Original (PS3) preset puts both settings back.
 
 ## Install and launch
 
