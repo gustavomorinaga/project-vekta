@@ -561,6 +561,18 @@ pub fn error_text(e: &io::Error, path: Option<&str>) -> String {
     }
     s
 }
+/// str(e) where Python opened or wrote the file with open(): on Windows that is the C runtime's error, with its numbers
+/// and texts ("[Errno 2] No such file or directory: 'path'"), not the system's that os.* calls give.
+pub fn open_error_text(e: &io::Error, path: &str) -> String {
+    let (n, t) = match e.raw_os_error().filter(|_| WINDOWS) {
+        Some(2 | 3 | 123) => (2, "No such file or directory"),
+        Some(5 | 19 | 32 | 33) => (13, "Permission denied"),
+        Some(80 | 183) => (17, "File exists"),
+        Some(112) => (28, "No space left on device"),
+        _ => return error_text(e, Some(path)),
+    };
+    format!("[Errno {n}] {t}: {}", repr(path))
+}
 /// repr() of a str, for plain names: single quotes, or double ones when the text holds a single quote.
 pub fn repr(s: &str) -> String {
     let q = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
@@ -615,10 +627,15 @@ impl From<io::Error> for Error {
 /// `fs::read(p).at(p)?`: the error names the file, as Python's does.
 pub trait At<T> {
     fn at(self, path: &str) -> Res<T>;
+    /// The same for what Python did with open() (`open_error_text`).
+    fn at_open(self, path: &str) -> Res<T>;
 }
 impl<T> At<T> for io::Result<T> {
     fn at(self, path: &str) -> Res<T> {
         self.map_err(|e| Error::new(error_name(&e), error_text(&e, Some(path))))
+    }
+    fn at_open(self, path: &str) -> Res<T> {
+        self.map_err(|e| Error::new(error_name(&e), open_error_text(&e, path)))
     }
 }
 /// What a long step says (log=, say=) and how far it is (step=: part, of how many, what). `&mut |_| {}` for none.

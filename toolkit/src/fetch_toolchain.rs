@@ -37,7 +37,7 @@ fn value_error(t: impl Into<String>) -> Error {
 }
 /// load(manifest)
 pub fn load(path: &str) -> Res<Value> {
-    let b = fs::read(path).at(path)?;
+    let b = fs::read(path).at_open(path)?;
     serde_json::from_slice(&b).map_err(|e| value_error(e.to_string()))
 }
 /// The default manifest: ROOT/tools/release/toolchain.json.
@@ -223,13 +223,15 @@ pub fn download(url: &str, dest: &str) -> Res<String> {
     use sha2::{Digest, Sha256};
     let mut r = https_open::urlopen(url, &[("User-Agent", "project-vekta-fetch")], Duration::from_secs(60))?;
     let tmp = format!("{dest}.part");
-    let mut f = File::create(&tmp).at(&tmp)?;
+    let mut f = File::create(&tmp).at_open(&tmp)?;
     let (mut n, mut h) = (0u64, Sha256::new());
     let mut buf = vec![0u8; 1 << 20];
     loop {
         let k = match r.body.read(&mut buf) {
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            k => k?,
+            // Python took what had come for the whole file, and then said that its hash is not the pin
+            Err(e) => return Err(value_error(format!("{url}: the download stopped after {n} bytes ({e})"))),
+            Ok(k) => k,
         };
         if k == 0 {
             break;
@@ -239,7 +241,7 @@ pub fn download(url: &str, dest: &str) -> Res<String> {
             return Err(value_error(format!("{url}: larger than {} MiB", MAX_DOWNLOAD >> 20)));
         }
         h.update(&buf[..k]);
-        f.write_all(&buf[..k]).at(&tmp)?;
+        f.write_all(&buf[..k]).at_open(&tmp)?;
     }
     drop(f);
     replace(&tmp, dest).at(dest)?;
@@ -315,7 +317,7 @@ impl Folders {
     }
 }
 fn write_member(r: &mut dyn Read, dest: &str, mode: Option<u32>) -> Res<()> {
-    let mut f = File::create(dest).at(dest)?;
+    let mut f = File::create(dest).at_open(dest)?;
     io::copy(r, &mut f)?;
     #[cfg(unix)]
     if let Some(m) = mode {
@@ -328,9 +330,13 @@ fn write_member(r: &mut dyn Read, dest: &str, mode: Option<u32>) -> Res<()> {
 fn unpack(path: &str, kind: &str, out: &str, strip_top: bool) -> Res<()> {
     fs::create_dir_all(dirname(out)).at(out)?;
     fs::create_dir(out).at(out)?;
-    let (file, file_name) = (File::open(path).at(path)?, basename(path));
+    let (file, file_name) = (File::open(path).at_open(path)?, basename(path));
     let bad = |e: String| value_error(format!("{file_name}: {e}"));
-    let unsafe_member = |n: &str| bad(format!("unsafe member {}", repr(n)));
+    let unsafe_member = |n: &str| {
+        // zipfile has a name's \ as / on Windows
+        let n = if WINDOWS && kind == "zip" { n.replace('\\', "/") } else { n.into() };
+        bad(format!("unsafe member {}", repr(&n)))
+    };
     let mut folders = Folders::default();
     if kind == "zip" {
         let mut z = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| bad(e.to_string()))?;
@@ -390,10 +396,22 @@ fn unpack(path: &str, kind: &str, out: &str, strip_top: bool) -> Res<()> {
     }
     // after the files, so a hard link's target exists
     for (dest, to, sym, inside) in links {
+        // The check above reads the names only: a link placed under another link of the archive would be elsewhere than
+        // its name says, outside the tree too (a/up -> .., then a/up/x -> ../y).
+        let mut at = dirname(&dest);
+        while at.len() > out.len() {
+            if islink(&at) {
+                return Err(bad(format!("link {} is placed under a link", repr(&dest[out.len() + 1..]))));
+            }
+            at = dirname(&at);
+        }
         folders.make(&dirname(&dest))?;
         if sym {
             symlink(&to, &dest).at(&dest)?;
         } else {
+            if islink(&dest) {
+                fs::remove_file(&dest).at(&dest)?; // never through it, to the file it names
+            }
             let src = under(out, &inside);
             copy2(&src, &dest).at(&src)?;
         }
@@ -414,7 +432,7 @@ pub fn symlink(to: &str, link: &str) -> io::Result<()> {
 
 /// Write the hash for one entry into the manifest, keeping the rest of the file as it is.
 fn fill_hash(manifest: &str, name: &str, digest: &str) -> Res<()> {
-    let text = read_text(manifest).at(manifest)?;
+    let text = read_text(manifest).at_open(manifest)?;
     let (start, want) = (format!("\"name\": \"{name}\","), format!("\"sha256\": \"{TO_FILL}\""));
     let at = text.match_indices(&start).find_map(|(i, _)| {
         let from = i + start.len();
@@ -425,7 +443,7 @@ fn fill_hash(manifest: &str, name: &str, digest: &str) -> Res<()> {
         return Err(value_error(format!("{name}: no {TO_FILL} sha256 to fill in {manifest}")));
     };
     let new = format!("{}\"sha256\": \"{digest}\"{}", &text[..at], &text[at + want.len()..]);
-    fs::write(manifest, new).at(manifest)
+    fs::write(manifest, new).at_open(manifest)
 }
 fn read_fetched(cache: &str) -> Dict {
     match load(&join2(cache, "fetched.json")) {
@@ -436,7 +454,7 @@ fn read_fetched(cache: &str) -> Dict {
 fn write_fetched(cache: &str, data: &Dict) -> Res<()> {
     fs::create_dir_all(cache).at(cache)?;
     let (p, tmp) = (join2(cache, "fetched.json"), join2(cache, "fetched.json.tmp"));
-    write_text(&tmp, &dumps_indent(&sorted(&Value::Object(data.clone())), 1)).at(&tmp)?;
+    write_text(&tmp, &dumps_indent(&sorted(&Value::Object(data.clone())), 1)).at_open(&tmp)?;
     replace(&tmp, &p).at(&p)
 }
 
@@ -466,7 +484,7 @@ fn fetch_one(e: &Value, h: &How) -> Res<String> {
     let folder = join2(h.cache, "downloads");
     fs::create_dir_all(&folder).at(&folder)?;
     let dl = join2(&folder, last_part(url.split('?').next().unwrap_or("")));
-    let mut got = if isfile(&dl) && want != TO_FILL { sha256_file(&dl).at(&dl)? } else { String::new() };
+    let mut got = if isfile(&dl) && want != TO_FILL { sha256_file(&dl).at_open(&dl)? } else { String::new() };
     if got != want {
         if h.offline {
             return Err(value_error(format!("{name}: --offline and no download with the pinned hash at {dl}")));
@@ -518,7 +536,7 @@ fn fetch_set(s: &Value, h: &How, os: &str, accepted: bool, license_only: bool) -
         let (path, want) = (t(f, "path"), t(f, "sha256"));
         let size = f.get("size").and_then(Value::as_u64).unwrap_or(0);
         let dest = under(&tree, path);
-        if isfile(&dest) && size_or0(&dest) == size && sha256_file(&dest).at(&dest)? == want {
+        if isfile(&dest) && size_or0(&dest) == size && sha256_file(&dest).at_open(&dest)? == want {
             continue;
         }
         if h.offline {
@@ -845,6 +863,21 @@ mod tests {
         let p = join2(&d.0, "s.zip");
         fs::write(&p, z.finish().unwrap().into_inner()).unwrap();
         assert_eq!(unpack(&p, "zip", &join2(&d.0, "s"), true).unwrap_err().text, "s.zip: unsafe member 'pkg/link'");
+        // a link under a link: its name is inside, its place would not be
+        #[cfg(unix)]
+        {
+            fs::create_dir(join2(&d.0, "victim")).unwrap();
+            let t = [M::File("evil", b"x", 0o644), M::Sym("a/up", ".."), M::Sym("a/up/x", "../victim")];
+            fs::write(&p, gz(&tarred(&t))).unwrap();
+            let e = unpack(&p, "tar.gz", &join2(&d.0, "under"), false).unwrap_err();
+            assert_eq!(e.text, "s.zip: link 'a/up/x' is placed under a link");
+            let t =
+                [M::File("evil", b"x", 0o644), M::File("a", b"kept", 0o644), M::Sym("l", "a"), M::Hard("l", "evil")];
+            fs::write(&p, gz(&tarred(&t))).unwrap();
+            unpack(&p, "tar.gz", &join2(&d.0, "over"), false).unwrap();
+            assert_eq!(read_text(&join!(&d.0, "over", "a")).unwrap(), "kept");
+            assert_eq!(read_text(&join!(&d.0, "over", "l")).unwrap(), "x");
+        }
         // cut short: an error, not a panic
         let whole = xz(&tarred(&[M::File("p/x", &vec![1u8; 4 << 20], 0o644)]));
         fs::write(&p, &whole[..whole.len() / 2]).unwrap();

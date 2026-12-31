@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 
 from case_psarc import psarc
@@ -54,6 +55,38 @@ def odd_paths(box):
 
 def venv(box):
     put(f"{box}/work/venv/bin/python", "#!/bin/sh\n", 0o755)
+
+
+PATCHES = {
+    "0001-one.patch": "--- a/libs/a.c\n+++ b/libs/a.c\n@@ -1 +1 @@\n-int a;\n+int b;\n",
+    "0002-two.patch": "--- a/libs/a.c\n+++ b/libs/a.c\n@@ -1 +1 @@\n-int b;\n+int c;\n"}
+
+
+def patched(run=True, **more):
+    """A small source tree, patched once by the Python tool. more: files of port/patches written after that."""
+    def setup(box):
+        root = f"{box}/root"
+        for f in ("tools/kzbuild.py", "tools/edition_map.py"):
+            os.makedirs(f"{root}/tools", exist_ok=True)
+            shutil.copy(os.path.join(REPO, f), f"{root}/{f}")
+        sub = f"{root}/third_party/ps3recomp"
+        put(f"{sub}/CMakeLists.txt", "# made up\n")
+        put(f"{sub}/libs/a.c", "int a;\n")
+        put(f"{sub}.pin", "0123456789abcdef\nfedcba9876543210\n")
+        for n, text in PATCHES.items():
+            put(f"{root}/port/patches/{n}", text)
+        put(f"{root}/port/patches/series", "# the order\n" + "\n".join(PATCHES) + "\n")
+        if run:
+            subprocess.run([sys.executable, f"{root}/tools/kzbuild.py", "patch"], check=True, capture_output=True,
+                           env={"PATH": "/usr/bin:/bin", "KZ_WORK": f"{box}/work"})
+        for n, text in more.items():
+            put(f"{root}/port/patches/{n.replace('_patch', '.patch')}", text)
+    return setup
+
+
+def patch_case(name, setup, **kw):
+    return Case(name, "kzbuild", S, ["patch"], setup, dict(BASE, VEKTA_ROOT="{box}/root"),
+                py=["{python}", "{box}/root/tools/kzbuild.py"], systems=LINUX, **kw)
 
 
 # -------------------------------------------------------------------------------------------------------- the lift
@@ -325,13 +358,16 @@ def data_case(mode, **kw):
 
 
 CASES = [
-    Case("env", "kzbuild", S, ["env"], env=BASE),
-    Case("env, odd paths.env", "kzbuild", S, ["env"], odd_paths, BASE),
-    Case("env, the environment wins", "kzbuild", S, ["env"], odd_paths, dict(BASE, KZ_EBOOT="/mine", KZ_GAME="")),
+    Case("env", "kzbuild", S, ["env"], env=BASE, systems=LINUX),   # there KZ_PY is the Python that runs kzbuild.py
+    Case("env, odd paths.env", "kzbuild", S, ["env"], odd_paths, dict(BASE, KZ_PY="{box}/py")),
+    Case("env, the environment wins", "kzbuild", S, ["env"], odd_paths, dict(BASE, KZ_EBOOT="/mine", KZ_GAME="",
+                                                                             KZ_PY="py")),
     Case("env, a venv", "kzbuild", S, ["env"], venv, BASE, systems=LINUX),
     Case("no step", "kzbuild", S, [], compare=("rc",)),
     Case("a wrong option", "kzbuild", S, ["lift", "--win"], compare=("rc",)),
     Case("patch, no submodule", "kzbuild", S, ["patch"], env=BASE),
+    patch_case("patch, nothing to do", patched()),
+    patch_case("patch, a patch outside the series", patched(new_patch="x")),
     lift_case("lift, no lifters", {"PS3RECOMP_DIR": "{box}/none"}),
     lift_case("lift, no EBOOT", {"KZ_EBOOT": "{box}/none"}),
     lift_case("lift, a title that is no edition", title="NPUA00000"),
@@ -343,14 +379,16 @@ CASES = [
     whole_lift("lift, EU", "NPEA00418"),
     whole_lift("lift, EU by KZ_EDITION", None, {"KZ_EDITION": "EU"}),
     whole_lift("lift, the SPU half fails", "BCES01743", {"FAIL_IN": "build_spu_workloads.py"}),
-    step("vfs", "vfs", game()),
+    # Wine 9 has no CopyFile2, which Windows' Python 3.12 and later copy the trophies with
+    step("vfs", "vfs", game(), systems=LINUX),
     step("vfs, no trophies", "vfs", game(trophies=False)),
-    step("vfs, the disc's .edat", "vfs", game("3", archive=False)),
+    step("vfs, the disc's .edat", "vfs", game("3", archive=False), systems=LINUX),
+    step("vfs, the disc's .edat, no trophies", "vfs", game("3", archive=False, trophies=False)),
     step("vfs, a Store .edat", "vfs", game("2", archive=False)),
     step("vfs, no archive", "vfs", game(archive=False)),
     step("vfs, no EBOOT", "vfs", game(), {"KZ_EBOOT": "{box}/none"}),
     # the Python names its child (psarc_ls.py), the Rust one says what is wrong with the file
-    step("vfs, a bad archive", "vfs", game(archive="bad"), compare=("rc", "out", "tree")),
+    step("vfs, a bad archive", "vfs", game(archive="bad", trophies=False), compare=("rc", "out", "tree")),
     step("data, nothing to do", "data", game()),
     step("data, a Store .edat", "data", game("2", archive=False)),
     built("build, no lift", setup=but("work/lift/gen/ppu_recomp.h")),

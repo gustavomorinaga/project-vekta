@@ -1332,6 +1332,11 @@ mod tests {
             assert!(sent.record.key().is_none());
             assert_eq!((sent.record.0.len(), sent.rc, sent.timed_out), (n, Some(79), false), "{mode}");
         }
+        // tools/tests/fake_game_klic.c built for Windows: the real game's end of the pipe (port/kz1hd/klic_pipe.h)
+        if let Ok(exe) = std::env::var("FAKE_GAME_KLIC") {
+            let sent = klic_from_game(&[exe], &d, Env::os(), &log, 60).unwrap();
+            assert!(sent.rc == Some(0) && sent.record.key().is_some());
+        }
         let start = Instant::now();
         let sent = game("hang");
         assert!(sent.timed_out && sent.record.0.is_empty() && start.elapsed() < Duration::from_secs(20));
