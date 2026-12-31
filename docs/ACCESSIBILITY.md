@@ -32,7 +32,9 @@ PlayStation or Nintendo.
 - **HUD size and position**, and the **crosshair size** apart from the HUD.
 - **Window, borderless or fullscreen** (Alt+Enter switches), any resolution and aspect ratio, with menus and movies
   kept 16:9.
-- Not offered: a way to turn off camera shake, and colour-blind filters.
+- **View Shake** and **Camera Bob**, 0 to 100 %: how much explosions and hits shake the view, and how much the camera
+  moves as you run. **Weapon Sway** off keeps the weapon in line with the view.
+- Not offered: colour-blind filters.
 
 ## Text and language
 

@@ -192,6 +192,39 @@
         {"label": "90%", "set": {"glow": "90"}},
         {"label": "100% (Original)", "set": {"glow": "100"}}
       ] },
+    {"id": "view_shake", "label": "View Shake", "help": "Shaking from explosions and hits.", "group": "Picture", "defaults": {"view_shake": "100"},
+      "choices": [
+        {"label": "0%", "set": {"view_shake": "0"}},
+        {"label": "10%", "set": {"view_shake": "10"}},
+        {"label": "20%", "set": {"view_shake": "20"}},
+        {"label": "30%", "set": {"view_shake": "30"}},
+        {"label": "40%", "set": {"view_shake": "40"}},
+        {"label": "50%", "set": {"view_shake": "50"}},
+        {"label": "60%", "set": {"view_shake": "60"}},
+        {"label": "70%", "set": {"view_shake": "70"}},
+        {"label": "80%", "set": {"view_shake": "80"}},
+        {"label": "90%", "set": {"view_shake": "90"}},
+        {"label": "100% (Original)", "set": {"view_shake": "100"}}
+      ] },
+    {"id": "camera_bob", "label": "Camera Bob", "help": "The camera's movement as you run.", "group": "Picture", "defaults": {"camera_bob": "100"},
+      "choices": [
+        {"label": "0%", "set": {"camera_bob": "0"}},
+        {"label": "10%", "set": {"camera_bob": "10"}},
+        {"label": "20%", "set": {"camera_bob": "20"}},
+        {"label": "30%", "set": {"camera_bob": "30"}},
+        {"label": "40%", "set": {"camera_bob": "40"}},
+        {"label": "50%", "set": {"camera_bob": "50"}},
+        {"label": "60%", "set": {"camera_bob": "60"}},
+        {"label": "70%", "set": {"camera_bob": "70"}},
+        {"label": "80%", "set": {"camera_bob": "80"}},
+        {"label": "90%", "set": {"camera_bob": "90"}},
+        {"label": "100% (Original)", "set": {"camera_bob": "100"}}
+      ] },
+    {"id": "weapon_sway", "label": "Weapon Sway", "help": "Off keeps the weapon in line with the view.", "group": "Picture", "defaults": {"weapon_sway": "on"},
+      "choices": [
+        {"label": "On (Original)", "set": {"weapon_sway": "on"}},
+        {"label": "Off", "set": {"weapon_sway": "off"}}
+      ] },
     {"id": "foliage", "label": "Foliage", "help": "PS2 Style keeps distant bushes full.", "group": "Picture", "defaults": {"foliage": "ps3"},
       "choices": [
         {"label": "PS3 Style", "set": {"foliage": "ps3"}},

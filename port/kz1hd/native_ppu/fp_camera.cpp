@@ -12,8 +12,12 @@
  * from smooth motion (tools/fpw_steps.py reads it); and over every bone of the palette the largest step, the largest
  * second difference (jerk) and that bone; then the weapon lag fp+0x2A8/+0x2AC, the view yaw and pitch fp+0x148/+0x14C,
  * the body heading and the sway fp+0x170/+0x174.
+ *
+ * View Shake, Camera Bob and Weapon Sway (view_calm.h) act here too, below their defaults only: the lifted body runs
+ * with smaller inputs, which are put back after it.
  */
 #include "native_ppu.h"
+#include "../view_calm.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -116,12 +120,141 @@ void log_frame(uint32_t fp, double dt)
     if ((frame & 255) == 0) { fflush(f); if (fb) fflush(fb); }   /* the game ends with _exit: no close */
 }
 
+/* ---- the calmer view (view_calm.h) ---- */
+
+bool guest_ok(uint32_t ea) { return ea && ea < 0xF0000000u; }
+
+/* Shake and hits. The game takes the shake's amplitude as the larger of what is left of the last frame's (less dt)
+ * and the list's {amplitude, seconds left} entries, which it counts down and drops itself; so for the call the list's
+ * amplitudes are 0 and fp+0x2D4 alone carries the smaller one. A hit's entry {axis, seconds, length} is given a length
+ * no frame can end and the time at which the turn is the smaller one. */
+struct Shake {
+    enum { kMax = 64 };
+    uint32_t fp = 0;
+    float dt = 0, amp = 0, amps[kMax], t[kMax], len[kMax];
+    int n = 0, left = 0, hits = 0;
+
+    void before(uint32_t f, float d, int pct)
+    {
+        const int cnt = (int)vm_read32(f + 0x2C8), h = (int)vm_read32(f + 0x2BC);
+        if (cnt < 0 || cnt > kMax || h < 0 || h > kMax) return;
+        fp = f; dt = d; n = cnt; hits = h;
+        const uint32_t list = vm_read32(fp + 0x2D0), hl = vm_read32(fp + 0x2C4);
+        amp = (float)(ldf(fp + 0x2D4) - dt);
+        if (amp < 0.0f) amp = 0.0f;
+        left = 0;
+        for (int i = 0; i < n; i++) {
+            const float a = (float)ldf(list + 8u * i);
+            if (a > amp) amp = a;
+            if ((float)(ldf(list + 8u * i + 4) - dt) > 0.0f) amps[left++] = a;   /* the game keeps this one */
+            stf(list + 8u * i, 0.0);
+        }
+        if (amp > 0.0f) stf(fp + 0x2D4, (double)view_calm_shake(amp, pct) + dt);
+        const double kLen = 1000.0;
+        for (int i = 0; i < hits; i++) {
+            const uint32_t e = hl + 0x14u * i;
+            t[i] = (float)ldf(e + 0x0C); len[i] = (float)ldf(e + 0x10);
+            if (!(len[i] > 0.0f) || t[i] >= len[i]) { len[i] = 0.0f; continue; }   /* over: the game drops it */
+            stf(e + 0x0C, view_calm_hit_x((double)t[i] / len[i], pct) * kLen);
+            stf(e + 0x10, kLen);
+        }
+    }
+    void after()
+    {
+        if (!fp) return;
+        stf(fp + 0x2D4, amp);
+        if ((int)vm_read32(fp + 0x2C8) == left)
+            for (int i = 0; i < left; i++) stf(vm_read32(fp + 0x2D0) + 8u * i, amps[i]);
+        /* the hits that were over are gone; the others kept their order */
+        const int now = (int)vm_read32(fp + 0x2BC);
+        const uint32_t hl = vm_read32(fp + 0x2C4);
+        for (int i = 0, k = 0; i < hits && k < now; i++) {
+            if (len[i] == 0.0f) continue;
+            stf(hl + 0x14u * k + 0x0C, (double)t[i] + dt);
+            stf(hl + 0x14u * k + 0x10, len[i]);
+            k++;
+        }
+    }
+};
+
+/* The bob: the camera bone's place in the arms' palette, which the view is built from (fp+0x220), moved for the call.
+ * The arms and the weapon follow (their matrix fp+0xA0 turns the body's frame into the world's), so they stay where
+ * they were on the screen. */
+struct Bob {
+    uint32_t fp = 0, bone = 0;
+    uint32_t place[3];
+    double d[3];
+
+    static view_calm_bob* state(uint32_t fp, uint32_t arms)
+    {
+        static struct { uint32_t fp, arms; view_calm_bob b; } s[2];   /* one per player of a split screen */
+        static unsigned next;
+        for (auto& e : s) if (e.fp == fp) {
+            if (e.arms != arms) { e.arms = arms; e.b.have = 0; }
+            return &e.b;
+        }
+        auto& e = s[next++ & 1];
+        e.fp = fp; e.arms = arms; e.b.have = 0;
+        return &e.b;
+    }
+    void before(uint32_t f, double dt, int pct)
+    {
+        const uint32_t arms = vm_read32(f + 0x0C), idx = vm_read32(f + 0x44);
+        if (!guest_ok(arms) || idx >= 0x400 || vm_read32(arms + 0xCC) != 3) return;
+        const uint32_t pal = vm_read32(arms + 0x74);
+        if (!guest_ok(pal)) return;
+        double p[3];
+        for (int i = 0; i < 3; i++) p[i] = ldf(pal + 0x40u * idx + 0x30u + 4u * i);
+        view_calm_bob_step(state(f, arms), p, dt, pct, d);
+        fp = f; bone = pal + 0x40u * idx + 0x30u;
+        for (int i = 0; i < 3; i++) { place[i] = vm_read32(bone + 4u * i); stf(bone + 4u * i, p[i] + d[i]); }
+    }
+    void after()
+    {
+        if (!fp) return;
+        for (int i = 0; i < 3; i++) vm_write32(bone + 4u * i, place[i]);
+        for (int j = 0; j < 3; j++) {
+            double w = ldf(fp + 0xD0 + 4u * j);
+            for (int i = 0; i < 3; i++) w += d[i] * ldf(fp + 0xA0 + 0x10u * i + 4u * j);
+            stf(fp + 0xD0 + 4u * j, w);
+        }
+    }
+};
+
+/* The weapon's lag and sway: fp+0x16C, 1 in the game, 0 has func_001F9B30 hold both at 0. Put back to 1 when the option
+ * is turned on again. */
+void sway(uint32_t fp)
+{
+    static uint32_t held[2];
+    static unsigned next;
+    const bool mine = held[0] == fp || held[1] == fp;
+    if (!kz_weapon_sway_on) {
+        if (vm_read8(fp + 0x16C)) { vm_write8(fp + 0x16C, 0); if (!mine) held[next++ & 1] = fp; }
+    } else if (mine) {
+        vm_write8(fp + 0x16C, 1);
+        for (uint32_t& h : held) if (h == fp) h = 0;
+    }
+}
+
 }  // namespace
+
+extern "C" volatile int kz_view_shake_pct = VIEW_CALM_FULL, kz_camera_bob_pct = VIEW_CALM_FULL, kz_weapon_sway_on = 1;
 
 void func_001FD9C0(ppu_context* ctx)
 {
     const uint32_t fp = (uint32_t)ctx->gpr[3];
     const double dt = ctx->fpr[1];
+    const int shake_pct = kz_view_shake_pct, bob_pct = kz_camera_bob_pct;
+    /* a dead body's camera (body+0x68 = 0) is another path of the function, which uses none of this */
+    const uint32_t body = guest_ok(fp) ? vm_read32(fp + 0x31C) : 0;
+    const bool alive = guest_ok(body) && vm_read32(fp + 0x3C) && vm_read8(body + 0x68);
+    Shake s;
+    Bob b;
+    if (alive) sway(fp);
+    if (alive && shake_pct < VIEW_CALM_FULL) s.before(fp, (float)dt, shake_pct);
+    if (alive && bob_pct < VIEW_CALM_FULL) b.before(fp, dt, bob_pct);
     func_001FD9C0_lifted(ctx);
+    b.after();
+    s.after();
     log_frame(fp, dt);
 }
