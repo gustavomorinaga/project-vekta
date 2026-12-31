@@ -37,7 +37,8 @@ int main(void)
 
     /* the text is always terminated, however small the buffer */
     char tiny[4] = "xyz";
-    rsx_vk_driver_version_text(tiny, sizeof tiny, RSX_VK_VENDOR_NVIDIA, 0, (566u << 22) | (36u << 14), 1);
+    volatile size_t cut = sizeof tiny;   /* volatile: gcc 16 refuses a cut it can see (-Wformat-truncation) */
+    rsx_vk_driver_version_text(tiny, cut, RSX_VK_VENDOR_NVIDIA, 0, (566u << 22) | (36u << 14), 1);
     CHECK(!strcmp(tiny, "566"), "a short buffer holds the start, terminated: '%s'", tiny);
     CHECK(rsx_vk_driver_version_text(NULL, 8, 0, 0, 0, 0) == NULL, "no buffer: nothing written");
 
