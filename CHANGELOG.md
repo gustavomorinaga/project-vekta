@@ -7,6 +7,11 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Three options for a calmer view, on the PC page and in RecompLauncher: View Shake and Camera Bob go from 0 to 100 %
+  in steps of 10, and Weapon Sway can be turned off, which keeps the weapon in line with the view. The defaults are
+  the game's own. The hands and the weapon follow the calmer camera, an idea from Simon3Sarkis's Killzone HD port.
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where

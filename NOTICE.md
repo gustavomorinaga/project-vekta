@@ -24,6 +24,7 @@ which is (c) Sony Interactive Entertainment and is not part of this repository.
 | Upstream ps3recomp pull request #628 | MaChInEgUn3 | <https://github.com/sp00nznet/ps3recomp/pull/628> | MIT | the per-thread high-resolution waitable timer for sub-millisecond waits on Windows (patch 2058) |
 | Upstream ps3recomp pull request #718 | n0madic | <https://github.com/sp00nznet/ps3recomp/pull/718> | MIT | the draw engine's converted-vertex cache and its bookkeeping (patch 2062; the Vulkan side, patch 2063, is ours) |
 | Upstream ps3recomp pull request #213 | NoahBPeterson | <https://github.com/sp00nznet/ps3recomp/pull/213> | MIT | the real SPURS kernel's rule for which workload runs, through Project Helghast's patch 1074 (our 1017) |
+| Killzone HD on PC | Simon3Sarkis | <https://github.com/Simon3Sarkis/killzone-hd-pc-recomp> | GPL-3.0 | the idea of a calmer camera that takes the hands and the weapon along (`port/kz1hd/view_calm.h`); no code of it |
 
 ## Graphics
 

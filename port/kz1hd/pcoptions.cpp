@@ -52,6 +52,7 @@
 #include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
+#include "view_calm.h"   /* view shake, camera bob, weapon sway */
 #include "view_flat.h"   /* when the picture goes 16:9 */
 #include "view_aspect.h" /* the aspect setting */
 #include "lua_states.h"  /* the Lua states given the PC script */
@@ -240,6 +241,10 @@ static void ini_save(void)
  *                             game's, 0 none; an older file's on/off is 100/0. post.h,
  *                             applied at once)
  *   film_grain  = 0-100   (the game's film grain, the same way. post.h, applied at once)
+ *   view_shake = 0-100   (ENHANCEMENT: how much explosions, scripts and hits shake the view, in steps of 10: 100 the
+ *                             game's, 0 none. view_calm.h, applied at once)
+ *   camera_bob = 0-100   (ENHANCEMENT: how much the camera bobs with the arms' animation, the same way)
+ *   weapon_sway = on | off   (ENHANCEMENT: off: the weapon points where the view does, without lag or sway; the same way)
  *   aim        = toggle | hold   (ENHANCEMENT: hold aims while the button is down, both players; toggle: the game's,
  *                             a press aims and the next one stops. aim_hold.h, applied at once. Crouching has the
  *                             same choice in the game itself, kept in its profile)
@@ -265,6 +270,7 @@ static const struct { const char* key; const char* def; } kVideo[] = {
     { "voice_language", "menus" }, { "subtitle_language", "voices" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
     { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
+    { "view_shake", "100" }, { "camera_bob", "100" }, { "weapon_sway", "on" },
     { "aim", "toggle" }, { "sprint", "hold" },
 };
 /* MangoHUD with a preset for recording the game's progress: frame rate and
@@ -333,6 +339,20 @@ static void post_load(void)
         if (s_ini[e.key] != t) { s_ini[e.key] = t; changed = true; }
     }
     if (s_ini["antialiasing"] != "off" && s_ini["antialiasing"] != "mlaa") { s_ini["antialiasing"] = "mlaa"; changed = true; }
+    if (changed) ini_write();
+}
+/* The calmer view (view_calm.h): the ini's text to its switches, written back as post_load does. */
+static void calm_load(void)
+{
+    static const struct { const char* key; volatile int* pct; } k[] = {
+        { "view_shake", &kz_view_shake_pct }, { "camera_bob", &kz_camera_bob_pct } };
+    bool changed = false;
+    for (auto& e : k) {
+        *e.pct = kz_post_parse(s_ini[e.key].c_str(), KZ_POST_FULL);
+        const std::string t = std::to_string(*e.pct);
+        if (s_ini[e.key] != t) { s_ini[e.key] = t; changed = true; }
+    }
+    kz_weapon_sway_on = s_ini["weapon_sway"] != "off";
     if (changed) ini_write();
 }
 /* Every frame (main.cpp): the cameras' aspect follows the window's, or the
@@ -464,6 +484,7 @@ extern "C" void kz_pc_settings_env(void)
     if (const char* g = lang::game_name(s_ini["subtitle_language"])) setenv("KZ_SUBTITLE_LANGUAGE", g, 0);
     setenv("PS3RECOMP_VK_REFLEX", s_ini["reflex"] == "boost" ? "2" : s_ini["reflex"] == "on" ? "1" : "0", 0);
     post_load();
+    calm_load();
     setenv("PS3RECOMP_MB_ON", kz_post_pct[KZ_POST_MOTION_BLUR] > 0 ? "1" : "0", 0);   /* KZ_MOTION_BLUR=0 (jm.c) wins */
     setenv("PS3RECOMP_MLAA_ON", s_ini["antialiasing"] == "off" ? "0" : "1", 0);
     setenv("PS3RECOMP_GLOW_STRENGTH", std::to_string(kz_post_pct[KZ_POST_GLOW]).c_str(), 0);
@@ -956,13 +977,13 @@ static void set_reflex(ppu_context* c) { attr_log("set_reflex", c); if ((int32_t
  * two at the next start), no upscaler; the others keep the picture widescreen. */
 static void post_apply(void);   /* below, with the post rows */
 static void foliage_apply(void) { rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2"); }
-static const int kPresetKeys = 19;
+static const int kPresetKeys = 22;
 static const struct { const char* name; const char* kv[kPresetKeys][2]; } kPresets[] = {
     { "original",    { { "fps_limit", "30" }, { "widescreen", "off" }, { "field_of_view", "87" }, { "weapon_fov", "87" }, { "hud_size", "1" },
                        { "crosshair_size", "1" }, { "scale", "100" }, { "anisotropic", "game" }, { "upscaler", "linear" }, { "temporal", "off" },
                        { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { "foliage", "ps3" },
                        { "muzzle_flash", "ps3" }, { "eye_lamp_glow", "ps3" }, { "reflections", "ps3" },
-                       { nullptr, nullptr } } },
+                       { "view_shake", "100" }, { "camera_bob", "100" }, { "weapon_sway", "on" } } },
     { "performance", { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "75" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
                        { "anisotropic", "game" }, { nullptr, nullptr } } },
     { "balanced",    { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "100" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
@@ -985,6 +1006,7 @@ static void set_preset(ppu_context* c) { attr_log("set_preset", c); if ((int32_t
     apply_fps(atoi(s_ini["fps_limit"].c_str()));
     view_load();
     post_apply();
+    calm_load();
     fsr_apply();
     scale_apply();
     aspect_apply();
@@ -1108,6 +1130,16 @@ static void get_grain(ppu_context* c) { attr_log("get_grain", c); get_post_key(c
 static void set_grain(ppu_context* c) { attr_log("set_grain", c); set_post_key(c, "film_grain"); }
 static void get_glow(ppu_context* c) { attr_log("get_glow", c); get_post_key(c, "glow"); }
 static void set_glow(ppu_context* c) { attr_log("set_glow", c); set_post_key(c, "glow"); }
+/* The calmer view's rows (view_calm.h): two strengths as the post rows, and the weapon's lag and sway on or off. */
+static void set_calm_key(ppu_context* c, const char* key) { if ((int32_t)c->gpr[5] != 2) return;
+    s_ini[key] = std::to_string(kz_post_from_row((int)lroundf(in_f(c)))); ini_write(); calm_load(); }
+static void get_shake(ppu_context* c) { attr_log("get_shake", c); get_post_key(c, "view_shake"); }
+static void set_shake(ppu_context* c) { attr_log("set_shake", c); set_calm_key(c, "view_shake"); }
+static void get_bob(ppu_context* c) { attr_log("get_bob", c); get_post_key(c, "camera_bob"); }
+static void set_bob(ppu_context* c) { attr_log("set_bob", c); set_calm_key(c, "camera_bob"); }
+static void get_sway(ppu_context* c) { attr_log("get_sway", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["weapon_sway"] != "off"; }
+static void set_sway(ppu_context* c) { attr_log("set_sway", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["weapon_sway"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); calm_load(); }
 static void get_aa(ppu_context* c) { attr_log("get_aa", c); wrf((uint32_t)c->gpr[4], s_ini["antialiasing"] == "off" ? 1.0f : 0.0f); }
 static void set_aa(ppu_context* c) { attr_log("set_aa", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_ANTIALIASING)) return;
     s_ini["antialiasing"] = lroundf(in_f(c)) == 1 ? "off" : "mlaa"; ini_write(); post_apply(); }
@@ -1160,7 +1192,7 @@ static unsigned s_nopts;
  * mask, a write is the menu saying it has applied it (s_deps_dirty: a setting
  * a row depends on changed, the menu should look again; lua_binding). The PC
  * screen's row of each PC_DEP_* bit: */
-static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 32 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
+static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 35 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
 static unsigned deps_mask(void)
 {
     const pc_deps_in in = { s_ini["display"].c_str(), s_ini["widescreen"].c_str(), s_ini["upscaler"].c_str(),
@@ -1249,6 +1281,9 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "MotionBlur",            kFloatVtbl, get_mblur,   set_mblur },
         { kSysClass, "FilmGrain",             kFloatVtbl, get_grain,   set_grain },
         { kSysClass, "Glow",                  kFloatVtbl, get_glow,    set_glow },
+        { kSysClass, "ViewShake",             kFloatVtbl, get_shake,   set_shake },
+        { kSysClass, "CameraBob",             kFloatVtbl, get_bob,     set_bob },
+        { kSysClass, "WeaponSway",            kBoolVtbl,  get_sway,    set_sway },
         { kSysClass, "Speakers",              kFloatVtbl, get_speakers, set_speakers },
         { kSysClass, "Language",              kFloatVtbl, get_language, set_language },
         { kSysClass, "VoiceLanguage",         kFloatVtbl, get_voice_language, set_voice_language },
@@ -1369,23 +1404,26 @@ static std::string kz_lua(void)
     "  KZPCR(20, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MotionBlur|" + kPct + "', '" + U("Motion Blur") + "'))\n"
     "  KZPCR(21, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FilmGrain|" + kPct + "', '" + U("Film Grain") + "'))\n"
     "  KZPCR(22, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Glow|" + kPct + "', '" + U("Glow") + "'))\n"
-    "  KZPCR(23, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MouseYaw', '" + U("Mouse Left/Right Sensitivity") + "'))\n"
-    "  KZPCR(24, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
-    "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
-    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
-    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
-    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
-    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
-    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
-    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
-    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
-    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
-    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
-    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
-    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
-    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
+    "  KZPCR(23, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.ViewShake|" + kPct + "', '" + U("View Shake") + "'))\n"
+    "  KZPCR(24, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.CameraBob|" + kPct + "', '" + U("Camera Bob") + "'))\n"
+    "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.WeaponSway|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Weapon Sway") + "'))\n"
+    "  KZPCR(26, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MouseYaw', '" + U("Mouse Left/Right Sensitivity") + "'))\n"
+    "  KZPCR(27, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
+    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
+    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
+    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
+    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(39, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(40, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
+    "  KZPCR(41, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"

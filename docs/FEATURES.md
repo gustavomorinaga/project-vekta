@@ -78,6 +78,7 @@ are off by default; display and input improvements may be on.
 | Quit Game in the Options sub-menu; closing the window waits for a save in progress | on | |
 | The game's own Debug Options in the pause menu (God Mode, Next Level, ...) | off | `KZ_DEBUG_MENU=1` |
 | All 11 levels selectable in the campaign menu | off | `KZ_UNLOCK_LEVELS=1` |
+| Calmer view: View Shake and Camera Bob 0 to 100 %, Weapon Sway on or off | the game's | `view_shake`, `camera_bob`, `weapon_sway`; applied at once |
 | Local trophies from the game's own trophy set: a notice with its sound, a Trophies page | on | `trophy_notices`, `trophy_sound`; needs `TROPDIR` in the run folder (`tools/setup-vfs.sh`) |
 | Trophies reported to RecompLauncher when it starts the game | on | `KZ_RL_ACH=0` turns it off ([PRIVACY.md](PRIVACY.md)) |
 
