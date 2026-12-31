@@ -8,6 +8,8 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 ## [Unreleased]
 
 ### Fixed
+- Linux: the install works again on Python 3.10 and 3.11, for example on Ubuntu 22.04 and Debian 12. In 0.9.0 it stopped
+  at the first step with "your copy cannot be used ... SyntaxError", whatever the copy: one line needed Python 3.12.
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
   they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.
