@@ -52,6 +52,7 @@
 #include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
+#include "focus_pause.h"  /* a pause when the window loses the focus */
 #include "view_flat.h"   /* when the picture goes 16:9 */
 #include "view_aspect.h" /* the aspect setting */
 #include "lua_states.h"  /* the Lua states given the PC script */
@@ -248,6 +249,8 @@ static void ini_save(void)
  *   trophy_notices = on | off   (ENHANCEMENT: the card shown when a trophy unlocks, trophy_notice.cpp;
  *                             applied at once)
  *   trophy_sound   = on | off   (its sound; greyed out while trophy_notices is off; applied at once)
+ *   focus_pause = off | on   (ENHANCEMENT: on: the game's pause menu opens when the window loses the focus.
+ *                             focus_pause.h, applied at once)
  *   glow        = 0-100   (the game's glow, on the GPU (ps3recomp patch 2078), the same way:
  *                             rsx_vulkan_set_glow_strength in 256ths, 100 = 256 the game's.
  *                             PS3RECOMP_GLOW_STRENGTH at start, applied at once) */
@@ -265,6 +268,7 @@ static const struct { const char* key; const char* def; } kVideo[] = {
     { "voice_language", "menus" }, { "subtitle_language", "voices" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
     { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
+    { "focus_pause", "off" },
     { "aim", "toggle" }, { "sprint", "hold" },
 };
 /* MangoHUD with a preset for recording the game's progress: frame rate and
@@ -344,6 +348,25 @@ static void aspect_apply(void);   /* below, with the aspect row */
 static void notice_apply(void) { kz_notice_options(s_ini["trophy_notices"] != "off", s_ini["trophy_sound"] != "off"); }
 static void aniso_apply(void);    /* below, with the anisotropic row */
 static void temporal_apply(void); /* below, with the temporal row */
+/* SDL2's, as SDL.h declares them: the port's own files are built without SDL's headers (the runtime has them) */
+extern "C" uint32_t SDL_WasInit(uint32_t flags);
+extern "C" struct SDL_Window* SDL_GetKeyboardFocus(void);
+static constexpr uint32_t kSdlVideo = 0x20;   /* SDL_INIT_VIDEO */
+/* Every frame (kz_view_update): focus_pause.h. KZ_TEST_FOCUS="<away s>,<back s>" (testing; default none): the focus
+ * goes and comes back at these times from the first frame, whatever the window's, for a run without one. */
+static void focus_pause_tick(long long t)
+{
+    static struct focus_pause f;
+    static double away = -1, back = -1; static long long t0;
+    if (!t0) { t0 = t; if (const char* e = getenv("KZ_TEST_FOCUS")) sscanf(e, "%lf,%lf", &away, &back); }
+    const double s = (double)(t - t0) / 1000.0;
+    const int focused = away >= 0 ? s < away || (back > away && s >= back)
+                                  : SDL_WasInit(kSdlVideo) && SDL_GetKeyboardFocus() != nullptr;
+    const int r = focus_pause_step(&f, s_ini["focus_pause"] == "on", focused, t);
+    if (r < 0) return;
+    vm_base[KZ_SYSTEM_MENU_OPEN] = (uint8_t)r;
+    fprintf(stderr, "[kz-focus] %s\n", r ? "the window lost the focus: pause" : "the focus is back");
+}
 extern "C" void kz_view_update(void)
 {
     int w, h;
@@ -356,6 +379,7 @@ extern "C" void kz_view_update(void)
     static struct view_flat vf;
     const long long t = now_ms();
     display_seq_tick(t);
+    focus_pause_tick(t);
     static int log = getenv("KZ_CAM_LOG") ? 1 : 0; static long long next_log;
     if (log && t >= next_log) { next_log = t + 5000; fprintf(stderr, "[kz-view] 3d %u menu %u\n", kz_view_3d, kz_view_menu); }
     const bool flat = view_flat_update(&vf, t, kz_view_3d, kz_view_menu, cellGcm_flip_request_count()) != 0;
@@ -997,6 +1021,9 @@ static void set_preset(ppu_context* c) { attr_log("set_preset", c); if ((int32_t
 static void get_tnotice(ppu_context* c) { attr_log("get_tnotice", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_notices"] != "off"; }
 static void set_tnotice(ppu_context* c) { attr_log("set_tnotice", c); if ((int32_t)c->gpr[5] != 2) return;
     s_ini["trophy_notices"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); s_deps_dirty = true; }
+static void get_fpause(ppu_context* c) { attr_log("get_fpause", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["focus_pause"] == "on"; }
+static void set_fpause(ppu_context* c) { attr_log("set_fpause", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["focus_pause"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); }
 static void get_tsound(ppu_context* c) { attr_log("get_tsound", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_sound"] != "off"; }
 static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_TROPHY_SOUND)) return;
     s_ini["trophy_sound"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); }
@@ -1241,6 +1268,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "IntroMovie",            kBoolVtbl,  get_intro,   set_intro },
         { kSysClass, "TrophyNotices",         kBoolVtbl,  get_tnotice, set_tnotice },
         { kSysClass, "TrophySound",           kBoolVtbl,  get_tsound,  set_tsound },
+        { kSysClass, "FocusPause",            kBoolVtbl,  get_fpause,  set_fpause },
         { kSysClass, "Anisotropic",           kFloatVtbl, get_aniso,   set_aniso },
         { kSysClass, "Upscaler",              kFloatVtbl, get_upscaler, set_upscaler },
         { kSysClass, "Sharpness",             kFloatVtbl, get_sharp,   set_sharp },
@@ -1379,13 +1407,14 @@ static std::string kz_lua(void)
     "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
     "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
     "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
-    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
-    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
-    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
-    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
-    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.FocusPause|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Pause in Background") + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
+    "  KZPCR(39, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"

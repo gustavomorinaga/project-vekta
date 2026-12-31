@@ -46,7 +46,7 @@
 <ol>
 <li><a href="#top" data-detail="Killzone HD: Unofficial PC Port (static recompilation)"><span class="mi-n">01</span><span class="mi-l">Home</span></a></li>
 <li><a href="#shots" data-detail="33 screenshots of the port running the developer&#x27;s own copy of the game."><span class="mi-n">02</span><span class="mi-l">Screens</span></a></li>
-<li><a href="#status" data-detail="Status: Playable. 19 game features and 36 PC features, from the project&#x27;s records."><span class="mi-n">03</span><span class="mi-l">Status</span></a></li>
+<li><a href="#status" data-detail="Status: Playable. 19 game features and 37 PC features, from the project&#x27;s records."><span class="mi-n">03</span><span class="mi-l">Status</span></a></li>
 <li><a href="#news" data-detail="The newest release notes, newest first."><span class="mi-n">04</span><span class="mi-l">News</span></a></li>
 <li><a href="#progress" data-detail="The newest changelog items and the objectives still open. About 65 % of Killzone HD is done."><span class="mi-n">05</span><span class="mi-l">Progress</span></a></li>
 <li><a href="#install" data-detail="The setup program or the release folders: they check your own copy and build the port on your PC."><span class="mi-n">06</span><span class="mi-l">Install</span></a></li>
@@ -110,9 +110,9 @@
 </section>
 <section id="status" class="sec" aria-labelledby="h-status">
 <h2 id="h-status">Status</h2>
-<p class="lede">Status: Playable. 19 game features and 36 PC features, from the project&#x27;s records.</p>
+<p class="lede">Status: Playable. 19 game features and 37 PC features, from the project&#x27;s records.</p>
 <h3>Status: Playable</h3>
-<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 36 PC features</p>
+<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 37 PC features</p>
 <p>The same data as <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/FEATURES.md">FEATURES.md</a>, where every row has its evidence. <em>Works</em> is claimed only with a recorded result, on the maintainer's machine (Linux x64, RTX 3070 Ti) unless a row says otherwise.</p>
 <ul class="portal">
 <li class="row"><span class="thumb tb-ok" aria-hidden="true">OK</span><div class="rt"><b>Boot and menus</b><span class="blurb">every run since 2026-10-14</span></div><div class="stats"><span class="st st-ok">Works</span></div></li>
@@ -226,8 +226,8 @@
 </tbody></table></div>
 </details>
 <h4>What the port adds</h4>
-<p>36 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
-<details><summary>All 36 PC features</summary>
+<p>37 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
+<details><summary>All 37 PC features</summary>
 <div class="tw"><table role="table">
 <caption class="vh">The PC features</caption>
 <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Feature</th><th role="columnheader" scope="col">Default</th><th role="columnheader" scope="col">Where it is set</th></tr></thead>
@@ -266,6 +266,7 @@
 <tr role="row"><th role="rowheader" scope="row">Quit Game in the Options sub-menu; closing the window waits for a save in progress</th><td role="cell" data-label="Default">on</td><td role="cell" data-label="Where it is set"></td></tr>
 <tr role="row"><th role="rowheader" scope="row">The game&#x27;s own Debug Options in the pause menu (God Mode, Next Level, ...)</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>KZ_DEBUG_MENU=1</code></td></tr>
 <tr role="row"><th role="rowheader" scope="row">All 11 levels selectable in the campaign menu</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>KZ_UNLOCK_LEVELS=1</code></td></tr>
+<tr role="row"><th role="rowheader" scope="row">Pause when the window loses the focus</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>focus_pause</code>; applies at once; Level 1, 2026-12-31, Linux, X11 window: the focus given to another window opened the pause menu, it stayed when the focus came back, and Start resumed the level. Not run on Windows</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Local trophies from the game&#x27;s own trophy set: a notice with its sound, a Trophies page</th><td role="cell" data-label="Default">on</td><td role="cell" data-label="Where it is set"><code>trophy_notices</code>, <code>trophy_sound</code>; needs <code>TROPDIR</code> in the run folder (<code>tools/setup-vfs.sh</code>)</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Trophies reported to RecompLauncher when it starts the game</th><td role="cell" data-label="Default">on</td><td role="cell" data-label="Where it is set"><code>KZ_RL_ACH=0</code> turns it off (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/PRIVACY.md">PRIVACY.md</a>)</td></tr>
 </tbody></table></div>
@@ -291,6 +292,7 @@
 <h3>Unreleased</h3>
 <p class="meta">not released yet</p>
 <ul class="rlist">
+<li><span class="kind">Added</span>Pause in Background, on the PC page and in RecompLauncher (<code>focus_pause</code>): when you switch to another window, the game opens its pause menu. It is off by default.</li>
 <li><span class="kind">Fixed</span>Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at &quot;Compiling&quot; where they were missing. <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#linux-the-folder">docs/INSTALL.md</a> now says how to update the Linux folder.</li>
 </ul>
 </article>
@@ -332,6 +334,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> Pause in Background, on the PC page and in RecompLauncher (focus_pause): when you switch to another window, the game...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They...</span></li>
@@ -339,7 +342,6 @@
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Sprint Mode, on the same page: Hold (default) is the game&#x27;s own; Toggle sprints after one press (sprint in...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
-<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A local install record, work/install-record.jsonl: each install step&#x27;s start, end, time and exit code, with the entry...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>

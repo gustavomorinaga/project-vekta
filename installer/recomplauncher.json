@@ -272,6 +272,11 @@
         {"label": "Any is Player 1", "set": {"controllers": "merged"}},
         {"label": "One per Player", "set": {"controllers": "separate"}}
       ] },
+    {"id": "focus_pause", "label": "Pause in Background", "help": "Pauses when you switch to another window.", "group": "Display", "defaults": {"focus_pause": "off"},
+      "choices": [
+        {"label": "Off", "set": {"focus_pause": "off"}},
+        {"label": "On", "set": {"focus_pause": "on"}}
+      ] },
     {"id": "speakers", "label": "Audio Output", "group": "Sound and language", "defaults": {"speakers": "2"},
       "choices": [
         {"label": "Stereo", "set": {"speakers": "2"}},

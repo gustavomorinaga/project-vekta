@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-261 switches: 117 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+262 switches: 118 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 73 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -119,6 +119,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_SUBTITLE_LANGUAGE` | [languages.cpp](../../port/kz1hd/languages.cpp) |  |
 | `KZ_SUBTITLE_PACK` | [native_ppu/subtitle.cpp](../../port/kz1hd/native_ppu/subtitle.cpp) | [formats.md](formats.md) |
 | `KZ_TEST_DISPLAY_SEQ` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |
+| `KZ_TEST_FOCUS` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |
 | `KZ_TICK_FINE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_TICK_HZ` | [main.cpp](../../port/kz1hd/main.cpp); [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [GLOSSARY.md](../GLOSSARY.md), [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [perf-bench.md](perf-bench.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [testing.md](testing.md), [trophies.md](trophies.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_UNLOCK_LEVELS` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [trophies.md](trophies.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
