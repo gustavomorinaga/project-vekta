@@ -11,7 +11,10 @@
  * this frame (clock object *0x828734, +0x68), dt, the shake amplitude and the view's position, to tell uneven steps
  * from smooth motion (tools/fpw_steps.py reads it); and over every bone of the palette the largest step, the largest
  * second difference (jerk) and that bone; then the weapon lag fp+0x2A8/+0x2AC, the view yaw and pitch fp+0x148/+0x14C,
- * the body heading and the sway fp+0x170/+0x174.
+ * the body heading and the sway fp+0x170/+0x174. The rest is for the camera's bob (tools/fpw_bob.py): the camera bone
+ * in the body's frame fp+0x220 (its three axes m00..m22 and its place mx my mz), which the view is built from, the
+ * body's speed, and what the player is doing: alive, stance (4 standing, 2 crouched, 1 prone), sprint, scope, a use
+ * action (ladder, mounted gun), the weapon in hand.
  */
 #include "native_ppu.h"
 #include <stdio.h>
@@ -50,7 +53,8 @@ void log_frame(uint32_t fp, double dt)
         const char* e = getenv("KZ_FPW_LOG");
         f = e && *e ? fopen(e, "w") : nullptr;
         on = f != nullptr;
-        if (f) fprintf(f, "frame fp ticks dt shake rx ry rz cx cy cz vx vy vz bones step jerk jbone lagy lagp yaw pitch head swy swp\n");
+        if (f) fprintf(f, "frame fp ticks dt shake rx ry rz cx cy cz vx vy vz bones step jerk jbone lagy lagp yaw pitch head swy swp "
+                       "m00 m01 m02 m10 m11 m12 m20 m21 m22 mx my mz speed alive stance sprint scope use weapon\n");
     }
     if (!on || !fp || fp >= 0xF0000000u) return;
     static unsigned frame;
@@ -111,8 +115,15 @@ void log_frame(uint32_t fp, double dt)
     /* the aim terms that feed the arms' aim variables 12 and 14 (func_001F9B30, re-kb note 31 section 5.1): lag
      * fp+0x2A8/+0x2AC, the view yaw/pitch fp+0x148/+0x14C, the body heading body+0x6C (body = fp+0x31C), sway */
     const uint32_t body = vm_read32(fp + 0x31C);
-    fprintf(f, "%.6f %.6f %.6f %.6f %.6f %.6f %.6f\n", ldf(fp + 0x2A8), ldf(fp + 0x2AC), ldf(fp + 0x148), ldf(fp + 0x14C),
+    fprintf(f, "%.6f %.6f %.6f %.6f %.6f %.6f %.6f", ldf(fp + 0x2A8), ldf(fp + 0x2AC), ldf(fp + 0x148), ldf(fp + 0x14C),
             body && body < 0xF0000000u ? ldf(body + 0x6C) : 0.0, ldf(fp + 0x170), ldf(fp + 0x174));
+    const M4 bone = rdm(fp + 0x220);
+    for (int i = 0; i < 4; i++) fprintf(f, " %.6f %.6f %.6f", bone.m[i][0], bone.m[i][1], bone.m[i][2]);
+    if (body && body < 0xF0000000u)
+        fprintf(f, " %.4f %u %u %u %u %u %d\n", hypot(ldf(body + 0x80), ldf(body + 0x84)), vm_read8(body + 0x68) ? 1u : 0u,
+                vm_read32(body + 0x354), vm_read32(fp + 0x30) >> 2 & 1u, vm_read32(body + 0x438), vm_read32(body + 0x45C) ? 1u : 0u,
+                (int32_t)vm_read32(body + 0x1AC));
+    else fprintf(f, " 0 0 0 0 0 0 -1\n");
     if ((frame & 255) == 0) { fflush(f); if (fb) fflush(fb); }   /* the game ends with _exit: no close */
 }
 

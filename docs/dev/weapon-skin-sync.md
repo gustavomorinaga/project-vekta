@@ -201,7 +201,8 @@ The measure: `KZ_FPW_LOG=<file>` (`native_ppu/fp_camera.cpp`, a wrapper of the c
 each frame, after the view `fp+0x1E0` and the arms' draw matrix `fp+0xA0` are built, where the arms' bones are in the
 view's own frame (the place on the screen before the projection), with the game clock's ticks of the frame, the
 view's shake amplitude `fp+0x2D4`, the weapon lag `fp+0x2A8/+0x2AC` and the sway; `KZ_FPW_BONES=<file>` adds every
-bone a frame in binary. `tools/fpw_steps.py` gives the step, the jerk (second difference) and the share of frame pairs
+bone a frame in binary. The log's last columns are the camera bone in the body's frame (`fp+0x220`) and what the
+player is doing; `tools/fpw_bob.py` reads the camera's bob from them, by weapon and movement. `tools/fpw_steps.py` gives the step, the jerk (second difference) and the share of frame pairs
 whose steps differ more than 3 times. The camera bone comes out at the view's origin to 1e-5 in every frame, which
 checks the matrices' reading.
 
