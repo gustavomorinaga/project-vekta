@@ -115,14 +115,18 @@ developers are linked.
   graphics library (PSGL) about 5 us. `field_of_view = 120` draws more of the map and costs 9-12 %: Canyon Crossing
   109 to 96 fps, Delta Creek 130 to 119 with six times as many stutters. For the smoothest play on a slower CPU, keep
   the field of view near 87. Figures and method: [dev/performance.md](dev/performance.md).
-- **White and black blotches on some foliage (2026-11-09).** In Level 6 (after its midpoint movie), at 3440x1440
-  with the field of view at 120, the palm leaves at the screen's far left showed white and black blotches instead of
-  their edges, as if their alpha test or blending went wrong. Seen once in a player's screenshot; not yet
-  investigated (whether it also happens at 16:9 and the game's FOV, and which draws). Low priority. To look into it:
-  an F12 capture where it shows, and the leaves' draws in its `draws.txt` (blend, alpha test, texture format).
-- **The levels are not yet each compared with reference footage** of the PS3 game. The whole campaign plays from
+- **Blotchy far trees at the picture's edges with a wide field of view (reported 2026-11-09).** In Level 6 (after its
+  midpoint movie), at 3440x1440 with the field of view at 120, the palm and bamboo leaves far away at the screen's
+  sides show white and black blotches instead of their edges. Seen again on 2026-12-31 on Linux in the same place
+  and at the same settings; at the game's own field of view the same trees are soft but much less stretched.
+  Probable cause, not proven: the far trees are flat pictures, and a wide view stretches them at its edges. No fault
+  of the port was found, and the leaves' textures and draws were not looked at. A narrower Field of View on the PC page
+  makes it much smaller.
+- **Not every level is compared with reference footage** of the PS3 game. The whole campaign plays from
   start to end on Linux and on Windows (the maintainer, 2026-11-16), the start of level 11 (Hope) is lit as in RPCS3,
-  and a checkpoint save works end to end (2026-11-17).
+  and a checkpoint save works end to end (2026-11-17). Level 9's valley, its yard and the start of its underground part
+  show the same scenery, light and HUD as the PS3 footage, by eye (2026-12-31, Linux); its later rooms and its snow were
+  not compared.
 - **Slow memory growth** of about 0.24 MB per minute standing still in Level 1 (15 minutes, 2026-10-17). Not a
   problem in a play session.
 - **Film grain fades out in chapter 1's fourth part** (`1.HQGrounds`, 2026-11-16). Not a fault of the port: the game
