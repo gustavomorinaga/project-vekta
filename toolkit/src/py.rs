@@ -497,6 +497,33 @@ pub fn disk_free(p: &str) -> io::Result<u64> {
         Ok(free)
     }
 }
+/// os.makedirs(p, exist_ok=True): the error names the folder that could not be made.
+pub fn makedirs(p: &str) -> Res<()> {
+    if isdir(p) {
+        return Ok(());
+    }
+    let up = dirname(p.trim_end_matches(['/', SEP]));
+    if !up.is_empty() && up != p && !exists(&up) {
+        makedirs(&up)?;
+    }
+    match fs::create_dir(p) {
+        Err(_) if isdir(p) => Ok(()),
+        r => r.at(p),
+    }
+}
+/// The names in folder d that start and end so, sorted (glob of "<prefix>*<suffix>"; the case does not count on
+/// Windows). Unlike glob.glob, a "[" in d itself is a plain character.
+pub fn names_like(d: &str, prefix: &str, suffix: &str) -> Vec<String> {
+    let mut v = listdir(d).unwrap_or_default();
+    v.retain(|n| {
+        let c = normcase(n);
+        c.len() >= prefix.len() + suffix.len()
+            && c.starts_with(prefix)
+            && c.ends_with(suffix)
+            && (prefix.starts_with('.') || !c.starts_with('.'))
+    });
+    v
+}
 /// The first n bytes of a file (fewer when it is shorter).
 pub fn head(p: &str, n: usize) -> io::Result<Vec<u8>> {
     let mut v = vec![];
@@ -689,6 +716,30 @@ pub fn splitlines(s: &str) -> Vec<&str> {
     }
     out
 }
+/// str.isspace(), for one character.
+pub fn is_space(c: char) -> bool {
+    c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
+}
+/// str.strip()
+pub fn strip(s: &str) -> &str {
+    s.trim_matches(is_space)
+}
+/// The regular expressions' \w on text, any alphabet (regex-lite's is ASCII only). Vowel signs (Hindi, Thai) count
+/// too, unlike in Python: a name with one more of them is another name.
+pub fn is_word(c: char) -> bool {
+    c == '_' || c.is_alphanumeric()
+}
+/// Two characters that differ in case only, any alphabet (re.I; regex-lite's (?i) is ASCII only): also the Turkish i
+/// with and without its dot, the long s and the final sigma.
+pub fn same_letter(a: char, b: char) -> bool {
+    let small = |c: char| {
+        let mut up = c.to_uppercase();
+        // a letter that is two in capitals (ß) keeps its own small one
+        let one = up.next().filter(|_| up.next().is_none()).unwrap_or(c);
+        one.to_lowercase().next()
+    };
+    a == b || small(a) == small(b) || a.to_uppercase().eq(b.to_uppercase())
+}
 /// " ".join(s.split())
 pub fn squash(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -851,6 +902,15 @@ impl DateTime {
     pub fn iso(&self) -> String {
         format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", self.year, self.month, self.day, self.hour, self.min, self.sec)
     }
+    /// The seconds since 1970 when this date and time are UTC: the other way round of `utc`.
+    pub fn as_utc(&self) -> i64 {
+        let (y, m) = (i64::from(self.year) - i64::from(self.month <= 2), i64::from(self.month));
+        let era = y.div_euclid(400);
+        let yoe = y.rem_euclid(400);
+        let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(self.day) - 1;
+        let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+        days * 86400 + i64::from(self.hour * 3600 + self.min * 60 + self.sec)
+    }
     /// %Y%m%d-%H%M%S
     pub fn stamp(&self) -> String {
         format!("{:04}{:02}{:02}-{:02}{:02}{:02}", self.year, self.month, self.day, self.hour, self.min, self.sec)
@@ -972,6 +1032,19 @@ mod tests {
         assert_eq!(splitlines("a\n"), ["a"]);
         assert_eq!(utc(1_798_750_712).iso(), "2026-12-31T20:58:32");
         assert_eq!(utc(-1).iso(), "1969-12-31T23:59:59");
+        for t in [0, -1, 951_782_400, 1_798_750_712, 4_107_542_399] {
+            assert_eq!(utc(t).as_utc(), t);
+        }
+        assert_eq!(strip(" \x1f a b\u{a0}\n"), "a b");
+        assert!(
+            same_letter('É', 'é')
+                && same_letter('İ', 'i')
+                && same_letter('İ', 'ı')
+                && same_letter('ẞ', 'ß')
+                && !same_letter('ß', 's')
+                && same_letter('Ü', 'ü')
+                && !same_letter('e', 'é')
+        );
         assert_eq!(repr("it's"), "\"it's\"");
         assert_eq!(splitext("/a.b/c.tar.gz"), ("/a.b/c.tar".into(), ".gz".into()));
         assert_eq!(splitext("/a/.bashrc").1, "");

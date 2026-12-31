@@ -73,126 +73,48 @@ pub fn reg_dword(hive: HKEY, key: &str, name: &str) -> Option<u32> {
 pub const HKCU: HKEY = HKEY_CURRENT_USER;
 pub const HKLM: HKEY = HKEY_LOCAL_MACHINE;
 
-/// A program started by `spawn_only`, in a job that ends it and what it starts when this is dropped or when this
-/// process ends, even by TerminateProcess.
-pub struct OnlyChild {
-    process: OwnedHandle,
-    job: OwnedHandle,
-}
-/// Starts argv without a window, with no input and its output in log, inheriting `also` and nothing else: the handles
-/// it may have are named in the start-up list (PROC_THREAD_ATTRIBUTE_HANDLE_LIST), so an inheritable handle this
-/// process holds, or got from its own parent, stays out. std's Command hands over every inheritable handle.
-pub fn spawn_only(
-    argv: &[String],
-    cwd: &str,
-    env: &crate::proc::Env,
-    log: &File,
-    also: &impl AsRawHandle,
-) -> io::Result<OnlyChild> {
-    use windows_sys::Win32::Foundation::*;
-    use windows_sys::Win32::System::JobObjects::*;
-    use windows_sys::Win32::System::Threading::*;
-    let check = |ok: i32| if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
-    let nul = File::open("NUL")?;
-    let list = [nul.as_raw_handle(), log.as_raw_handle(), also.as_raw_handle()];
-    let mut line = wide(&crate::proc::list2cmdline(argv));
-    let mut block: Vec<u16> = env.0.iter().flat_map(|(k, v)| wide(&format!("{k}={v}"))).collect();
-    block.extend([0, 0]);
-    let cwd = wide(cwd);
-    // SAFETY: every pointer below is to a value that lives until CreateProcessW returned; the attribute list is as long
-    // as InitializeProcThreadAttributeList asked for and is deleted once
+/// Text in the console programs' code page ("oem"), as wevtutil writes it.
+pub fn from_oem(b: &[u8]) -> String {
+    // declared here: windows-sys has it under a feature of its own
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn MultiByteToWideChar(cp: u32, flags: u32, src: *const u8, n: i32, dst: *mut u16, cap: i32) -> i32;
+    }
+    const CP_OEMCP: u32 = 1;
+    let Ok(n) = i32::try_from(b.len()) else { return String::from_utf8_lossy(b).into_owned() };
+    if n == 0 {
+        return String::new();
+    }
     unsafe {
-        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        check(i32::from(!job.is_null()))?;
-        let job = OwnedHandle::from_raw_handle(job);
-        let mut limit: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        check(SetInformationJobObject(
-            job.as_raw_handle(),
-            JobObjectExtendedLimitInformation,
-            (&raw const limit).cast(),
-            size_of_val(&limit) as u32,
-        ))?;
-        let mut n = 0;
-        InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut n);
-        let mut attributes = vec![0usize; n.div_ceil(size_of::<usize>())];
-        let attributes: LPPROC_THREAD_ATTRIBUTE_LIST = attributes.as_mut_ptr().cast();
-        check(InitializeProcThreadAttributeList(attributes, 1, 0, &mut n))?;
-        let mut si: STARTUPINFOEXW = std::mem::zeroed();
-        si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
-        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        si.StartupInfo.hStdInput = list[0];
-        si.StartupInfo.hStdOutput = list[1];
-        si.StartupInfo.hStdError = list[1];
-        si.lpAttributeList = attributes;
-        let mut pi: PROCESS_INFORMATION = std::mem::zeroed();
-        let started = check(UpdateProcThreadAttribute(
-            attributes,
-            0,
-            PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
-            list.as_ptr().cast(),
-            size_of_val(&list),
-            std::ptr::null_mut(),
-            std::ptr::null(),
-        ))
-        // the list only takes handles that may be inherited; the caller closes them right after this
-        .and_then(|_| {
-            list.iter().try_for_each(|h| check(SetHandleInformation(*h, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)))
-        })
-        .and_then(|_| {
-            check(CreateProcessW(
-                std::ptr::null(),
-                line.as_mut_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                1,
-                // suspended until it is in the job, so that nothing it starts can be outside
-                CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
-                block.as_ptr().cast(),
-                cwd.as_ptr(),
-                &si.StartupInfo,
-                &mut pi,
-            ))
-        });
-        DeleteProcThreadAttributeList(attributes);
-        started?;
-        let (process, thread) = (OwnedHandle::from_raw_handle(pi.hProcess), OwnedHandle::from_raw_handle(pi.hThread));
-        let child = OnlyChild { process, job };
-        if AssignProcessToJobObject(child.job.as_raw_handle(), pi.hProcess) == 0
-            || ResumeThread(thread.as_raw_handle()) == u32::MAX
-        {
-            let e = io::Error::last_os_error();
-            TerminateProcess(pi.hProcess, 1);
-            return Err(e);
+        let need = MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), n, std::ptr::null_mut(), 0);
+        let mut w = vec![0u16; need.max(0) as usize];
+        let got = MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), n, w.as_mut_ptr(), need);
+        if got <= 0 {
+            return String::from_utf8_lossy(b).into_owned();
         }
-        Ok(child)
+        String::from_utf16_lossy(&w[..got as usize])
     }
 }
-impl OnlyChild {
-    /// The exit code, None while it runs.
-    pub fn poll(&mut self) -> io::Result<Option<i32>> {
-        use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
-        let h = self.process.as_raw_handle();
-        // SAFETY: an open process handle
-        unsafe {
-            let mut rc = 0u32;
-            if WaitForSingleObject(h, 0) != 0 {
-                return Ok(None);
-            }
-            if GetExitCodeProcess(h, &mut rc) == 0 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(Some(rc as i32))
-        }
+/// This PC's name as socket.gethostname gives it.
+pub fn host_name() -> String {
+    use windows_sys::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW};
+    let mut b = [0u16; 512];
+    let mut n = b.len() as u32;
+    if unsafe { GetComputerNameExW(ComputerNamePhysicalDnsHostname, b.as_mut_ptr(), &mut n) } == 0 {
+        return String::new();
     }
-    /// Ends it and everything in its job; its exit code.
-    pub fn kill(&mut self) -> Option<i32> {
-        use windows_sys::Win32::System::{JobObjects::TerminateJobObject, Threading::WaitForSingleObject};
-        // SAFETY: open handles
-        unsafe {
-            TerminateJobObject(self.job.as_raw_handle(), 1);
-            WaitForSingleObject(self.process.as_raw_handle(), 10_000);
-        }
-        self.poll().ok().flatten()
-    }
+    from_wide(&b)
 }
+/// (major, minor, build, service pack, a client Windows and not a server) of the running system, whatever this
+/// program's manifest says.
+pub fn os_version() -> (u32, u32, u32, u16, bool) {
+    use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOEXW;
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(v: *mut OSVERSIONINFOEXW) -> i32;
+    }
+    unsafe {
+        let mut v: OSVERSIONINFOEXW = std::mem::zeroed();
+        v.dwOSVersionInfoSize = size_of::<OSVERSIONINFOEXW>() as u32;
+        RtlGetVersion(&mut v);
+        (v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber, v.wServicePackMajor, v.wProductType == 1)

@@ -53,6 +53,11 @@ const TOOLS: &[(&str, &str, Main)] = &[
     ("build-win-deps", "tools/release/build_win_deps.py", build_win_deps::main),
     ("build-linux-deps", "tools/release/build_linux_deps.py", build_linux_deps::main),
     ("gen-hle-nids", "third_party/ps3recomp/tools/gen_hle_nids.py", gen_hle_nids::main),
+    // the parity cases' way into modules without a command line
+    #[cfg(debug_assertions)]
+    ("x-sessions", "tools/release/sessions.py", sessions::selftest),
+    #[cfg(debug_assertions)]
+    ("x-support", "tools/release/support.py", support::selftest),
 ];
 /// What a player types: (word, the tool, the options it stands for). The scripts/ wrappers say the same.
 const ALIASES: &[(&str, &str, &[&str])] = &[
