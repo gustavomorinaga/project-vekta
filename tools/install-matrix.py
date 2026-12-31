@@ -81,9 +81,14 @@ IDS = [s[0] for s in SCENARIOS]
 # lines). An RPCS3 folder (--rpcs3 scenarios) is also given to the search, as "Advanced: my RPCS3 is in another
 # place" does; the decrypted files are checked as the setup's Advanced does (--decrypted on the game folder).
 DOOR_FILES = ("find.txt", "check.txt")
-PREPARE = {"apt": "apt-get update -qq && apt-get install -y -qq python3 xz-utils ca-certificates libsdl2-2.0-0 >/dev/null",
-           "dnf": "dnf install -y -q python3 xz ca-certificates SDL2 >/dev/null",
-           "pacman": "pacman -Sy --noconfirm --quiet python xz sdl2 >/dev/null"}
+# A bare image also lacks what a PC's desktop and graphics driver bring and the official RPCS3 needs to start (OpenGL,
+# the Vulkan loader, ALSA, fonts): without them it exits with 127 and the install stops at the copy step (2026-12-31).
+PREPARE = {"apt": "apt-get update -qq && apt-get install -y -qq python3 xz-utils ca-certificates libsdl2-2.0-0 libgl1 "
+                  "libegl1 libopengl0 libvulkan1 >/dev/null",
+           "dnf": "dnf install -y -q python3 xz ca-certificates SDL2 libglvnd-glx libglvnd-egl libglvnd-opengl "
+                  "vulkan-loader >/dev/null",
+           "pacman": "pacman -Sy --noconfirm --quiet python xz sdl2 libglvnd vulkan-icd-loader alsa-lib freetype2 "
+                     "fontconfig >/dev/null"}
 EXAMPLE = {
     "linux_release": "/path/to/project-vekta-X.Y.Z-linux.tar.xz",
     "windows_release": "/path/to/project-vekta-X.Y.Z-windows.zip",
