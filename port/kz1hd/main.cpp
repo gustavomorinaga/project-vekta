@@ -56,6 +56,7 @@
 #include "kz_version.h"  /* KZ_VERSION_LINE, written into the build folder by version.cmake */
 #include "eboot_check.h" /* the EBOOT.elf against the one this build was lifted from */
 #include "kz_exit.h"
+#include "quit_exit.h"   /* the end of the process at quit, its exit code kept */
 #include "edition.h"     /* KZ_GA: guest addresses in this build's edition */
 #include "crash_report.h" /* [kz-crash], [kz-hang], KZ_CRASH_TEST */
 #include "fios_cache.h"   /* a cut-short FIOS cache.dat is removed before the game reads it */
@@ -343,7 +344,7 @@ static void kz_quit_code(const char* why, int code)
     if (__atomic_exchange_n(&once, 1, __ATOMIC_ACQ_REL)) return;
     fprintf(stderr, "[kz] quitting (%s)\n", why);
     kz_native_report_all();   /* KZ_NATIVE_VERIFY: the final counts (native_ppu.cpp) */
-    kz_validation_summary();   /* _exit below skips the backend's atexit */
+    kz_validation_summary();   /* kz_quit_exit below skips the backend's atexit */
     if (!cellSaveData_quiesce(5000)) fprintf(stderr, "[kz] a save was still being written after 5 s\n");
 #if defined(__has_feature)
 #if __has_feature(address_sanitizer)
@@ -354,7 +355,7 @@ static void kz_quit_code(const char* why, int code)
     /* an instrumented build (KZ_PGO_GEN): _exit skips the profile runtime's atexit writer (pgo_write.h) */
     if (kz_pgo_write()) fprintf(stderr, "[kz-pgo] profile written at quit\n");
     fflush(NULL);
-    _exit(code);
+    kz_quit_exit(code);
 }
 extern "C" void kz_quit(const char* why) { kz_quit_code(why, 0); }
 

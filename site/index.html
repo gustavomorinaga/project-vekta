@@ -291,6 +291,7 @@
 <h3>Unreleased</h3>
 <p class="meta">not released yet</p>
 <ul class="rlist">
+<li><span class="kind">Fixed</span>Leaving through Quit Game, or closing the window, no longer sometimes counts as a failure in RecompLauncher (&quot;exit 1&quot;). Project Vekta&#x27;s launcher looks at the log once a second and stopped a game that had said it was quitting but was still closing, which could also cut short a save being written; it now lets the game finish, for up to 15 seconds, and <code>tools/play.sh</code> does the same. On Windows the game also ends without waiting for the graphics driver&#x27;s own clean-up (#121).</li>
 <li><span class="kind">Fixed</span>The game no longer stands still on its title screen while Windows waits for a USB device that does not answer (15 to 30 s at every start on one PC). It goes on after half a second with the keyboard and mouse, and the controllers join when the search for them ends. Checked with a made-up slow device on Linux, not yet on the PC that showed it.</li>
 <li><span class="kind">Fixed</span>Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at &quot;Compiling&quot; where they were missing. <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#linux-the-folder">docs/INSTALL.md</a> now says how to update the Linux folder.</li>
 </ul>
@@ -333,6 +334,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> Leaving through Quit Game, or closing the window, no longer sometimes counts as a failure in RecompLauncher (&quot;exit...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The game no longer stands still on its title screen while Windows waits for a USB device that does not answer (15 to...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
@@ -340,7 +342,6 @@
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Aim Mode, in Pause &gt; Controls &gt; Advanced Settings: Toggle (default) is the game&#x27;s own, a press aims and the next one...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Sprint Mode, on the same page: Hold (default) is the game&#x27;s own; Toggle sprints after one press (sprint in...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
-<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>

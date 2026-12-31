@@ -8,6 +8,11 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 ## [Unreleased]
 
 ### Fixed
+- Leaving through Quit Game, or closing the window, no longer sometimes counts as a failure in RecompLauncher
+  ("exit 1"). Project Vekta's launcher looks at the log once a second and stopped a game that had said it was quitting
+  but was still closing, which could also cut short a save being written; it now lets the game finish, for up to 15
+  seconds, and `tools/play.sh` does the same. On Windows the game also ends without waiting for the graphics driver's
+  own clean-up (#121).
 - The game no longer stands still on its title screen while Windows waits for a USB device that does not answer (15 to
   30 s at every start on one PC). It goes on after half a second with the keyboard and mouse, and the controllers join
   when the search for them ends. Checked with a made-up slow device on Linux, not yet on the PC that showed it.
