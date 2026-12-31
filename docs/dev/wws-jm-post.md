@@ -68,6 +68,26 @@ The header has 4 queues (`slot` 0 to 3). For queue `s`: the list pointer at `+0x
 at `+2` is 0, and considers the list done when the minimum of the ticket and the 6 slots is >= target. `jm_post` uses
 queue 3 (`+0x70`, list at `0x40149E00`).
 
+**`lwsync` and the 0.8.2 freeze (#246), 2026-12-31.** The lifter turns the guest's `lwsync` into an acquire-release
+fence (`PPU_FENCE(acq_rel)`, 45 sites, 8 of them in `0x3A952C` and `0x3A9730`). On x86-64 that is a compiler fence and
+no instruction: the processor already keeps every order `lwsync` promises, and the one it can break, a store followed
+by a load of another address, `lwsync` does not promise either. `sync` is a full barrier here, and so is every
+store-conditional that reaches its line lock (`ppu_stwcx32`, `ppu_stdcx64`). A build with a full barrier at every
+`lwsync` was considered for the freeze and not made, because reading the code says it cannot help:
+
+- The one symbolized report's frame, `func_000679F8+0x59e`, is the sleep in the loop that polls IsListDone
+  (`0x67A68` to `0x67A80`), not the one of the port's gate (inferred: the offset was read in the maintainer's own Windows
+  build). Every pass of that loop sleeps in a system call and reads the queue again.
+- The two threads that should end the wait, the worker in `jm.c` and the SPURS coordinator, poll as well. A missing
+  barrier delays a store by the time a store buffer takes to drain; it does not leave a wrong state that lasts for
+  seconds.
+- A comparison would show nothing here. The two runs that published the jobs (`KZ_POST_QUEUE=1`, Level 2 at Unlimited
+  on Linux, 30 minutes of play and about 338,000 frames, 2026-12-19) had no hang; a third run used 0.9.0's default and
+  published none, so it does not count.
+
+What is left is a state that stays wrong, in the list (a ticket behind the target, a barrier count that never reaches
+0) or in the workload (a ready count or contention that never reaches 0). The cause is still not known.
+
 ## Job allocation (policy module, `0x23C8`)
 
 Under GETLLAR/PUTLLC on the header's first line: queue `q` = the u32 at `+0x08` (3 in the game), line `+0x40 + 16*q`,

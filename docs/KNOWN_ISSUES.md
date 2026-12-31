@@ -232,7 +232,7 @@ developers are linked.
   (#246, #266), in the last mission (#276, 2026-12-26) and on a ladder (#281, 2026-12-27), and at the first ladder of
   Chapter 4-1 at 60 (#272, 2026-12-24), so a lower limit does not rule it out. One player froze there in six starts in a
   row and got past in a 1920x1080 window at 30 fps; another got past on the next try. The maintainer never reproduced it
-  (Linux, three 15-minute runs at Unlimited in "Vekta Evacuates", 2026-12-19). 0.9.0 no longer hands the post-process
+  (Linux, two 15-minute runs at Unlimited in "Vekta Evacuates" with the jobs handed over, 2026-12-19). 0.9.0 no longer hands the post-process
   jobs to the queue that was stuck (`KZ_POST_QUEUE=1` hands them over as before). A reporter of #246, #266 and #272 each
   then played a test build of 0.9.0's code where 0.8.2 had frozen, with no freeze: #246 the whole game, #266 "Vekta
   Evacuates" again at Unlimited, #272 Chapter 4-1 with two characters (2026-12-25; 0.8.2 still froze there that day with
