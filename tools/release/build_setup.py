@@ -91,7 +91,9 @@ def main(argv=None):
                            check=True, stdout=subprocess.DEVNULL)
         iscc = a.iscc or os.environ.get("ISCC") or pinned_iscc(work, a.cache)
         os.makedirs(a.out, exist_ok=True)
-        subprocess.run(wine([iscc, "/Q", f"/DPayload={winpath(a.payload)}", f"/O{winpath(a.out)}",
+        # a payload assembled with --cli: the setup runs the program where it ran the Python tools
+        cli = ["/DCli"] if os.path.isfile(os.path.join(a.payload, "tools", "vekta.exe")) else []
+        subprocess.run(wine([iscc, "/Q", f"/DPayload={winpath(a.payload)}", *cli, f"/O{winpath(a.out)}",
                              winpath(os.path.join(ROOT, "installer", "vekta.iss"))]), check=True)
     except (ValueError, OSError, subprocess.CalledProcessError) as err:
         print(f"build_setup: {err}", file=sys.stderr)

@@ -30,6 +30,10 @@
 ; what the build made (the lift, the build, the logs, the copies of your game files in the game folder) and keeps your
 ; saves and settings in both places.
 
+#ifdef Cli
+; Cli: tools/release/build_setup.py passes it when the payload has the program tools\vekta.exe in place of the Python
+; tools (assemble_payload.py --cli): the setup then runs `vekta oneq` and `vekta firstrun` where it ran their .py files.
+#endif
 #ifndef Payload
   #define Payload "..\work\release\payload"
 #endif
@@ -164,6 +168,11 @@ Source: "{#Payload}\{#LauncherExe}"; DestDir: "{tmp}"; Flags: dontcopy
 ; reach is here). They come first, and the payload starts a new solid block (solidbreak): with solid compression,
 ; unpacking a file means decompressing everything before it, and as the last entries they made the page freeze
 ; while ~750 MB was read.
+#ifdef Cli
+; with the program: it alone, and the exit codes' header
+Source: "{#Payload}\tools\vekta.exe"; DestDir: "{tmp}\rp"; Flags: dontcopy
+Source: "{#Payload}\port\kz1hd\kz_exit.h"; DestDir: "{tmp}\rp\port\kz1hd"; Flags: dontcopy
+#else
 Source: "{#Payload}\tools\release\oneq.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\intake.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\precheck.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
@@ -185,6 +194,7 @@ Source: "{#Payload}\tools\check-game-files.py"; DestDir: "{tmp}\rp\tools"; Flags
 Source: "{#Payload}\tools\edition_map.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
 Source: "{#Payload}\port\kz1hd\kz_exit.h"; DestDir: "{tmp}\rp\port\kz1hd"; Flags: dontcopy
 Source: "{#Payload}\work\toolchain-cache\python\*"; DestDir: "{tmp}\rp\python"; Flags: dontcopy recursesubdirs
+#endif
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
 ; Named again: a wildcard skips hidden files, and Wine shows a name that starts with a dot as hidden (firstrun.py
 ; finds the shipped patched tree by this file). tools/release/build_setup.py also turns Wine's ShowDotFiles on.
@@ -598,8 +608,13 @@ begin
     except
       Log('oneq: the helper could not be unpacked: ' + GetExceptionMessage);
     end;
+#ifdef Cli
+    Py := ExpandConstant('{tmp}\rp\vekta.exe');
+    if Exec(Py, 'oneq ' + Params + ' --out ' + Quote(Res),
+#else
     Py := ExpandConstant('{tmp}\rp\python\python.exe');
     if Exec(Py, Quote(ExpandConstant('{tmp}\rp\tools\release\oneq.py')) + ' ' + Params + ' --out ' + Quote(Res),
+#endif
             ExpandConstant('{tmp}\rp'), SW_HIDE, ewNoWait, RC) then begin
       Waited := 0;
       while not FileExists(Res) and (Waited < 1200) do begin
@@ -1272,10 +1287,18 @@ var
   RC, P, I, Silent, Polls, StopPolls: Integer;
   Finished: Boolean;
 begin
+#ifdef Cli
+  Py := ExpandConstant('{app}\tools\vekta.exe');
+#else
   Py := ExpandConstant('{app}\work\toolchain-cache\python\python.exe');
+#endif
   Status := ExpandConstant('{tmp}\firstrun.status');
   StopFile := ExpandConstant('{tmp}\firstrun.stop');
+#ifdef Cli
+  Params := 'firstrun --root ' + Quote(ExpandConstant('{app}')) +
+#else
   Params := Quote(ExpandConstant('{app}\tools\release\firstrun.py')) + ' --root ' + Quote(ExpandConstant('{app}')) +
+#endif
     PathArgs + ' --dlss ' + DlssChoice + ' --status-file ' + Quote(Status) + ' --stop-file ' + Quote(StopFile);
   Log('firstrun: ' + Py + ' ' + Params);
   BuildRan := True;
@@ -1292,7 +1315,11 @@ begin
   Page.Show;
   try
     if not Exec(Py, Params, ExpandConstant('{app}'), SW_HIDE, ewNoWait, RC) then begin
+#ifdef Cli
+      BuildReason := 'Could not start ' + Py + ' (' + SysErrorMessage(RC) + ').';
+#else
       BuildReason := 'Could not start the bundled Python (' + SysErrorMessage(RC) + ').';
+#endif
       Log('build: ' + BuildReason);
       if not WizardSilent then MsgBox(BuildReason, mbError, MB_OK);
       Exit;
@@ -1387,8 +1414,12 @@ var
 begin
   { a copy's paths are saved when it has been made ready (firstrun.py --copy); the decrypted files now }
   if not FilesMode or (PathArgs = '') then Exit;
+#ifdef Cli
+  if Exec(ExpandConstant('{app}\tools\vekta.exe'), 'firstrun --root ' + Quote(ExpandConstant('{app}')) +
+#else
   if Exec(ExpandConstant('{app}\work\toolchain-cache\python\python.exe'),
           Quote(ExpandConstant('{app}\tools\release\firstrun.py')) + ' --root ' + Quote(ExpandConstant('{app}')) +
+#endif
           ' --save-paths' + PathArgs, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, RC) and (RC = 0) then
     Log('paths: saved in work\paths.env')
   else

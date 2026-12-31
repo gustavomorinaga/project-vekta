@@ -6,7 +6,10 @@
  *     <dir>\work\toolchain-cache\python\pythonw.exe "<dir>\tools\release\launch.py" --root "<dir>" --build-if-needed
  *         <own arguments>
  * where <dir> is the folder this exe is in, waits for it (shortcuts and Steam see one process for the whole session)
- * and returns its exit code. --build-if-needed: before the first build, launch.py asks the one question, "Where is
+ * and returns its exit code. A package assembled with assemble_payload.py --cli has the program vekta in place of the
+ * Python tools, and the stub starts that instead, with the same arguments and no console:
+ *     <dir>\tools\vekta.exe launch --root "<dir>" --build-if-needed <own arguments>
+ * --build-if-needed: before the first build, launch.py asks the one question, "Where is
  * your game?", in a small window (tools/release/oneq.py), then builds with one bar.
  *
  * --launcher-dry-run (first argument): write the command line it would run, or the error, to
@@ -112,14 +115,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR unused, int show)
         return KZ_EXIT_CPU;
     }
 
-    _snwprintf(py, BIG, L"%ls\\work\\toolchain-cache\\python\\pythonw.exe", dir);
-    _snwprintf(script, BIG, L"%ls\\tools\\release\\launch.py", dir);
-    py[BIG - 1] = script[BIG - 1] = 0;
-    if (!exists(py)) return fail(dry, L"The bundled Python is missing:", py);
-    if (!exists(script)) return fail(dry, L"The launcher script is missing:", script);
+    _snwprintf(py, BIG, L"%ls\\tools\\vekta.exe", dir);
+    py[BIG - 1] = 0;
+    int cli = exists(py);
+    if (!cli) {
+        _snwprintf(py, BIG, L"%ls\\work\\toolchain-cache\\python\\pythonw.exe", dir);
+        _snwprintf(script, BIG, L"%ls\\tools\\release\\launch.py", dir);
+        py[BIG - 1] = script[BIG - 1] = 0;
+        if (!exists(py)) return fail(dry, L"The bundled Python is missing:", py);
+        if (!exists(script)) return fail(dry, L"The launcher script is missing:", script);
+    }
 
-    int len = _snwprintf(cmd, BIG * 2, L"\"%ls\" \"%ls\" --root \"%ls%ls\" --build-if-needed%ls%ls", py, script, dir,
-                         rootarg, *rest ? L" " : L"", rest);
+    int len = cli ? _snwprintf(cmd, BIG * 2, L"\"%ls\" launch --root \"%ls%ls\" --build-if-needed%ls%ls", py, dir,
+                               rootarg, *rest ? L" " : L"", rest)
+                  : _snwprintf(cmd, BIG * 2, L"\"%ls\" \"%ls\" --root \"%ls%ls\" --build-if-needed%ls%ls", py, script, dir,
+                               rootarg, *rest ? L" " : L"", rest);
     if (len < 0) return fail(dry, L"The command line is too long:", dir);
     if (dry) {
         dry_write(cmd);
@@ -134,8 +144,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR unused, int show)
     wchar_t cwd[BIG];
     _snwprintf(cwd, BIG, L"%ls%ls", dir, rootarg);
     cwd[BIG - 1] = 0;
-    if (!CreateProcessW(py, cmd, NULL, NULL, FALSE, 0, NULL, cwd, &si, &pi))
-        return fail(0, L"Could not start the bundled Python:", py);
+    /* vekta.exe is a console program: DETACHED_PROCESS gives it no console (so no window flashes) and no standard
+     * handles, as pythonw.exe has none */
+    if (!CreateProcessW(py, cmd, NULL, NULL, FALSE, cli ? DETACHED_PROCESS : 0, NULL, cwd, &si, &pi))
+        return fail(0, cli ? L"Could not start the program:" : L"Could not start the bundled Python:", py);
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
