@@ -171,7 +171,8 @@ static void ini_save(void)
  *                                 frame rate is the PC's below the limit: the PPU's,
  *                                 Level 1 2026-11-26: 144 at 144, ~175-185 at 240 and 0)
  *   controllers = merged | separate   (merged: any controller plays as player 1)
- *   scale      = 50 | 75 | 100 | 150 | 200   (internal resolution, % of the window's; applied at
+ *   scale      = 50 | 75 | 100 | 150 | 200 | 300 | 400   (internal resolution, % of the window's, above 100
+ *                                             made smaller where the card's memory needs it, patch 2130; applied at
  *                                             once, rsx_vulkan_set_scale. The frame also follows
  *                                             the display mode and resolution while running,
  *                                             ps3recomp patch 2093)
@@ -782,14 +783,15 @@ static void get_fps(ppu_context* c) { attr_log("get_fps", c);
 static void set_fps(ppu_context* c) { attr_log("set_fps", c); if ((int32_t)c->gpr[5] != 2) return;
     const int f = kFps[std::clamp((int)lroundf(in_f(c)), 0, kFpsN - 1)];
     s_ini["fps_limit"] = std::to_string(f); ini_write(); apply_fps(f); }
-static const int kScales[] = { 50, 75, 100, 150, 200 };
+static const int kScales[] = { 50, 75, 100, 150, 200, 300, 400 };
+static constexpr int kScaleN = (int)(sizeof kScales / sizeof *kScales);
 static void scale_apply(void) { rsx_vulkan_set_scale((float)atoi(s_ini["scale"].c_str()) / 100.0f); }
 static void get_scale(ppu_context* c) { attr_log("get_scale", c);
     const int v = atoi(s_ini["scale"].c_str()); int i = 2;
-    for (int k = 0; k < 5; k++) if (kScales[k] == v) i = k;
+    for (int k = 0; k < kScaleN; k++) if (kScales[k] == v) i = k;
     wrf((uint32_t)c->gpr[4], (float)i); }
 static void set_scale(ppu_context* c) { attr_log("set_scale", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["scale"] = std::to_string(kScales[std::clamp((int)lroundf(in_f(c)), 0, 4)]); ini_write(); scale_apply(); }
+    s_ini["scale"] = std::to_string(kScales[std::clamp((int)lroundf(in_f(c)), 0, kScaleN - 1)]); ini_write(); scale_apply(); }
 /* KZ_TEST_DISPLAY_SEQ (testing, display_seq.h): the steps at their times from the first frame, as the PC page
  * applies them; the ini is not written. */
 static void display_seq_tick(long long t)
@@ -1359,7 +1361,7 @@ static std::string kz_lua(void)
     "  KZPCR(12, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflex|0.0;1.0;2.0|$Conditions.Off$;$Conditions.On$;" + U("On + Boost") + "', '" + std::string("NVIDIA Reflex") +
         (rsx_vulkan_reflex_available() ? "" : " (" + U("not available") + ")") + "'))\n"
     "  KZPCR(13, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Controllers|0.0;1.0|" + UL("Any is Player 1;One per Player") + "', '" + U("Controllers") + "'))\n"
-    "  KZPCR(14, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Scale|0.0;1.0;2.0;3.0;4.0|50%;75%;100%;150%;200%', '" + U("Internal Resolution") + "'))\n"
+    "  KZPCR(14, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Scale|0.0;1.0;2.0;3.0;4.0;5.0;6.0|50%;75%;100%;150%;200%;300%;400%', '" + U("Internal Resolution") + "'))\n"
     "  KZPCR(15, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Anisotropic|0.0;1.0;2.0;3.0;4.0;5.0|" + U("Original") + ";$Conditions.Off$;2x;4x;8x;16x', '" + U("Anisotropic Filtering") + "'))\n"
     "  KZPCR(16, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Upscaler|0.0;1.0|" + U("Bilinear") + ";AMD FSR 1', '" + U("Upscaling") + "'))\n"
     "  KZPCR(17, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.Sharpness', '" + U("FSR Sharpness") + "'))\n"

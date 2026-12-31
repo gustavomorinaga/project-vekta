@@ -73,6 +73,26 @@ int main(void)
     /* the device's largest image: 10 % smaller at a time until the frame fits (6880 > 4096) */
     rsx_fit_scale(3440, 1440, 0.0f, 1280, 720, 2.0f, 1, 4096, &sx, &sy);
     EXPECT(rsx_scale_dim(1280, sx) <= 4096 && rsx_scale_dim(1280, sx) > 4096 * 9 / 10 - 1);
+    /* patch 2130: 400 % of a 1080p window on a 6 GiB card is drawn whole; of a 4K one it is made smaller, in its own
+     * shape, until its targets fit half the memory; 100 % is never touched, nor is a card of unknown size */
+    #define GIB (1ull << 30)
+    rsx_fit_scale(1920, 1080, 0.0f, 1280, 720, 4.0f, 1, 32768, &sx, &sy);
+    rsx_fit_memory(1280, 720, 4.0f, 6 * GIB, &sx, &sy);
+    EXPECT(rsx_scale_dim(1280, sx) == 7680 && rsx_scale_dim(720, sy) == 4320);
+    rsx_fit_scale(3840, 2160, 0.0f, 1280, 720, 4.0f, 1, 32768, &sx, &sy);
+    rsx_fit_memory(1280, 720, 4.0f, 6 * GIB, &sx, &sy);
+    { const double w = 1280.0 * sx, h = 720.0 * sy;
+      EXPECT(w * h * RSX_FRAME_BYTES <= 3.001 * GIB && w * h * RSX_FRAME_BYTES > 2.99 * GIB && NEAR(sx, sy) && w > 3840); }
+    rsx_fit_scale(3840, 2160, 0.0f, 1280, 720, 4.0f, 1, 32768, &sx, &sy);
+    rsx_fit_memory(1280, 720, 4.0f, 0, &sx, &sy); EXPECT(sx == 12.0f && sy == 12.0f);
+    rsx_fit_memory(1280, 720, 4.0f, GIB / 8, &sx, &sy); EXPECT(NEAR(sx, 3.0f) && NEAR(sy, 3.0f));   /* 100 % at least */
+    rsx_fit_scale(3840, 2160, 0.0f, 1280, 720, 1.0f, 1, 32768, &sx, &sy);
+    rsx_fit_memory(1280, 720, 1.0f, GIB / 8, &sx, &sy); EXPECT(sx == 3.0f && sy == 3.0f);
+    /* halved before the window's blit only past twice the size; an odd size's rounding does not count */
+    EXPECT(!rsx_present_halved(1920, 1080, 1920, 1080) && !rsx_present_halved(3840, 2160, 1920, 1080));
+    EXPECT(!rsx_present_halved(2733, 1537, 1366, 768));
+    EXPECT(rsx_present_halved(5760, 3240, 1920, 1080) && rsx_present_halved(7680, 4320, 1920, 1080));
+    EXPECT(!rsx_present_halved(7680, 4320, 0, 0));
     /* never 0 */
     EXPECT(rsx_scale_dim(1, 0.25f) == 1 && rsx_scale_dim(0, 2.0f) == 1);
     if (fails) return 1;
