@@ -7,6 +7,11 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Fixed
+- Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
+  first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
+  they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.
+
 ## [0.9.0] - 2026-12-29 (release)
 
 ### Added

@@ -450,6 +450,12 @@ with tempfile.TemporaryDirectory() as tmp:
         ran.clear()
         check(not launch.update_build(str(root), run=fake_firstrun) and "--bar" in ran[0] and
               "the compile broke" in said[-1], f"a failed rebuild says why and starts no game: {ran} {said}")
+        zig, envs = w / "toolchain-cache" / "zig", []
+        zig.mkdir(parents=True)
+        launch.update_build(str(root), run=lambda argv, **kw: envs.append(kw.get("env") or {}) or fake_firstrun(argv, **kw))
+        zig.rmdir()
+        check(os.name == "nt" or envs[0].get("KZ_LINUX_TOOLCHAIN") == "pinned",
+              "an update started in a terminal rebuilds with the Linux folder's own toolchain, as the first build did")
 
         class Bar:   # a screen and no terminal (the Steam Deck): the rebuild shows in the dialog tool's window
             def progress(self):

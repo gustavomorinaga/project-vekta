@@ -20,7 +20,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `GCM_RESYNC_LABEL_SCAN` | patch 2105 |  |
 | `GCM_RING_RECYCLE` | patch 2025 | [patch-numbers.md](patch-numbers.md) |
 | `GCM_SUBCH1_2D` | patch 2017 |  |
-| `HOME` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); [sys_info.c](../../port/kz1hd/sys_info.c); patch 2010, 2099 | [BUILDING.md](../BUILDING.md), [launchers.md](launchers.md), [windows-build.md](windows-build.md) |
+| `HOME` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); [sys_info.c](../../port/kz1hd/sys_info.c); patch 2010, 2099 | [BUILDING.md](../BUILDING.md), [launchers.md](launchers.md), [tooling.md](tooling.md), [windows-build.md](windows-build.md) |
 | `KZ_CAM_LOG` | [native_ppu/camera.cpp](../../port/kz1hd/native_ppu/camera.cpp); [native_ppu/hud.cpp](../../port/kz1hd/native_ppu/hud.cpp); [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [frame-map.md](frame-map.md), [testing.md](testing.md) |
 | `KZ_CG_SKIP` | [native_ppu/cg_skip.cpp](../../port/kz1hd/native_ppu/cg_skip.cpp) | [performance.md](performance.md) |
 | `KZ_CONSOLE` | [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md), [windows-build.md](windows-build.md) |

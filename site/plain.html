@@ -279,6 +279,13 @@
 <h2 id="h-news">News</h2>
 <p class="lede">The newest release notes, newest first.</p>
 <article class="rel">
+<h3>Unreleased</h3>
+<p class="meta">not released yet</p>
+<ul class="rlist">
+<li><span class="kind">Fixed</span>Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at &quot;Compiling&quot; where they were missing. <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#linux-the-folder">docs/INSTALL.md</a> now says how to update the Linux folder.</li>
+</ul>
+</article>
+<article class="rel">
 <h3>0.9.0</h3>
 <p class="meta">29 Dec 2026 · release</p>
 <ul class="rlist">
@@ -308,21 +315,6 @@
 </ul>
 <p class="small">And 1 more item in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
-<article class="rel">
-<h3>0.8.1</h3>
-<p class="meta">2 Dec 2026 · pre-release</p>
-<ul class="rlist">
-<li><span class="kind">Fixed</span>Linux folder: the first run no longer stops while building its libraries when the folder&#x27;s path has a space in it (for example a game launcher&#x27;s &quot;Recomp Library&quot; folder): SDL2&#x27;s install could not make its <code>libSDL2.so</code> link there (#195).</li>
-<li><span class="kind">Fixed</span>A port folder moved to another folder or drive builds again (#193). The first run stopped before its first line when a saved path was on another drive than the old folder (RPCS3&#x27;s game folder on D:, the port moved from C:): the setup waited two minutes, said &quot;the build did not start&quot; with an empty log, and its Yes opened C:\Windows\System32. The saved paths that pointed into the old folder now point to the new one, also when the build folder was deleted (work/paths.env now remembers its folder). Windows and Linux.</li>
-<li><span class="kind">Fixed</span>An update whose install folder is gone (moved or renamed by hand) shows the folder page, so the update can go to where the folder is now, and the game files it remembers inside the old folder are taken from the new one. An update whose folder is there shows the page too, filled in with that folder and a note that the update goes there (#202; before, the page was hidden on an update).</li>
-<li><span class="kind">Fixed</span>The setup&#x27;s build page no longer stays on &quot;Preparing the game&#x27;s data&quot; after a build that finished (#193): its last status lines could be lost while the setup was reading the file, and Stop then did nothing. The result is written again until it lands, the page also reads it from the build&#x27;s log, and Stop stops waiting after 30 s.</li>
-<li><span class="kind">Fixed</span>Any error before the build&#x27;s steps now ends with its reason in the setup and the launchers, with the traceback in work/logs/firstrun-crash.log; with no log yet, the setup&#x27;s Yes opens work\logs. A missing file saved inside another copy of the port folder is named as a moved folder, with how to give the files again.</li>
-<li><span class="kind">Fixed</span>The build stamp&#x27;s patch hash in a release folder ends in its patch set instead of &quot;unknown&quot;.</li>
-<li><span class="kind">Fixed</span>The game no longer freezes for good when the graphics command stream has to be skipped ahead (it did once in Skirmish on Park Terminal, on Windows): the &quot;frame done&quot; signals in the skipped part are still given to the game, so it loses a frame instead of waiting forever (#199).</li>
-<li><span class="kind">Fixed</span>At every frame-rate limit above 30 the game no longer jumps about 0.13 s ahead in the first frame after the pause menu or another menu closes, a checkpoint loads or a level starts: the game clock&#x27;s rate is now set in all five places the game reads it, not in one.</li>
-</ul>
-<p class="small">And 8 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
-</article>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">The whole changelog<span aria-hidden="true"> &gt;</span></a></p>
 </section>
 <section id="progress" class="sec" aria-labelledby="h-progress">
@@ -331,6 +323,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Aim Mode, in Pause &gt; Controls &gt; Advanced Settings: Toggle (default) is the game&#x27;s own, a press aims and the next one...</span></li>
@@ -338,7 +331,6 @@
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A local install record, work/install-record.jsonl: each install step&#x27;s start, end, time and exit code, with the entry...</span></li>
-<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container (with the...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
