@@ -214,6 +214,8 @@ improvements after parity); DLSS Frame Generation and XeSS postponed; FSR Frame 
 - [ ] HDR (brightness, paper white, tone mapping)
 - [ ] Level of detail (the shadows item is gone: the five levels captured draw no shadow maps whose resolution or
       distance could be raised, [dev/frame-map.md](dev/frame-map.md#shadows))
+- [ ] View distance: a farther camera limit and fog, studied and not started
+      ([dev/view-distance.md](dev/view-distance.md))
 - [x] Motion vectors and camera jitter (camera and per-object motion, for the temporal upscalers)
 - [x] FSR 3.1, DLSS Super Resolution and DLAA, on Linux: FSR 3.1 built in, DLSS downloaded from NVIDIA at install when
       the player accepts its licence ([dev/upscalers.md](dev/upscalers.md))
