@@ -8,6 +8,9 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 ## [Unreleased]
 
 ### Fixed
+- The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used
+  and hides after 3 seconds without it, or as soon as a controller is used (patch 2125; `PS3RECOMP_VK_POINTER_MS`
+  changes the time, 0 shows it always).
 - The sound of the opening movie is in time with the picture (#322). It came about 0.3 s late, from the first seconds
   to the end: the movie player stopped reading ahead before it reached the next piece of sound, and a gap was never
   made up. 26 of the game's 28 story movies are laid out so that it could happen in them. Sound that falls behind for

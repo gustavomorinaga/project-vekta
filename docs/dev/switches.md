@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-262 switches: 118 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+263 switches: 118 read in `port/kz1hd/`, 150 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 73 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -198,6 +198,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_FAKE_DEVICE_LOST` | patch 2085 | [testing.md](testing.md) |
 | `PS3RECOMP_VK_FSR_SHARPNESS` | patch 2033 |  |
 | `PS3RECOMP_VK_LABELS` | patch 2065, 2066 | [testing.md](testing.md) |
+| `PS3RECOMP_VK_POINTER_MS` | patch 2125 |  |
 | `PS3RECOMP_VK_PRESENT` | patch 0001, 4004 |  |
 | `PS3RECOMP_VK_PREWARM` | patch 2044 | [testing.md](testing.md) |
 | `PS3RECOMP_VK_QUALCOMM_NATIVE` | patch 2114 |  |
