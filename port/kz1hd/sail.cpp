@@ -51,6 +51,7 @@ extern "C" {
 #define KZ_FF_IMPL
 #include "ffmpeg_dyn.h"
 #include "intro_skip.h"
+#include "movie_sync.h"
 #include "languages_api.h"
 extern "C" {
 
@@ -72,7 +73,7 @@ const int64_t  OK = 0;
 const int64_t  ERR_INVALID = (int32_t)0x80610701;
 const uint32_t SCRATCH = 0x03000000;             /* guest scratch: alloc out-array, audio */
 const uint32_t AUDIO_BUF = SCRATCH + 0x100;      /* 256 frames x 2 ch x 4 bytes */
-const int      AUDIO_RATE = 48000, AUDIO_BLOCK = 256;
+const int      AUDIO_RATE = KZ_MOVIE_RATE, AUDIO_BLOCK = KZ_MOVIE_BLOCK;
 
 enum { EV_CALL_COMPLETED = 2, EV_STATE_CHANGED = 3 };
 enum { CALL_BOOT = 1, CALL_OPEN_STREAM = 2, CALL_CLOSE_STREAM = 3, CALL_START = 10, CALL_STOP = 11 };
@@ -205,12 +206,10 @@ void decode_thread(Movie* mv)
     for (;;) {
         {
             std::unique_lock<std::mutex> l(mv->m);
-            /* Keep a few frames and about a second of audio ahead, no more.
-             * Reading on for audio also decodes the video interleaved with it,
-             * so cap the frames too (each is 3.6 MB). */
+            /* Keep a few frames and a quarter of a second of audio ahead (movie_sync.h).
+             * Reading on for audio also decodes the video interleaved with it. */
             mv->cv.wait(l, [&] { return mv->quit || mv->rewind ||
-                                        ((mv->frames.size() < 4 || mv->pcm.size() < AUDIO_RATE * 2) &&
-                                         mv->frames.size() < 16 && !mv->eof); });
+                                        (!mv->eof && kz_movie_read_on(mv->frames.size(), mv->pcm.size() / 2, mv->adec != nullptr)); });
             if (mv->quit) break;
             if (mv->rewind) {
                 av_seek_frame(mv->fmt, -1, 0, AVSEEK_FLAG_BACKWARD);
@@ -564,7 +563,15 @@ void sound_adapter_get_frame(ppu_context* ctx)
     float block[AUDIO_BLOCK * 2];
     {
         std::lock_guard<std::mutex> l(mv->m);
-        if (mv->pcm.size() < AUDIO_BLOCK * 2) { RET(0); return; }
+        /* The game asks for one block per block played, so late sound would stay late (#322). */
+        const size_t late = kz_movie_drop_blocks(g_player.clock(), g_player.audio_served, mv->pcm.size() / (AUDIO_BLOCK * 2));
+        if (late) {
+            mv->pcm.erase(mv->pcm.begin(), mv->pcm.begin() + (ptrdiff_t)(late * AUDIO_BLOCK * 2));
+            g_player.audio_served += late;
+            static const bool log = getenv("KZ_SAIL_LOG") != nullptr;
+            if (log) fprintf(stderr, "[kz-sail] sound %zu blocks late at %.2f s: dropped\n", late, g_player.clock());
+        }
+        if (mv->pcm.size() < AUDIO_BLOCK * 2) { mv->cv.notify_all(); RET(0); return; }
         for (int i = 0; i < AUDIO_BLOCK * 2; i++) { block[i] = mv->pcm.front(); mv->pcm.pop_front(); }
     }
     mv->cv.notify_all();

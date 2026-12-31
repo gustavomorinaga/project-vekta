@@ -7,6 +7,12 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Fixed
+- The sound of the opening movie is in time with the picture (#322). It came about 0.3 s late, from the first seconds
+  to the end: the movie player stopped reading ahead before it reached the next piece of sound, and a gap was never
+  made up. 26 of the game's 28 story movies are laid out so that it could happen in them. Sound that falls behind for
+  another reason, such as a stall, is now skipped instead of staying late.
+
 ## [0.9.0] - 2026-12-29 (pre-release)
 
 ### Added
