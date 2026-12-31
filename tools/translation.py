@@ -208,12 +208,16 @@ def problems(name, original, text):
 
 def fill(rows):
     """Empty translations whose original has one translation elsewhere: {name: text}. The game says many lines with
-    several voices, each under a name of its own."""
+    several voices, each under a name of its own. Only among texts of one kind: a trophy named "General" is not the
+    "General" someone calls out."""
+    def key(name, original):
+        return group(name).split(' (')[-1].rstrip(')'), original
     known = {}
-    for original, text in rows.values():
+    for name, (original, text) in rows.items():
         if original and text:
-            known.setdefault(original, set()).add(text)
-    return {n: next(iter(known[o])) for n, (o, t) in rows.items() if o and not t and len(known.get(o, ())) == 1}
+            known.setdefault(key(name, original), set()).add(text)
+    return {n: next(iter(known[key(n, o)])) for n, (o, t) in rows.items()
+            if o and not t and len(known.get(key(n, o), ())) == 1}
 
 
 class Pack:

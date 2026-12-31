@@ -64,6 +64,11 @@ def main():
             with open(table, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text.replace(old, new))
 
+        # a text is reused among texts of its kind only
+        got = translation.fill({'01_a_1': ('General', 'Generale!'), '01_b_2': ('General', ''), 'trophy.07.name': ('General', ''),
+                                '$Online.Kick': ('Kick', 'Fora'), '$PauseMenu.Kick': ('Kick', '')})
+        assert got == {'01_b_2': 'Generale!', '$PauseMenu.Kick': 'Fora'}, got
+
         make = ('new', folder, '--game', arc, '--trp', trophies)
         run(*make, '--name', 'Português (Brasil)')
         text = read()
