@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Thu, 31 Dec 2026 16:40:53 -0300
+Subject: [PATCH] Vulkan: a frame up to four times the window, halved for the
+ present and kept within the card's memory
+
+ENHANCEMENT: rsx_vulkan_set_scale has taken up to 4.0 since patch 2093, but
+past 2.0 two things were wrong with it.
+
+The window's present is one linear blit. It reads 2 x 2 texels for each
+pixel, so a frame more than twice the window's size had texels that no pixel
+read, and the edges the larger frame was drawn to smooth came back. The frame
+is now halved into an image of its own first (rsx_present_halved), so at
+400 % every texel counts. Up to 200 % the present is as it was. A halved
+frame does not go through FSR 1, which is for making a smaller frame larger.
+
+The frame's size was limited by the device's largest image only. 400 % of a
+4K window is 15360x8640, 530 MB for each target, more than most cards hold.
+Above 100 % the frame is now made smaller, in its own shape, until its
+targets fit half of the card's memory, and never below 100 %
+(rsx_fit_memory). The 56 bytes per pixel are an ASSUMPTION: 14 targets of
+4 bytes, the most seen made again by one rescale in Killzone HD.
+---
+ libs/video/rsx_fit_scale.h      | 24 ++++++++++++++++++
+ libs/video/rsx_vulkan_backend.c | 43 ++++++++++++++++++++++++++++++---
+ 2 files changed, 64 insertions(+), 3 deletions(-)
+
+diff --git a/libs/video/rsx_fit_scale.h b/libs/video/rsx_fit_scale.h
+index f177dad..88ab913 100644
+--- a/libs/video/rsx_fit_scale.h
++++ b/libs/video/rsx_fit_scale.h
+@@ -48,6 +48,30 @@ static inline void rsx_fit_scale(int w, int h, float aspect, unsigned gw, unsign
+     rsx_fit_axes(w, h, gw, gh, k, fill, sx, sy);
+     while ((float)gw * *sx > (float)max_dim || (float)gh * *sy > (float)max_dim) { *sx *= 0.9f; *sy *= 0.9f; }
+ }
++/* ENHANCEMENT: a frame larger than its window (k above 1, supersampling) costs graphics memory with every step: each
++ * full-frame target, the display image and its depth are made at its size. Above k = 1 the frame is made smaller,
++ * in its own shape, until RSX_FRAME_BYTES per pixel of it fit half of vram bytes (0: not known, no limit); never
++ * smaller than k = 1 gives, which is what a player without supersampling has.
++ * ASSUMPTION: 56 bytes, 14 targets of 4 bytes (the most seen made again by one rescale, Killzone HD), all counted
++ * as full-frame ones. What would settle it: the sizes of the images alive in a frame of each title. */
++#define RSX_FRAME_BYTES 56.0
++static inline void rsx_fit_memory(unsigned gw, unsigned gh, float k, unsigned long long vram, float* sx, float* sy)
++{
++    if (!vram || !(k > 1.0f)) return;
++    const double most = (double)vram * 0.5 / RSX_FRAME_BYTES;
++    const double px = (double)gw * *sx * (double)gh * *sy;
++    if (px <= most) return;
++    float f = (float)__builtin_sqrt(most / px);
++    if (f < 1.0f / k) f = 1.0f / k;
++    *sx *= f; *sy *= f;
++}
++/* 1: a sw x sh picture shown at dw x dh is halved first. A linear blit reads 2 x 2 texels for each pixel, so past
++ * twice the size it skips some of them, and the edges a larger frame was drawn to smooth crawl again. Halved once,
++ * every texel counts up to four times the size, the largest scale there is. */
++static inline int rsx_present_halved(int sw, int sh, int dw, int dh)
++{
++    return dw > 0 && dh > 0 && (sw > 2 * dw + 1 || sh > 2 * dh + 1);
++}
+ /* A guest size v at scale s: the side of the image a target of v is drawn in, at least 1. */
+ static inline unsigned rsx_scale_dim(unsigned v, float s)
+ {
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index 07cdd8e..b147578 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -839,6 +839,7 @@ void rsx_vulkan_latency_sleep(void)
+  *   driver: <driverName> <driverInfo> (driver id N, conformance a.b.c.d)
+  * which names AMD's and Intel's release (driverInfo, for example "24.10.1") where driverVersion does not. */
+ static u32 s_inst_api = VK_API_VERSION_1_0;   /* the instance's apiVersion */
++static u64 s_vram;   /* that largest heap's bytes: the most a scaled frame may take (rsx_fit_memory) */
+ static void vk_log_driver(const VkPhysicalDeviceProperties* p)
+ {
+     u32 driver_id = 0;
+@@ -871,7 +872,7 @@ static void vk_log_driver(const VkPhysicalDeviceProperties* p)
+     const u32 nh = s_vk.memprops.memoryHeapCount < VK_MAX_MEMORY_HEAPS ? s_vk.memprops.memoryHeapCount
+                                                                         : VK_MAX_MEMORY_HEAPS;
+     for (u32 i = 0; i < nh; i++) { hs[i] = s_vk.memprops.memoryHeaps[i].size; hf[i] = s_vk.memprops.memoryHeaps[i].flags; }
+-    const uint64_t vram = rsx_vk_device_local_bytes(hs, hf, nh);
++    const uint64_t vram = s_vram = rsx_vk_device_local_bytes(hs, hf, nh);
+     VK_LOG("gpu: %s, vendor 0x%04X (%s), device 0x%04X, driver version %s, VRAM %llu MiB\n", p->deviceName,
+            p->vendorID, rsx_vk_vendor_name(p->vendorID), p->deviceID, ver, (unsigned long long)(vram >> 20));
+     if (name[0])
+@@ -2963,6 +2964,22 @@ static void vk_swapchain_lost(void)
+         VK_LOG("the swapchain could not be recreated (try %u): the presents skip and try again\n", s_vk.sc_fails);
+ }
+ 
++/* A frame more than twice its place in the window is halved into this image before the present's blit
++ * (rsx_present_halved). Made before the present's command buffer is begun: destroying an image flushes. */
++static struct { vk_image im; u32 w, h; int failed; } s_shrink;
++static int vk_shrink_prepare(u32 w, u32 h)
++{
++    if (s_shrink.w == w && s_shrink.h == h) return s_shrink.failed ? -1 : 0;
++    vk_destroy_image(&s_shrink.im);
++    s_shrink.w = w; s_shrink.h = h;
++    s_shrink.failed = vk_create_image(&s_shrink.im, VK_FORMAT_R8G8B8A8_UNORM, w, h,
++                                      VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
++                                      VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT) != 0;
++    if (s_shrink.failed) { VK_LOG("present: no %ux%u image to halve the frame in, one linear blit\n", w, h); return -1; }
++    VK_LOG("present: the %ux%u frame is halved to %ux%u first\n", s_vk.width, s_vk.height, w, h);
++    return 0;
++}
++
+ /* Blit the offscreen target into the next swapchain image and present it. */
+ /* PS3RECOMP_VK_FSR=1: the window's present upscales the frame with AMD FSR 1
+  * (EASU, then RCAS sharpening; vulkan/rsx_vk_fsr1.comp) instead of a linear
+@@ -3335,7 +3352,9 @@ static void vk_present_window_body(void)
+                      s_guest_h ? s_guest_h : s_vk.height, &dw, &dh);
+     if (s_stretch) dw = (int32_t)((float)dw * crop + 0.5f);
+     const int32_t dx = ((int32_t)s_vk.sc_extent.width - dw) / 2, dy = ((int32_t)s_vk.sc_extent.height - dh) / 2;
+-    const int fsr = sx0 == 0 && dw > 0 && dh > 0 && !vk_fsr_prepare((u32)dw, (u32)dh);
++    const int halve = rsx_present_halved(sx1 - sx0, (int)s_vk.height, dw, dh) &&
++                      !vk_shrink_prepare((s_vk.width + 1) / 2, (s_vk.height + 1) / 2);
++    const int fsr = !halve && sx0 == 0 && dw > 0 && dh > 0 && !vk_fsr_prepare((u32)dw, (u32)dh);
+ 
+     vk_overlay_prepare();
+     VkCommandBuffer cmd_saved = s_vk.cmd;
+@@ -3348,6 +3367,18 @@ static void vk_present_window_body(void)
+         vk_fsr_record(s_vk.width, s_vk.height);
+         vk_dbg_pop(s_vk.cmd);
+     }
++    if (halve) {
++        const VkImageBlit hb = {
++            .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++            .srcOffsets = { { 0, 0, 0 }, { (int32_t)s_vk.width, (int32_t)s_vk.height, 1 } },
++            .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++            .dstOffsets = { { 0, 0, 0 }, { (int32_t)s_shrink.w, (int32_t)s_shrink.h, 1 } },
++        };
++        vk_barrier_image(s_shrink.im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED);
++        pvkCmdBlitImage(s_vk.cmd, s_vk.color.img, VK_IMAGE_LAYOUT_GENERAL, s_shrink.im.img, VK_IMAGE_LAYOUT_GENERAL,
++                        1, &hb, VK_FILTER_LINEAR);
++        vk_barrier_image(s_shrink.im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL);
++    }
+     VkImageMemoryBarrier b = {
+         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+         .srcAccessMask = 0, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+@@ -3380,7 +3411,11 @@ static void vk_present_window_body(void)
+                 .dstOffsets = { { dx, dy, 0 }, { dx + dw, dy + dh, 1 } },
+             };
+             if (fsr) blit.srcOffsets[1] = (VkOffset3D){ dw, dh, 1 };   /* already the window's size */
+-            pvkCmdBlitImage(s_vk.cmd, fsr ? s_fsr.out.img : s_vk.color.img, VK_IMAGE_LAYOUT_GENERAL,
++            if (halve) {   /* the same part of the halved picture */
++                blit.srcOffsets[0].x = sx0 / 2;
++                blit.srcOffsets[1] = (VkOffset3D){ (int32_t)s_shrink.w - sx0 / 2, (int32_t)s_shrink.h, 1 };
++            }
++            pvkCmdBlitImage(s_vk.cmd, fsr ? s_fsr.out.img : halve ? s_shrink.im.img : s_vk.color.img, VK_IMAGE_LAYOUT_GENERAL,
+                             s_vk.sc_images[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                             1, &blit, fsr ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+         }
+@@ -3878,6 +3913,7 @@ static void vk_fit_scale(void)
+     /* a forced display aspect: the frame fills its box, not the window */
+     float sx, sy;
+     rsx_fit_scale(w, h, vk_forced_aspect(), s_guest_w, s_guest_h, vk_scale_k(), fill, vk_max_dim(), &sx, &sy);
++    rsx_fit_memory(s_guest_w, s_guest_h, vk_scale_k(), s_vram, &sx, &sy);
+     s_rscale_x = sx; s_rscale_y = sy;
+     s_vk.width = vk_scx(s_guest_w); s_vk.height = vk_scy(s_guest_h);
+     VK_LOG("window %dx%d: frame rendered at %ux%u (%s)\n", w, h, s_vk.width, s_vk.height, e);
+@@ -8031,6 +8067,7 @@ static int vk_rescale_target(u32* ow, u32* oh, float* sx, float* sy)
+         if (!s_vk.swapchain || s_vk.no_area || !s_vk.sc_extent.width || !s_vk.sc_extent.height) return -1;
+         rsx_fit_scale((int)s_vk.sc_extent.width, (int)s_vk.sc_extent.height, vk_forced_aspect(), s_guest_w, s_guest_h,
+                       vk_scale_k(), fill, vk_max_dim(), sx, sy);
++        rsx_fit_memory(s_guest_w, s_guest_h, vk_scale_k(), s_vram, sx, sy);
+     } else if (s_scale_k > 0.0f) {
+         *sx = *sy = s_scale_k;
+     } else return -1;

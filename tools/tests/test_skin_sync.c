@@ -33,7 +33,8 @@ static int fails;
 static uint8_t* mem;
 
 static void w32(uint32_t ea, uint32_t v) { for (int i = 0; i < 4; i++) __atomic_store_n(&mem[ea + i], (uint8_t)(v >> (24 - 8 * i)), __ATOMIC_SEQ_CST); }
-static void w16(uint32_t ea, uint16_t v) { __atomic_store_n(&mem[ea], (uint8_t)(v >> 8), __ATOMIC_SEQ_CST); __atomic_store_n(&mem[ea + 1], (uint8_t)v, __ATOMIC_SEQ_CST); }
+/* both bytes in one store, as the job manager's commit is: a slot read half-way (0xFF01) names a ticket past mem */
+static void w16(uint32_t ea, uint16_t v) { __atomic_store_n((uint16_t*)&mem[ea], __builtin_bswap16(v), __ATOMIC_SEQ_CST); }
 #define ROW (HDR + 0x40 + 16 * 3)
 
 /* jm_gfx after a frame: queue 3, one skinning job taken and done, the terminator at ticket 1, every slot free. */

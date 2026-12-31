@@ -227,7 +227,9 @@
         {"label": "75%", "set": {"scale": "75"}},
         {"label": "100%", "set": {"scale": "100"}},
         {"label": "150%", "set": {"scale": "150"}},
-        {"label": "200%", "set": {"scale": "200"}}
+        {"label": "200%", "set": {"scale": "200"}},
+        {"label": "300%", "set": {"scale": "300"}},
+        {"label": "400%", "set": {"scale": "400"}}
       ] },
     {"id": "upscaler", "label": "Upscaling", "group": "Upscaling", "defaults": {"upscaler": "linear"},
       "choices": [
