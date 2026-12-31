@@ -403,8 +403,41 @@ pub fn rmtree(p: &str) {
     }
     let _ = fs::remove_dir_all(p);
 }
+/// os.path.samefile: false when one of them cannot be read.
+pub fn samefile(a: &str, b: &str) -> bool {
+    #[cfg(unix)]
+    let id = |p: &str| {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata(p).ok().map(|m| (m.dev(), m.ino()))
+    };
+    #[cfg(windows)]
+    let id = |p: &str| {
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+        use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+        // no access asked for, so a file in use opens too; the flag also opens a folder
+        let f = File::options().access_mode(0).custom_flags(0x0200_0000).open(p).ok()?;
+        // SAFETY: a plain struct of numbers, filled for an open handle
+        unsafe {
+            let mut i: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
+            (GetFileInformationByHandle(f.as_raw_handle(), &mut i) != 0).then_some((
+                i.dwVolumeSerialNumber,
+                i.nFileIndexHigh,
+                i.nFileIndexLow,
+            ))
+        }
+    };
+    id(a).is_some_and(|x| Some(x) == id(b))
+}
+/// open(p, "w", encoding="utf-8").write(text): the system's line ends.
+pub fn write_text(p: &str, text: &str) -> io::Result<()> {
+    if WINDOWS { fs::write(p, text.replace('\n', "\r\n")) } else { fs::write(p, text) }
+}
 /// shutil.copyfile: the bytes only (fs::copy also carries the mode).
 pub fn copyfile(src: &str, dst: &str) -> io::Result<()> {
+    if samefile(src, dst) {
+        // opening dst for writing would empty src (shutil.SameFileError)
+        return Err(io::Error::other(format!("{} and {} are the same file", repr(src), repr(dst))));
+    }
     let mut a = File::open(src)?;
     let mut b = File::create(dst)?;
     io::copy(&mut a, &mut b).map(|_| ())

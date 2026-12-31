@@ -1,5 +1,8 @@
 //! The few Windows calls the tools make.
 #![cfg(windows)]
+use std::fs::File;
+use std::io;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::System::Registry::*;
 
@@ -50,5 +53,146 @@ pub fn reg_text(hive: HKEY, key: &str, name: &str, view: u32) -> Option<String> 
         out
     }
 }
+/// A number of the registry (REG_DWORD).
+pub fn reg_dword(hive: HKEY, key: &str, name: &str) -> Option<u32> {
+    let (mut v, mut n) = (0u32, 4u32);
+    // SAFETY: v is the 4 bytes n names
+    let rc = unsafe {
+        RegGetValueW(
+            hive,
+            wide(key).as_ptr(),
+            wide(name).as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut v).cast(),
+            &mut n,
+        )
+    };
+    (rc == ERROR_SUCCESS).then_some(v)
+}
 pub const HKCU: HKEY = HKEY_CURRENT_USER;
 pub const HKLM: HKEY = HKEY_LOCAL_MACHINE;
+
+/// A program started by `spawn_only`, in a job that ends it and what it starts when this is dropped or when this
+/// process ends, even by TerminateProcess.
+pub struct OnlyChild {
+    process: OwnedHandle,
+    job: OwnedHandle,
+}
+/// Starts argv without a window, with no input and its output in log, inheriting `also` and nothing else: the handles
+/// it may have are named in the start-up list (PROC_THREAD_ATTRIBUTE_HANDLE_LIST), so an inheritable handle this
+/// process holds, or got from its own parent, stays out. std's Command hands over every inheritable handle.
+pub fn spawn_only(
+    argv: &[String],
+    cwd: &str,
+    env: &crate::proc::Env,
+    log: &File,
+    also: &impl AsRawHandle,
+) -> io::Result<OnlyChild> {
+    use windows_sys::Win32::Foundation::*;
+    use windows_sys::Win32::System::JobObjects::*;
+    use windows_sys::Win32::System::Threading::*;
+    let check = |ok: i32| if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
+    let nul = File::open("NUL")?;
+    let list = [nul.as_raw_handle(), log.as_raw_handle(), also.as_raw_handle()];
+    let mut line = wide(&crate::proc::list2cmdline(argv));
+    let mut block: Vec<u16> = env.0.iter().flat_map(|(k, v)| wide(&format!("{k}={v}"))).collect();
+    block.extend([0, 0]);
+    let cwd = wide(cwd);
+    // SAFETY: every pointer below is to a value that lives until CreateProcessW returned; the attribute list is as long
+    // as InitializeProcThreadAttributeList asked for and is deleted once
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        check(i32::from(!job.is_null()))?;
+        let job = OwnedHandle::from_raw_handle(job);
+        let mut limit: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        check(SetInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectExtendedLimitInformation,
+            (&raw const limit).cast(),
+            size_of_val(&limit) as u32,
+        ))?;
+        let mut n = 0;
+        InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut n);
+        let mut attributes = vec![0usize; n.div_ceil(size_of::<usize>())];
+        let attributes: LPPROC_THREAD_ATTRIBUTE_LIST = attributes.as_mut_ptr().cast();
+        check(InitializeProcThreadAttributeList(attributes, 1, 0, &mut n))?;
+        let mut si: STARTUPINFOEXW = std::mem::zeroed();
+        si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
+        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdInput = list[0];
+        si.StartupInfo.hStdOutput = list[1];
+        si.StartupInfo.hStdError = list[1];
+        si.lpAttributeList = attributes;
+        let mut pi: PROCESS_INFORMATION = std::mem::zeroed();
+        let started = check(UpdateProcThreadAttribute(
+            attributes,
+            0,
+            PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+            list.as_ptr().cast(),
+            size_of_val(&list),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+        ))
+        // the list only takes handles that may be inherited; the caller closes them right after this
+        .and_then(|_| {
+            list.iter().try_for_each(|h| check(SetHandleInformation(*h, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)))
+        })
+        .and_then(|_| {
+            check(CreateProcessW(
+                std::ptr::null(),
+                line.as_mut_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1,
+                // suspended until it is in the job, so that nothing it starts can be outside
+                CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+                block.as_ptr().cast(),
+                cwd.as_ptr(),
+                &si.StartupInfo,
+                &mut pi,
+            ))
+        });
+        DeleteProcThreadAttributeList(attributes);
+        started?;
+        let (process, thread) = (OwnedHandle::from_raw_handle(pi.hProcess), OwnedHandle::from_raw_handle(pi.hThread));
+        let child = OnlyChild { process, job };
+        if AssignProcessToJobObject(child.job.as_raw_handle(), pi.hProcess) == 0
+            || ResumeThread(thread.as_raw_handle()) == u32::MAX
+        {
+            let e = io::Error::last_os_error();
+            TerminateProcess(pi.hProcess, 1);
+            return Err(e);
+        }
+        Ok(child)
+    }
+}
+impl OnlyChild {
+    /// The exit code, None while it runs.
+    pub fn poll(&mut self) -> io::Result<Option<i32>> {
+        use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+        let h = self.process.as_raw_handle();
+        // SAFETY: an open process handle
+        unsafe {
+            let mut rc = 0u32;
+            if WaitForSingleObject(h, 0) != 0 {
+                return Ok(None);
+            }
+            if GetExitCodeProcess(h, &mut rc) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Some(rc as i32))
+        }
+    }
+    /// Ends it and everything in its job; its exit code.
+    pub fn kill(&mut self) -> Option<i32> {
+        use windows_sys::Win32::System::{JobObjects::TerminateJobObject, Threading::WaitForSingleObject};
+        // SAFETY: open handles
+        unsafe {
+            TerminateJobObject(self.job.as_raw_handle(), 1);
+            WaitForSingleObject(self.process.as_raw_handle(), 10_000);
+        }
+        self.poll().ok().flatten()
+    }
+}

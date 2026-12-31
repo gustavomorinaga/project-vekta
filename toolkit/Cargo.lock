@@ -664,6 +664,7 @@ dependencies = [
  "libc",
  "lzma-rust2",
  "regex-lite",
+ "rustls",
  "rustls-native-certs",
  "serde_json",
  "sha2",
