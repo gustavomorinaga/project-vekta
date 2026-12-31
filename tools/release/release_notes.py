@@ -6,7 +6,7 @@
 
 After Project Pyrrhus's and Project Helghast's tools/release/release_notes.py (undecuple, MIT), with this project's
 wording and assets:
-  Project Vekta X.Y.Z, a pre-release: playable from start to end, see docs/RELEASE-CRITERIA.md.
+  Project Vekta X.Y.Z, a release ("a pre-release" up to 0.8.2): playable from start to end, see docs/RELEASE-CRITERIA.md.
   How to install: <a link to docs/INSTALL.md, then the fixed paragraph below>   (after 0.4.0: here, before the lists)
   New in X.Y.Z: <the entry's Added/Changed/... items, one bullet each>
   Fixed: <its fixes>                       (part of the list above for the first published release, which also
@@ -198,7 +198,7 @@ def notes(version, entry, first=False):
     blob = f"{REPO}/blob/v{version}"
     new = [sentence(t, blob) for s, t in entry["items"] if s in NEW_SECTIONS or not s]
     fixed = [sentence(t, blob) for s, t in entry["items"] if s == "Fixed"]
-    kind = "a pre-release" if version.split(".")[0] == "0" else "a release"
+    kind = "a " + release_version.kind(version)
     bullets = lambda items: "\n".join(f"- {t}" for t in items)  # noqa: E731
     if first:
         lists = [f"New in {version}:\n{bullets(new + fixed)}"]

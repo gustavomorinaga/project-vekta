@@ -32,6 +32,11 @@ def key(v):
     return tuple(int(x) for x in v.split("."))
 
 
+def kind(v):
+    """How GitHub shows a version, and its CHANGELOG heading: "pre-release" up to 0.8.2, "release" from 0.9.0."""
+    return "pre-release" if key(v) < (0, 9, 0) else "release"
+
+
 def read(repo=REPO):
     """VERSION, or raises ValueError with the reason."""
     try:
