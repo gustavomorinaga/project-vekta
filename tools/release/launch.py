@@ -238,6 +238,9 @@ def plan(root, environ=None, fullscreen=False, data_step=False):
         e[k] = v
     if fullscreen or e.get("KZ_FULLSCREEN") == "1":
         e["PS3RECOMP_VK_DISPLAY"] = "borderless"
+    lib = os.path.join(os.path.dirname(os.path.abspath(exe)), "lib")
+    if not kzbuild.WINDOWS and os.path.isdir(lib):   # the pinned build's FFmpeg, for the movies, as tools/play.sh (#337)
+        e["LD_LIBRARY_PATH"] = lib + (os.pathsep + e["LD_LIBRARY_PATH"] if e.get("LD_LIBRARY_PATH") else "")
     log = os.path.join(w, "play.log")
     e.setdefault("KZ_CRASH_DIR", os.path.join(w, "crash"))   # the game's crash and hang reports
     e.setdefault("KZ_STARTED_BY", started_by(root, e))

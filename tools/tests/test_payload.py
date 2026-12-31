@@ -340,6 +340,14 @@ with tempfile.TemporaryDirectory() as tmp:
     check(argv == [str(exe), str(u / "EBOOT.elf")] and cwd == str(w / "vfs"), f"the build runs from vfs: {argv}")
     check(launch.run(argv, cwd, e, log, poll=0.05) == 0, "the game's exit code comes back")
     check("PS3_VFS_ROOT" not in e, "from the run folder the game needs no PS3_VFS_ROOT")
+    # The pinned build keeps FFmpeg in lib/ beside it: without that folder on the library path no movie plays (#337)
+    old = dict(env, LD_LIBRARY_PATH="/old")
+    check(launch.plan(str(root), old)[2]["LD_LIBRARY_PATH"] == "/old", "no lib/ beside the build: the path stays")
+    lib = w / "build" / "lib"
+    lib.mkdir()
+    check(launch.plan(str(root), old)[2]["LD_LIBRARY_PATH"] == f"{lib}:/old", "lib/ beside the build goes first")
+    env.pop("LD_LIBRARY_PATH", None)
+    check(launch.plan(str(root), env)[2]["LD_LIBRARY_PATH"] == str(lib), "and alone when nothing was set")
     (root / launch.INSTALL_INI).write_text("[install]\nportable=0\n")
     _, cwd2, e2, _ = launch.plan(str(root), dict(env, APPDATA=str(tmp / "appdata")))
     check(cwd2 == str(tmp / "appdata" / "Project Vekta") and e2.get("PS3_VFS_ROOT") == str(w / "vfs").replace("\\", "/"),

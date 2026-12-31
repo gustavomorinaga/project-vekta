@@ -8,6 +8,9 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 ## [Unreleased]
 
 ### Fixed
+- Linux and the Steam Deck: the movies play again when the game is started with `project-vekta`, a launcher or the menu
+  entry (#337). The program did not find the FFmpeg that comes in the folder, so the logos, the opening movie, the main
+  menu's background and the level movies were black, unless your system had the same FFmpeg version.
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
   they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.
