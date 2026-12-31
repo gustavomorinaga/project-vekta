@@ -78,6 +78,7 @@ tools/tests/test_lua_states.sh
 tools/tests/test_debug_give.sh
 tools/tests/test_debug_god.sh
 tools/tests/test_debug_switches.sh
+tools/tests/test_cheats.sh
 tools/tests/test_intro_skip.sh
 tools/tests/test_movie_sync.sh
 tools/tests/test_movie_uv.sh

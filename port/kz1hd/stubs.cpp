@@ -13,6 +13,7 @@
 
 #include "ppu_recomp.h"
 #include "spu_context.h"
+#include "cheats.h"       /* kz_cheats_register */
 #include "trophies.h"     /* kz_trophies_register */
 #include "save_damaged.h"  /* a damaged PROFILE.SAV is moved aside */
 #include "debug_switches.h"   /* kz_switch_on: the same "on" as the trophy block */
@@ -20,7 +21,6 @@
 extern "C" {
 void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
 }
-static void level_unlocked(ppu_context* ctx) { ctx->gpr[3] = 1; }
 static void not_submission(ppu_context* ctx) { ctx->gpr[3] = 0; }
 
 /* func_0002BBEC(button r3, save job r4): the answer to the save thread's dialogs. When the game asked whether to load a
@@ -110,8 +110,8 @@ extern "C" void ps3_load_prx_modules(void)
     setenv("PS3_SPURS_WANTED", "2", 0);
     /* KZ_UNLOCK_LEVELS=1 (testing): every level selectable. The chapter
      * select asks IsLevelUnlocked (func_00298578) through its script binding,
-     * an indirect call, which this replaces. */
-    if (kz_switch_on(getenv("KZ_UNLOCK_LEVELS"))) ppu_register_function(KZ_GA(0x00298578), level_unlocked);
+     * an indirect call, which cheats.cpp replaces (the Cheats page's All Levels too). */
+    kz_cheats_register();
     /* KZ_DEBUG_MENU=1 (testing): the pause menu's own Debug Options (God
      * Mode, Victory Status, Hit Info, the lock and spread circles), which it
      * offers when the build is not a submission one. IsSubmission's script

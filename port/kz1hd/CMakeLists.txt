@@ -247,8 +247,8 @@ file(GLOB KZ_NATIVE_PPU CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/native_pp
 set_source_files_properties(${KZ_NATIVE_PPU} PROPERTIES COMPILE_OPTIONS "-O2")
 # glyphs.cpp embeds the Controls screen's pad pictures (pads/, #embed).
 set_source_files_properties(glyphs.cpp PROPERTIES COMPILE_OPTIONS "-Wno-c23-extensions")
-# trophies.cpp alone needs sceNpTrophy.h: a target-wide include directory would rebuild every lifted TU.
-set_source_files_properties(trophies.cpp PROPERTIES INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/network")
+# trophies.cpp and cheats.cpp alone need sceNpTrophy.h: a target-wide include directory would rebuild every lifted TU.
+set_source_files_properties(trophies.cpp cheats.cpp PROPERTIES INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/network")
 # pcoptions.cpp: cellSysutil.h, for the menus' language changed on its page (patch 5004).
 set_source_files_properties(pcoptions.cpp PROPERTIES INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/system")
 # trophy_notice.cpp: the notice (stb_truetype and stb_image as ps3recomp compiles them, minimp3 as native/flashmp3.c
@@ -283,6 +283,7 @@ add_executable(${PROJECT_NAME}
     flash_view.cpp  # PS2 Style muzzle flashes and glows
     route.cpp
     trophies.cpp    # the HLE's unlock notices, queued for the frame loop (docs/dev/trophies.md)
+    cheats.cpp      # the Cheats page
     trophy_notice.cpp   # the notice on screen and its sound
     rl_bridge.cpp   # the trophies reported to RecompLauncher (Recomp Achievements)
     glyphs.cpp
