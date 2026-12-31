@@ -21,6 +21,17 @@ pub fn message_box(text: &str, flags: u32) -> i32 {
 pub fn drive_type(drive: &str) -> u32 {
     unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(wide(&format!("{drive}\\")).as_ptr()) }
 }
+/// The serial number of the volume a file or folder is on (os.stat(p).st_dev).
+pub fn volume_serial(p: &str) -> Option<u32> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::*;
+    // access 0 and FILE_FLAG_BACKUP_SEMANTICS: a folder opens too, and nothing is read
+    let f = std::fs::File::options().access_mode(0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(p).ok()?;
+    unsafe {
+        let mut i: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
+        (GetFileInformationByHandle(f.as_raw_handle(), &mut i) != 0).then_some(i.dwVolumeSerialNumber)
+    }
+}
 /// GetLogicalDrives: one bit for each letter.
 pub fn drives() -> u32 {
     unsafe { windows_sys::Win32::Storage::FileSystem::GetLogicalDrives() }
