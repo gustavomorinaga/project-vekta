@@ -365,7 +365,9 @@ CASES = [
     Case("env, a venv", "kzbuild", S, ["env"], venv, BASE, systems=LINUX),
     Case("no step", "kzbuild", S, [], compare=("rc",)),
     Case("a wrong option", "kzbuild", S, ["lift", "--win"], compare=("rc",)),
-    Case("patch, no submodule", "kzbuild", S, ["patch"], env=BASE),
+    # only where the submodule is not checked out: with it the Python patches the whole of ps3recomp
+    Case("patch, no submodule", "kzbuild", S, ["patch"], env=BASE,
+         systems=() if os.path.isdir(os.path.join(REPO, "third_party", "ps3recomp", "tools")) else ("linux", "windows")),
     patch_case("patch, nothing to do", patched()),
     patch_case("patch, a patch outside the series", patched(new_patch="x")),
     lift_case("lift, no lifters", {"PS3RECOMP_DIR": "{box}/none"}),

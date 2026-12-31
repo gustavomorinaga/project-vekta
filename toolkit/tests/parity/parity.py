@@ -108,10 +108,13 @@ def run_one(case, rust, wine, top):
     env = {"PATH": "/usr/bin:/bin", "HOME": home, "LANG": "C.UTF-8", "TZ": "UTC-3", "PYTHONDONTWRITEBYTECODE": "1",
            "VEKTA_ROOT": win(REPO), "TMPDIR": os.path.join(top, "tmp")}
     if wine:
-        env.update(WINEPREFIX=os.environ.get("WINEPREFIX", "/home/user/wine64"), WINEDEBUG="-all", PYTHONUTF8="1",
+        # Wine 9 aborts at start when TMPDIR is set; the menu builder would write into HOME (the box)
+        tmp = env.pop("TMPDIR")
+        env.update(TEMP=win(tmp), TMP=win(tmp), HOME=os.path.expanduser("~"),
+                   WINEDLLOVERRIDES="winemenubuilder.exe=d", WINEPREFIX=os.environ.get("WINEPREFIX", "/home/user/wine64"), WINEDEBUG="-all", PYTHONUTF8="1",
                    USERPROFILE=win(home))
         argv = [WINE] + argv
-    os.makedirs(env["TMPDIR"], exist_ok=True)
+    os.makedirs(os.path.join(top, "tmp"), exist_ok=True)
     env.update({k: fill(v) for k, v in case.env.items()})
     r = subprocess.run(argv, cwd=box, env=env, input=case.stdin.encode(), capture_output=True, timeout=case.timeout)
     text = lambda b: case.norm(b.decode("utf-8", "replace").replace("\r\n", "\n"))  # noqa: E731
@@ -124,6 +127,12 @@ def check(case, wine):
             a, b = run_one(case, False, wine, top), run_one(case, True, wine, top)
         except subprocess.TimeoutExpired as e:
             return [f"timeout: {e.cmd}"]
+    # two programs that never ran are the same too: a signal, or Wine's own failure, is no result
+    for g, who in ((a, "python"), (b, "rust")):
+        if g.rc < 0 or g.rc == 134 or "free(): invalid" in g.err or "could not load kernel32" in g.err:
+            return [f"{who} did not run: exit {g.rc}: {g.err[:200]}"]
+        if "not yet implemented" in g.err or "panicked at" in g.err:
+            return [f"{who} panicked: {g.err[:300]}"]
     bad = []
     for what in case.compare:
         x, y = getattr(a, what), getattr(b, what)

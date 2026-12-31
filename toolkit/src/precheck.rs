@@ -233,7 +233,7 @@ impl Facts for Pc {
     }
     fn github(&self) -> Option<String> {
         let who = [("User-Agent", "project-vekta-precheck")];
-        crate::https_open::urlopen(GITHUB_URL, &who, GITHUB_TIMEOUT).err().map(|e| e.name.to_string())
+        crate::https_open::head(GITHUB_URL, &who, GITHUB_TIMEOUT).err().map(|e| e.name.to_string())
     }
     fn python_version(&self) -> Option<Vec<u32>> {
         let py = self.env.get("KZ_PY").filter(|p| !p.is_empty()).unwrap_or("python3");

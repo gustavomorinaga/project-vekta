@@ -5,6 +5,8 @@ use crate::proc::Env;
 pub const DLSS_LICENSE_URL: &str = "";
 /// JOB_MEMORY: bytes for each compile job.
 pub const JOB_MEMORY: u64 = 3 << 29;
+/// JOB_RESERVE: bytes left for the rest of the PC.
+pub const JOB_RESERVE: u64 = 4 << 30;
 /// STEPS: (name, label) in order.
 pub const STEPS: [(&str, &str); 0] = [];
 pub fn available_ram() -> Option<u64> {

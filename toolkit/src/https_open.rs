@@ -42,7 +42,12 @@ impl std::fmt::Debug for Response {
 /// timeout: for the connection and for each read, as a socket timeout.
 pub fn urlopen(url: &str, headers: &[(&str, &str)], timeout: Duration) -> Res<Response> {
     let env = Env::os();
-    open(url, headers, timeout, &|s, h| proxy_for(s, h, &env, &system_proxy), &system_roots)
+    open(false, url, headers, timeout, &|s, h| proxy_for(s, h, &env, &system_proxy), &system_roots)
+}
+/// urlopen of a HEAD request: whether the server answers, nothing of the page (docs/PRIVACY.md).
+pub fn head(url: &str, headers: &[(&str, &str)], timeout: Duration) -> Res<()> {
+    let env = Env::os();
+    open(true, url, headers, timeout, &|s, h| proxy_for(s, h, &env, &system_proxy), &system_roots).map(|_| ())
 }
 type ProxyFor<'a> = &'a dyn Fn(&str, &str) -> Option<String>;
 type Roots<'a> = &'a dyn Fn() -> Vec<Certificate<'static>>;
@@ -51,10 +56,17 @@ fn system_roots() -> Vec<Certificate<'static>> {
     // an unreadable certificate in the store does not cost the others
     rustls_native_certs::load_native_certs().certs.iter().map(|c| Certificate::from_der(c).to_owned()).collect()
 }
-fn open(url: &str, headers: &[(&str, &str)], timeout: Duration, proxy: ProxyFor, native: Roots) -> Res<Response> {
+fn open(
+    head: bool,
+    url: &str,
+    headers: &[(&str, &str)],
+    timeout: Duration,
+    proxy: ProxyFor,
+    native: Roots,
+) -> Res<Response> {
     let mut url = url.to_string();
     for _ in 0..=REDIRECTS {
-        let r = one(&url, headers, timeout, proxy, native)?;
+        let r = one(head, &url, headers, timeout, proxy, native)?;
         let status = r.status().as_u16();
         if matches!(status, 301 | 302 | 303 | 307 | 308)
             && let Some(to) = r.headers().get("location")
@@ -78,6 +90,7 @@ fn open(url: &str, headers: &[(&str, &str)], timeout: Duration, proxy: ProxyFor,
 /// One request, no redirect followed. A server whose certificate does not lead to a Mozilla root gets a second,
 /// equally full check against the system's roots, read only then (reading Windows' store takes a while).
 fn one(
+    head: bool,
     url: &str,
     headers: &[(&str, &str)],
     timeout: Duration,
@@ -106,7 +119,7 @@ fn one(
             .accept_encoding("identity")
             .build()
             .new_agent();
-        let mut r = agent.get(url);
+        let mut r = if head { agent.head(url) } else { agent.get(url) };
         for (k, v) in headers {
             r = r.header(*k, *v);
         }
@@ -445,7 +458,7 @@ mod tests {
         let get = |host: &str, file: &str, names: &[&str]| {
             let url = format!("https://{host}:{port}/{file}");
             let certs = || names.iter().map(|n| root(n)).collect();
-            open(&url, &[("User-Agent", "t")], Duration::from_secs(10), &|_, _| None, &certs)
+            open(false, &url, &[("User-Agent", "t")], Duration::from_secs(10), &|_, _| None, &certs)
         };
         // the bug: the expired copy of Root X2 among the roots
         for roots in [&["RootX1"][..], &["X2-old", "RootX1"], &["RootX1", "X2-old"], &["X2-old"]] {
