@@ -243,8 +243,9 @@ static void ini_save(void)
  *   aim        = toggle | hold   (ENHANCEMENT: hold aims while the button is down, both players; toggle: the game's,
  *                             a press aims and the next one stops. aim_hold.h, applied at once. Crouching has the
  *                             same choice in the game itself, kept in its profile)
- *   sprint     = hold | toggle   (ENHANCEMENT: toggle sprints after one press, until the next one, a stop or an
- *                             exhausted player, both players; hold: the game's. sprint_toggle.h, applied at once)
+ *   sprint     = hold | toggle   (ENHANCEMENT: toggle sprints after one press, until the next one, a stop, a
+ *                             weapon change or an exhausted player, both players; hold: the game's.
+ *                             sprint_toggle.h, applied at once)
  *   trophy_notices = on | off   (ENHANCEMENT: the card shown when a trophy unlocks, trophy_notice.cpp;
  *                             applied at once)
  *   trophy_sound   = on | off   (its sound; greyed out while trophy_notices is off; applied at once)
@@ -489,6 +490,8 @@ static long long s_last_play_ms;   /* the last player tick: the mouse looks whil
 static constexpr long long kMenuMouseMs = 150;   /* without one for longer, the mouse is the menus' (menu_mouse) */
 static long long s_resumed_ms = -1000;   /* the tick that ended such a gap: a pause, a cutscene, a load, a hitch */
 
+static struct sprint_toggle s_sprint[4];   /* each player's, for sprint = toggle */
+
 /* The number keys (weapon_keys.h), after the game's own controller tick; `fresh` = the tick before this one was just
  * now (a press made while no tick ran, in a cutscene or a load, is dropped). Off while a route records or replays:
  * routes hold the pad and the mouse, not these keys. */
@@ -496,7 +499,9 @@ static void weapon_keys(uint32_t obj, bool fresh)
 {
     const unsigned keys = pad_actions_take();
     static const bool route = getenv("KZ_ROUTE_REC") || getenv("KZ_ROUTE_PLAY");
-    if (!keys || !fresh || route) return;
+    static int kept = -1;   /* the key that waits for the end of a toggled run */
+    if (!fresh || route) kept = -1;
+    if ((!keys && kept < 0) || !fresh || route) return;
     const uint32_t player = rd32(obj + 0x18), actor = player ? rd32(player + 0x31C) : 0;
     if (!actor) return;
     const int count = (int)rd32(actor + 0x194), in_hand = (int)rd32(actor + 0x1AC);
@@ -505,14 +510,17 @@ static void weapon_keys(uint32_t obj, bool fresh)
         const uint32_t res = rd32(rd32(rd32(actor + 0x19C)) + 0xC);
         grenade = rd32(res + 0x14) != 0 && rd32(rd32(rd32(res + 0x1C)) + 0x14) == 0xD;
     }
-    for (int slot = 0; slot < 3; slot++) {
-        if (!(keys >> slot & 1)) continue;
-        const int i = weapon_key_index(slot, count, grenade, in_hand, rd32(actor + 0x248), rd32(actor + 0x45C));
-        if (i >= 0) wr32(obj + 0x58, (uint32_t)i);
-        if (g_look_log) fprintf(stderr, "[kz-weapon] key %d: weapon %d in hand of %d%s -> %d\n", slot + 1, in_hand, count,
-                                grenade ? " (0 = grenade)" : "", i);
-        break;
+    const int slot = keys & 1 ? 0 : keys & 2 ? 1 : keys & 4 ? 2 : -1, key = slot < 0 ? kept : slot;
+    sprint_toggle* const run = s_sprint_toggle ? &s_sprint[0] : nullptr;   /* the keys are player 1's */
+    const int was = run && run->on;
+    const int i = weapon_key_step(run, &kept, slot, count, grenade, in_hand, rd32(actor + 0x248), rd32(actor + 0x45C));
+    if (was && !run->on) {
+        vm_base[obj + 0x64] = 0;
+        if (g_look_log) fprintf(stderr, "[kz-sprint] player 1: stop\n");
     }
+    if (i >= 0) wr32(obj + 0x58, (uint32_t)i);
+    if (g_look_log) fprintf(stderr, "[kz-weapon] key %d: weapon %d in hand of %d%s -> %d%s\n", key + 1, in_hand, count,
+                            grenade ? " (0 = grenade)" : "", i, kept >= 0 ? " (waits for the end of the sprint)" : "");
 }
 
 /* The type of the weapon in hand, by its first function (func_001F6EB8, +8, +0x14); 0 = none. */
@@ -529,7 +537,6 @@ static int weapon_type(uint32_t actor)
 static void controller_tick(ppu_context* ctx, uint32_t obj)
 {
     static int logged[4];
-    static struct sprint_toggle sprint[4];
     const uint32_t index = rd32(obj + 0x1C);
     if ((!s_aim_hold && !s_sprint_toggle) || index > 3) { func_00291FA8(ctx); return; }
     if (s_aim_hold) vm_base[obj + 0x5C] = AIM_UNREAD;
@@ -550,17 +557,21 @@ static void controller_tick(ppu_context* ctx, uint32_t obj)
         seen.button = vm_base[obj + 0x65] == SPRINT_UNREAD ? vm_base[obj + 0x64] : SPRINT_UNREAD;
         seen.moving = actor && vm_base[obj + 0x2C];
         seen.forward = rdf(obj + 0x30);
-        seen.other = pressed(0x48) || pressed(0x4A) || pressed(0x4C) || pressed(0x52) || (down && !zoom[index]);
+        seen.other = pressed(0x48) || pressed(0x4A) || pressed(0x4C) || pressed(0x52) || pressed(0xEA) ||
+                     (down && !zoom[index]);
         if (actor) {
             seen.stance = rd32(actor + 0x45C) ? 0 : (int)rd32(actor + 0x354);   /* 0: on a ladder or a mounted gun */
             seen.run = rd32(player + 0x30) >> 2 & 1;
             seen.stamina = rdf(player + 0x30C);
         }
         zoom[index] = down;
-        const int was = sprint[index].on;
-        vm_base[obj + 0x64] = (uint8_t)sprint_step(&sprint[index], seen);
+        const int was = s_sprint[index].on;
+        const bool refused = actor && (rd32(actor + 0x248) & 0x4);
+        if (sprint_change(&s_sprint[index], vm_base[obj + 0xEA], vm_base[obj + 0xEB], refused, seen.dt))
+            vm_base[obj + 0xEA] = 1;   /* the next tick's "before": the button let go once more */
+        vm_base[obj + 0x64] = (uint8_t)sprint_step(&s_sprint[index], seen);
         vm_base[obj + 0x65] = (uint8_t)was;
-        if (g_look_log && was != sprint[index].on)
+        if (g_look_log && was != s_sprint[index].on)
             fprintf(stderr, "[kz-sprint] player %u: %s\n", index + 1, was ? "stop" : "sprint");
     }
     if (!s_aim_hold) return;
