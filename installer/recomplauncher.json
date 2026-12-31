@@ -309,6 +309,19 @@
         {"label": "Italian (European edition)", "set": {"subtitle_language": "it"}},
         {"label": "Dutch (European edition)", "set": {"subtitle_language": "nl"}}
       ] },
+    {"id": "subtitle_size", "label": "Subtitle Size", "help": "Speech, radio and movies. Original is the PS3's.", "group": "Sound and language", "defaults": {"subtitle_size": "1"},
+      "choices": [
+        {"label": "Original", "set": {"subtitle_size": "1"}},
+        {"label": "1.25x", "set": {"subtitle_size": "1.25"}},
+        {"label": "1.5x", "set": {"subtitle_size": "1.5"}},
+        {"label": "2x", "set": {"subtitle_size": "2"}},
+        {"label": "2.5x", "set": {"subtitle_size": "2.5"}}
+      ] },
+    {"id": "subtitle_background", "label": "Subtitle Background", "help": "A dark box behind the subtitles.", "group": "Sound and language", "defaults": {"subtitle_background": "off"},
+      "choices": [
+        {"label": "Off", "set": {"subtitle_background": "off"}},
+        {"label": "On", "set": {"subtitle_background": "on"}}
+      ] },
     {"id": "intro", "label": "Opening Movie", "help": "Off, No Logos also skips the health notice and the logos at start.", "group": "Sound and language", "defaults": {"intro": "on"},
       "choices": [
         {"label": "On", "set": {"intro": "on"}},

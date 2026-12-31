@@ -68,6 +68,8 @@ are off by default; display and input improvements may be on.
 | Menu language: system, or one your copy has | system | `language`; system follows the PC's language; English (US, UK), French, Spanish, and German, Italian and Dutch in the European edition |
 | Voice language: same as the menus, or one your copy has | same as the menus | `voice_language`; speech in the levels and the movies |
 | Subtitle language: same as the voices, or one your copy has | same as the voices | `subtitle_language`; levels, radio messages and movies |
+| Subtitle size: the game's, 1.25x, 1.5x, 2x or 2.5x | the game's | `subtitle_size`; speech and radio in the levels, and movies; not the menus, the HUD, the tutorials or the objectives (`port/kz1hd/native_ppu/subtitle_size.h`); Linux, 2026-12-31: Level 1 and its movie at the game's size, 1.5x and 2.5x, Level 1 at 4:3, and a two-player match at 2.5x |
+| A dark background behind the subtitles | off | `subtitle_background`; the same texts and the same runs as the subtitle size |
 | Effects Style | PS3 Style | Sets Foliage, Muzzle Flash, Eye and Lamp Glow and Reflections together, to PS3 or PS2 Style; Custom when they differ. Muzzle Flash and Eye and Lamp Glow follow at the next start. |
 | Foliage | PS3 Style | `foliage = ps2`: distant bushes keep their leaves, as on the PS2; applies at once (ps3recomp patch 2121; Level 1 and Level 3's park, 2026-12-22) |
 | Muzzle Flash | PS3 Style | `muzzle_flash = ps2` makes the PS2 game's flashes from the HD data, in memory, gives tracers their 30 Hz length at any rate, and brings back the sparks of bullets on barbed wire. See [BUILDING.md](BUILDING.md) for the weapons it covers. |

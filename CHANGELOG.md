@@ -7,6 +7,12 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Subtitle Size, on the PC page and in the launchers: Original (default), 1.25x, 1.5x, 2x or 2.5x, for speech and radio
+  in the levels and for the movies (`subtitle_size` in `kz1hd_pc.ini`). The PS3 version draws its subtitles smaller than
+  the PS2 game did: on a screen of the same height, 1.25x is the closest to the PS2 in the levels. Asked for in #238.
+- Subtitle Background, on the same page: a dark box behind the subtitles, off by default (`subtitle_background`). Both
+  apply at once. Menus, the HUD, the tutorials and the objectives keep their size.
 ### Changed
 - Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It
   was only a warning, and the game then did not start after the build.

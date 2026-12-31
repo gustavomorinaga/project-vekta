@@ -60,6 +60,8 @@ inline constexpr const char* kUiText[][kUiCols] = {
     { "Same as Voices" },
     { "Voice Language" },
     { "Subtitle Language" },
+    { "Subtitle Size" },
+    { "Subtitle Background" },
     { "Opening Movie" },
     { "Off, No Logos" },
     { "Trophy Notices" },

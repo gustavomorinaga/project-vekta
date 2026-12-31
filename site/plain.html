@@ -101,9 +101,9 @@
 </section>
 <section id="status" class="sec" aria-labelledby="h-status">
 <h2 id="h-status">Status</h2>
-<p class="lede">Status: Playable. 19 game features and 36 PC features, from the project&#x27;s records.</p>
+<p class="lede">Status: Playable. 19 game features and 38 PC features, from the project&#x27;s records.</p>
 <h3>Status: Playable</h3>
-<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 36 PC features</p>
+<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 38 PC features</p>
 <p>The same data as <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/FEATURES.md">FEATURES.md</a>, where every row has its evidence. <em>Works</em> is claimed only with a recorded result, on the maintainer's machine (Linux x64, RTX 3070 Ti) unless a row says otherwise.</p>
 <ul class="portal">
 <li class="row"><span class="thumb tb-ok" aria-hidden="true">OK</span><div class="rt"><b>Boot and menus</b><span class="blurb">every run since 2026-10-14</span></div><div class="stats"><span class="st st-ok">Works</span></div></li>
@@ -217,8 +217,8 @@
 </tbody></table></div>
 </details>
 <h4>What the port adds</h4>
-<p>36 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
-<details><summary>All 36 PC features</summary>
+<p>38 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
+<details><summary>All 38 PC features</summary>
 <div class="tw"><table role="table">
 <caption class="vh">The PC features</caption>
 <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Feature</th><th role="columnheader" scope="col">Default</th><th role="columnheader" scope="col">Where it is set</th></tr></thead>
@@ -247,6 +247,8 @@
 <tr role="row"><th role="rowheader" scope="row">Menu language: system, or one your copy has</th><td role="cell" data-label="Default">system</td><td role="cell" data-label="Where it is set"><code>language</code>; system follows the PC&#x27;s language; English (US, UK), French, Spanish, and German, Italian and Dutch in the European edition</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Voice language: same as the menus, or one your copy has</th><td role="cell" data-label="Default">same as the menus</td><td role="cell" data-label="Where it is set"><code>voice_language</code>; speech in the levels and the movies</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Subtitle language: same as the voices, or one your copy has</th><td role="cell" data-label="Default">same as the voices</td><td role="cell" data-label="Where it is set"><code>subtitle_language</code>; levels, radio messages and movies</td></tr>
+<tr role="row"><th role="rowheader" scope="row">Subtitle size: the game&#x27;s, 1.25x, 1.5x, 2x or 2.5x</th><td role="cell" data-label="Default">the game&#x27;s</td><td role="cell" data-label="Where it is set"><code>subtitle_size</code>; speech and radio in the levels, and movies; not the menus, the HUD, the tutorials or the objectives (<code>port/kz1hd/native_ppu/subtitle_size.h</code>); Linux, 2026-12-31: Level 1 and its movie at the game&#x27;s size, 1.5x and 2.5x, Level 1 at 4:3, and a two-player match at 2.5x</td></tr>
+<tr role="row"><th role="rowheader" scope="row">A dark background behind the subtitles</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>subtitle_background</code>; the same texts and the same runs as the subtitle size</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Effects Style</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set">Sets Foliage, Muzzle Flash, Eye and Lamp Glow and Reflections together, to PS3 or PS2 Style; Custom when they differ. Muzzle Flash and Eye and Lamp Glow follow at the next start.</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Foliage</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set"><code>foliage = ps2</code>: distant bushes keep their leaves, as on the PS2; applies at once (ps3recomp patch 2121; Level 1 and Level 3&#x27;s park, 2026-12-22)</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Muzzle Flash</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set"><code>muzzle_flash = ps2</code> makes the PS2 game&#x27;s flashes from the HD data, in memory, gives tracers their 30 Hz length at any rate, and brings back the sparks of bullets on barbed wire. See <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/BUILDING.md">BUILDING.md</a> for the weapons it covers.</td></tr>
@@ -282,16 +284,16 @@
 <h3>Unreleased</h3>
 <p class="meta">not released yet</p>
 <ul class="rlist">
+<li><span class="kind">Added</span>Subtitle Size, on the PC page and in the launchers: Original (default), 1.25x, 1.5x, 2x or 2.5x, for speech and radio in the levels and for the movies (<code>subtitle_size</code> in <code>kz1hd_pc.ini</code>). The PS3 version draws its subtitles smaller than the PS2 game did: on a screen of the same height, 1.25x is the closest to the PS2 in the levels. Asked for in #238.</li>
+<li><span class="kind">Added</span>Subtitle Background, on the same page: a dark box behind the subtitles, off by default (<code>subtitle_background</code>). Both apply at once. Menus, the HUD, the tutorials and the objectives keep their size.</li>
 <li><span class="kind">Changed</span>Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It was only a warning, and the game then did not start after the build.</li>
 <li><span class="kind">Changed</span>Linux: the install&#x27;s file and folder windows open in the folder where you picked last time (kept in <code>work/last-folder</code>), not always in your home folder.</li>
 <li><span class="kind">Fixed</span>Linux and the Steam Deck: the movies play again when the game is started with <code>project-vekta</code>, a launcher or the menu entry (#337). The program did not find the FFmpeg that comes in the folder, so the logos, the opening movie, the main menu&#x27;s background and the level movies were black, unless your system had the same FFmpeg version.</li>
 <li><span class="kind">Fixed</span>Linux: the game starts on systems whose SDL2 is older than 2.24, such as Ubuntu 22.04. It stopped at once there with &quot;symbol lookup error ... SDL_JoystickAttachVirtualEx&quot;, and the install stopped at &quot;Preparing the game&#x27;s data&quot; (patch 4027).</li>
 <li><span class="kind">Fixed</span>Linux: the install works again on Python 3.10 and 3.11, for example on Ubuntu 22.04 and Debian 12. In 0.9.0 it stopped at the first step with &quot;your copy cannot be used ... SyntaxError&quot;, whatever the copy: one line needed Python 3.12.</li>
 <li><span class="kind">Fixed</span>The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used and hides after 3 seconds without it, or as soon as a controller is used (patch 2125; <code>PS3RECOMP_VK_POINTER_MS</code> changes the time, 0 shows it always).</li>
-<li><span class="kind">Fixed</span>The sound of the opening movie is in time with the picture (#322). It came about 0.3 s late, from the first seconds to the end: the movie player stopped reading ahead before it reached the next piece of sound, and a gap was never made up. 26 of the game&#x27;s 28 story movies are laid out so that it could happen in them. Sound that falls behind for another reason, such as a stall, is now skipped instead of staying late.</li>
-<li><span class="kind">Fixed</span>A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more seconds (15 when the file cannot be read at all); after that the port renames the save&#x27;s folder (for example <code>BCUS98116.damaged-</code> and the date and time, beside the original) and the game starts with a new profile. Nothing in the old folder is deleted or changed.</li>
 </ul>
-<p class="small">And 5 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+<p class="small">And 7 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
 <article class="rel">
 <h3>0.9.0</h3>
@@ -331,14 +333,14 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> Subtitle Size, on the PC page and in the launchers: Original (default), 1.25x, 1.5x, 2x or 2.5x, for speech and radio...</span></li>
+<li><time>next</time><span><b>Unreleased</b> Subtitle Background, on the same page: a dark box behind the subtitles, off by default (subtitle_background). Both...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It was...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: the install&#x27;s file and folder windows open in the folder where you picked last time (kept in work/last-folder)...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux and the Steam Deck: the movies play again when the game is started with project-vekta, a launcher or the menu...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: the game starts on systems whose SDL2 is older than 2.24, such as Ubuntu 22.04. It stopped at once there with...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: the install works again on Python 3.10 and 3.11, for example on Ubuntu 22.04 and Debian 12. In 0.9.0 it stopped...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used...</span></li>
-<li><time>next</time><span><b>Unreleased</b> The sound of the opening movie is in time with the picture (#322). It came about 0.3 s late, from the first seconds to...</span></li>
-<li><time>next</time><span><b>Unreleased</b> A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>

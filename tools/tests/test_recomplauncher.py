@@ -131,6 +131,9 @@ tables = {"display": table("kDisplays"), "vsync": table("kVsyncs"), "anisotropic
           "temporal": table("kTemporal"), "speakers": table("kSpeakers"), "language": ["system", *languages],
           "voice_language": ["menus", *(v for v in languages if v != "en-gb")],
           "subtitle_language": ["voices", *(v for v in languages if v != "en-gb")],
+          "subtitle_size": re.findall(r"\d+(?:\.\d+)?", re.search(r"k\[SUBTITLE_SIZES\] = \{([^}]*)\}", (
+              ROOT / "port" / "kz1hd" / "native_ppu" / "subtitle_size.h").read_text()).group(1).replace(".0", "")),
+          "subtitle_background": ["off", "on"],
           "reflex": table("kReflex"), "aspect": table("kViewAspect", aspects),
           "scale": re.findall(r"\d+", re.search(r"kScales\[\] = \{([^}]*)\}", pc).group(1)),
           "fps_limit": re.findall(r"\d+", re.search(r"kFps\[\] = \{([^}]*)\}", pc).group(1)),
