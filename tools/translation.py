@@ -5,7 +5,7 @@
       Writes work/translations/ID/: pack.ini, and work.tsv with a row per text of the game: its name, the original,
       your translation (empty). Run again it keeps what you translated. --from takes the translations of a pack.
   tools/translation.py check ID [--game DATA]
-      What is missing, the letters the game's fonts lack, broken codes, texts that are too long. Fails on errors.
+      What is missing, the letters the game cannot show, broken codes, texts that are too long. Fails on errors.
   tools/translation.py export ID [--out FOLDER]
       Checks, then writes the pack to share: FOLDER/ID/pack.ini and text.tsv (default: work/vfs/translations, where
       the game of this folder finds it). It holds your texts only.
@@ -27,6 +27,7 @@ sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'tools', 'releas
 import rl_list  # noqa: E402
 import subtitle_export  # noqa: E402
 import ui_text  # noqa: E402
+from letters import lacks  # noqa: E402
 
 GAME = os.path.join(ROOT, 'work', 'vfs', 'PS3_GAME')
 PSARC = os.path.join(GAME, 'USRDIR', 'data_ps3.psarc')
@@ -205,11 +206,6 @@ def problems(name, original, text):
     return err, warn
 
 
-def letters(text):
-    """The letters the game's fonts do not have: they show as "?"."""
-    return [c for c in text if not (c <= '~' or '\xa0' <= c <= '\xff')]
-
-
 def fill(rows):
     """Empty translations whose original has one translation elsewhere: {name: text}. The game says many lines with
     several voices, each under a name of its own."""
@@ -236,7 +232,7 @@ class Pack:
         if self.base not in BASES:
             self.errors.append(f'pack.ini: base = {self.base} is not one of {", ".join(BASES)}')
         name = self.ini.get('name', '')
-        if not name or re.search(r'[;|$<>]', name) or letters(name):
+        if not name or re.search(r'[;|$<>]', name) or lacks(name):
             self.warnings.append('pack.ini: the menu cannot show this name, it shows the folder\'s')
         self.has_originals = os.path.isfile(work)
         if self.has_originals:
@@ -277,7 +273,7 @@ class Pack:
             err, warn = problems(name, original, text)
             self.errors += [f'{name}: {e}' for e in err]
             self.warnings += [f'{name}: {w}' for w in warn]
-            for c in letters(text):
+            for c in lacks(text):
                 lack[c] = lack.get(c, 0) + 1
         return missing, total, lack
 
@@ -294,7 +290,7 @@ class Pack:
         if self.filled:
             print(f'{len(self.filled)} empty texts are the same in the original as one you translated: they get that translation')
         if lack:
-            print(f'The game\'s fonts have no {" ".join(sorted(lack))} ({sum(lack.values())} letters): each shows as "?"')
+            print(f'The game cannot show {" ".join(sorted(lack))} ({sum(lack.values())} letters): each shows as "?"')
         print(f'{len(self.errors)} errors, {len(self.warnings)} warnings')
         return not self.errors
 

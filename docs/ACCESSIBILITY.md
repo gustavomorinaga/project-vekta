@@ -40,8 +40,8 @@ PlayStation or Nintendo.
   Spanish, and in the European edition also German, Italian or Dutch. So you can hear one language and read another.
   No restart is needed: the menus change at once, the subtitles when you close the menu, and the voices with the next
   level (or Restart) and the next movie. Subtitles are turned on in the game's own Options, Audio.
-- Translation packs made by players add other languages to the menus and the subtitles, where the game's letters allow
-  ([TRANSLATING.md](TRANSLATING.md)).
+- Translation packs made by players add other languages to the menus and the subtitles, Polish, Russian and Ukrainian
+  among them ([TRANSLATING.md](TRANSLATING.md)).
 - The trophy notice and the Trophies page are in the game's language; the notice and its sound can each be turned
   off on the PC page.
 - The game's subtitles and fonts are drawn as shipped; their size cannot be changed yet.

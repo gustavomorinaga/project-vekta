@@ -36,7 +36,8 @@ int main(int argc, char** argv)
     const tp::Pack bare = tp::manifest("My_Pack", "base = klingon\n");
     is("nothing given", bare.name + "|" + bare.code + "|" + bare.base, "My_Pack|my_pack|en");
     is("a name the menu can show", p.label(), "Portugu\xC3\xAAs (Brasil)");
-    is("one with letters it lacks", tp::manifest("ru", "name = \xD0\xA0\xD1\x83\xD1\x81").label(), "ru");
+    is("a Russian one", tp::manifest("ru", "name = \xD0\xA0\xD1\x83\xD1\x81").label(), "\xD0\xA0\xD1\x83\xD1\x81");
+    is("one with letters it lacks", tp::manifest("el", "name = \xCE\xA9").label(), "el");
     is("one with a list's mark", tp::manifest("x", "name = a;b").label(), "x");
     is("folder names", std::to_string(tp::valid_id("pt-br")) + std::to_string(tp::valid_id("..")) + std::to_string(tp::valid_id("a/b")) +
        std::to_string(tp::valid_id("")) + std::to_string(tp::valid_id("a b")) + std::to_string(tp::valid_id(".git")), "100000");

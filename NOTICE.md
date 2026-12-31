@@ -56,6 +56,7 @@ which is (c) Sony Interactive Entertainment and is not part of this repository.
 
 | Font | Author | Licence | What was used |
 |---|---|---|---|
+| Lato | tyPoland Lukasz Dziedzic | SIL Open Font License 1.1 | the Polish and Cyrillic letters the port draws into the game's fonts for translation packs, and Cyrillic in the trophy notice: five weights of Lato 2.015 reduced to ASCII, Polish and Cyrillic by `tools/letters_font.py` and, as the licence asks of a changed font, named otherwise (`port/kz1hd/assets/Letters-*.ttf`), built into the program, never installed on the system, with the licence in `licenses/Lato-OFL.txt` |
 | Rajdhani | Indian Type Foundry | SIL Open Font License 1.1 | the text of the images in `assets/` and `installer/art/` (drawn by `tools/release/installer_art.py`) and the website's headings: the Bold weight's latin subset as `site/fonts/rajdhani-700.woff2` (Google Fonts' file, unchanged), with its licence in `site/fonts/OFL.txt`; Rajdhani Bold and Medium (Google Fonts' `ofl/rajdhani` files, unchanged, SHA-256 pinned in `tools/release/installer_art.py`) in `port/kz1hd/assets/`, built into the program for the trophy notice's text (`port/kz1hd/trophy_notice.cpp`), never installed on the system, with the family's licence in `licenses/Rajdhani-OFL.txt` |
 
 ## Libraries the build links or loads (not part of this repository)

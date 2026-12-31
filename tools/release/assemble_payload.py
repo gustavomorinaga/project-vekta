@@ -93,6 +93,7 @@ RULES = [
     ("tools/translation.py", "tools/translation.py", "file", {}),
     ("tools/subtitle_export.py", "tools/subtitle_export.py", "file", {}),
     ("tools/ui_text.py", "tools/ui_text.py", "file", {}),
+    ("tools/letters.py", "tools/letters.py", "file", {}),
     ("tools/release/rl_list.py", "tools/release/rl_list.py", "file", {}),
     ("tools/release/firstrun.py", "tools/release/firstrun.py", "file", {}),
     ("tools/release/launch.py", "tools/release/launch.py", "file", {}),

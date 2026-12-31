@@ -480,6 +480,13 @@ Third-person animations used: `crouch_combat_zero_heading`, `stand_fire_zero`,
   `u32 count` kerning pairs `u16 left, u16 right, i16 adjust`. No glyph image was found in them
   or elsewhere (image fonts such as `imagemapsmall` embed a DXT5 texture header instead), so the
   runtime draws HUD text with a system TrueType font.
+- The PS3 game itself draws nearly all text with 15 fonts in the EBOOT's data, found by name for 13 of them (the table
+  at `0x532688`). Each: `+0x04` u16 width, `+0x06` u16 height, `+0x08` the picture (a byte per pixel), `+0x1C` the
+  kerning values, `+0x30` 256 records of 18 bytes: u16 left, top, right, bottom; s16 x, y, advance in 1/128 pixel; u8
+  first letter, u8 count and u16 index of the kerning pairs. One byte per letter; all 15 have the same 158 glyphs:
+  ASCII and 64 of Latin-1, nothing at `0x80` to `0x9F`. `0x50540` makes each one's texture at the start.
+  ENHANCEMENT: with a translation pack in the folder `native_ppu/font_letters.cpp` adds Polish and Cyrillic letters there
+  (`letters.h`, `letter_glyphs.h`; `KZ_FONT_LETTERS=0` leaves them out).
 
 ### Native runtime (`runtime/`, Rust + wgpu)
 

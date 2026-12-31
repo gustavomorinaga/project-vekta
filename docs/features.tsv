@@ -41,7 +41,7 @@ pc		Sprint Mode: sprint while the button is held (the game's own), or one press 
 pc		Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo)		auto			Xbox, PlayStation, Nintendo and generic controllers, with button prompts that follow the device
 pc		Sound output: stereo, 5.1, 7.1		stereo		`speakers`	Stereo, 5.1 or 7.1 sound; game language; skip the opening movie
 pc		Menu language: system, or one your copy has		system		`language`; system follows the PC's language; English (US, UK), French, Spanish, and German, Italian and Dutch in the European edition	
-pc		Translation packs made by players: menus, subtitles, PC page, trophies		none		`language`, `subtitle_language` = `pack:<id>`; not yet run in the game; [TRANSLATING.md](TRANSLATING.md)	
+pc		Translation packs made by players: menus, subtitles, PC page, trophies; Polish and Cyrillic letters for them		none		`language`, `subtitle_language` = `pack:<id>`; `KZ_FONT_LETTERS`; not yet run in the game; [TRANSLATING.md](TRANSLATING.md)	
 pc		Voice language: same as the menus, or one your copy has		same as the menus		`voice_language`; speech in the levels and the movies	
 pc		Subtitle language: same as the voices, or one your copy has		same as the voices		`subtitle_language`; levels, radio messages and movies	
 pc		Effects Style		PS3 Style		Sets Foliage, Muzzle Flash, Eye and Lamp Glow and Reflections together, to PS3 or PS2 Style; Custom when they differ. Muzzle Flash and Eye and Lamp Glow follow at the next start.	One switch for the PS3 or PS2 style of all effects

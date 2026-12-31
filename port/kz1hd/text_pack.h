@@ -112,7 +112,7 @@ inline Pack manifest(const std::string& id, const std::string& text)
 struct Texts {
     std::string lines;                          /* the spoken lines, as subtitle_pack.h reads them (UTF-8) */
     unsigned line_count = 0;
-    std::map<std::string, std::string> menu;    /* "pausemenu.resume" (the case does not matter): Latin-1 */
+    std::map<std::string, std::string> menu;    /* "pausemenu.resume" (the case does not matter): the game's bytes */
     std::map<std::string, std::string> page;    /* "Display Mode" or "trophy.07.name": UTF-8 */
     unsigned skipped = 0;                       /* rows that are no text, or that the menu would misread */
 

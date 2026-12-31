@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-261 switches: 117 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+262 switches: 118 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -40,6 +40,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_FLIP_PHASE_US` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_FLIP_PLAY_HZ` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_FONT_LEAK_FIX` | [native_ppu/font.cpp](../../port/kz1hd/native_ppu/font.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) |
+| `KZ_FONT_LETTERS` | [native_ppu/font_letters.cpp](../../port/kz1hd/native_ppu/font_letters.cpp) | [FEATURES.md](../FEATURES.md), [formats.md](formats.md) |
 | `KZ_FPW_BONES` | [native_ppu/fp_camera.cpp](../../port/kz1hd/native_ppu/fp_camera.cpp) | [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_FPW_LOG` | [native_ppu/fp_camera.cpp](../../port/kz1hd/native_ppu/fp_camera.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
 | `KZ_FRAME_CLOCK_WAIT` | [main.cpp](../../port/kz1hd/main.cpp) |  |

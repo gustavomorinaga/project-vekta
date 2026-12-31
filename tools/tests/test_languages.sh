@@ -16,7 +16,7 @@ codes, body, bad = ui_text.load(good)
 assert not bad and body[1] == ['Glow', ''], (body, bad)
 assert '"Mode d\'affichage"' in ui_text.header(codes, body) and '{ "Glow", "" }' in ui_text.header(codes, body)
 assert r'"\303\2511"' in ui_text.header(['en'], [['\u00e91']])
-for text, why in (('en\tfr\nGlow\ta;b\n', 'one of'), ('en\tfr\nGlow\t\u0436\n', 'fonts'), ('en\nGlow\nGlow\n', 'already'),
+for text, why in (('en\tfr\nGlow\ta;b\n', 'one of'), ('en\tfr\nGlow\t\u011f\n', 'cannot show'), ('en\nGlow\nGlow\n', 'already'),
                   ('en\nGlow\tx\n', 'cells'), ('fr\nGlow\n', 'first row'), ('en\tfr\nGlow\t x\n', 'space')):
     assert any(why in b for b in ui_text.load(text)[2]), (text, why)
 assert ui_text.used('U("A") + UL("B;C") + UI_NAME("D") + FU("E")') == {'A', 'B', 'C', 'D'}

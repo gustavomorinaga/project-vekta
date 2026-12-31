@@ -119,10 +119,10 @@ def main():
             assert why in said and not os.path.exists(os.path.join(tmp, 'no')), said
             with open(table, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(good)
-        put('\tContinuar\n', '\tŻołć Ж\n')
+        put('\tContinuar\n', '\tŻołć Ж ğ Ω\n')
         put('\tRecarregue: <buttonimage function=reload>\n', '\tRecarregue\n')
         said = run('check', folder)
-        assert 'fonts have no ć ł Ż Ж (4 letters)' in said and 'codes differ' in said, said
+        assert 'cannot show ğ Ω (2 letters)' in said and 'codes differ' in said, said
         run('new', os.path.join(tmp, 'x', 'a b'), '--game', arc, ok=False)
 
     # the same texts pass here and in the port (tp::fits; test_text_pack.cpp has these cases)

@@ -6,11 +6,13 @@ Usage: tools/ui_text.py [--check]     (--check writes nothing and fails when the
 
 The table is UTF-8 with tabs: the first row names the columns (en, then kz1hd_pc.ini codes such as fr or pt-br), each
 other row is one text. An empty cell shows the English. Checked: every text the code names with U("..."), UI_NAME("...")
-or UL("a;b;c") has a row and no row is left unused, no text twice, no character the menu reads as markup, and no letter the game's fonts lack (Latin-1 only).
+or UL("a;b;c") has a row and no row is left unused, no text twice, no character the menu reads as markup, and no letter the game cannot show (letters.py).
 """
 import re
 import sys
 from pathlib import Path
+
+from letters import lacks
 
 ROOT = Path(__file__).resolve().parent.parent
 TSV = ROOT / 'port' / 'kz1hd' / 'ui_text.tsv'
@@ -41,8 +43,8 @@ def load(text):
         for code, cell in zip(codes, row):
             if re.search(r'[;|$<>"\\\r]', cell) or cell != cell.strip():
                 bad.append(f'line {n}, {code}: one of ; | $ < > " \\ or a space at an end: {cell!r}')
-            if any(not (' ' <= c <= '~' or '\xa0' <= c <= '\xff') for c in cell):
-                bad.append(f'line {n}, {code}: a letter the game\'s fonts do not have: {cell!r}')
+            if lacks(cell) or any(c < ' ' for c in cell):
+                bad.append(f'line {n}, {code}: a letter the game cannot show ({"".join(lacks(cell))}): {cell!r}')
     return codes, body, bad
 
 

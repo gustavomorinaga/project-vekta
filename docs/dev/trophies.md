@@ -205,8 +205,8 @@ added) and Extras opens on Trophies, its topmost visible item.
   logs) a text that would not fit.
 - No trophy set (no `TROPHY.TRP`): the page's title is "TROPHIES" without a count, the list is empty, and the line
   under it says "Trophy set not found: see GETTING-FILES" (in the six languages).
-- The menu's text is one byte per letter, Latin-1: the TRP's UTF-8 is converted (a letter beyond Latin-1 becomes
-  `?`). Its font has no middle dot, so grade and name are three spaces apart.
+- The menu's text is one byte per letter: the TRP's UTF-8 is converted (`letters.h`; a letter the fonts lack becomes
+  `?`). In the notice, Cyrillic comes from the fonts of `assets/Letters-*.ttf`, as Rajdhani has none. Its font has no middle dot, so grade and name are three spaces apart.
 - Each row has two cells, as the game's Statistics page (`SetColumn`, `SetAlignedTextItem`): the grade and name
   aligned left, and at the row's right end the unlock day or "Locked" aligned right. Nothing to change, so no arrows,
   and left and right do nothing. Under the list, centred, only the selected trophy's description

@@ -245,6 +245,11 @@ endif()
 # full optimization instead of the target-wide -O1 the lifted TUs need.
 file(GLOB KZ_NATIVE_PPU CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/native_ppu/*.cpp")
 set_source_files_properties(${KZ_NATIVE_PPU} PROPERTIES COMPILE_OPTIONS "-O2")
+# font_letters.cpp: Polish and Cyrillic letters drawn into the game's fonts with stb_truetype (as ps3recomp compiles it).
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/native_ppu/font_letters.cpp" PROPERTIES INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/font")
+# letter_fonts.cpp embeds the fonts they come from (assets/Letters-*.ttf, #embed).
+file(GLOB KZ_LETTER_FONTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/Letters-*.ttf")
+set_source_files_properties(letter_fonts.cpp PROPERTIES COMPILE_OPTIONS "-Wno-c23-extensions" OBJECT_DEPENDS "${KZ_LETTER_FONTS}")
 # glyphs.cpp embeds the Controls screen's pad pictures (pads/, #embed).
 set_source_files_properties(glyphs.cpp PROPERTIES COMPILE_OPTIONS "-Wno-c23-extensions")
 # trophies.cpp alone needs sceNpTrophy.h: a target-wide include directory would rebuild every lifted TU.
@@ -284,6 +289,7 @@ add_executable(${PROJECT_NAME}
     route.cpp
     trophies.cpp    # the HLE's unlock notices, queued for the frame loop (docs/dev/trophies.md)
     trophy_notice.cpp   # the notice on screen and its sound
+    letter_fonts.cpp    # the letters the game's fonts lack (letters.h)
     rl_bridge.cpp   # the trophies reported to RecompLauncher (Recomp Achievements)
     glyphs.cpp
     sail.cpp

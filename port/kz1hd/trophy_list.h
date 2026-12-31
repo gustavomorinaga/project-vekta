@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "letters.h"
 #include "ui_text_table.h"
 
 #define UI_NAME(s) s   // a text of ui_text.tsv looked up later: tools/ui_text.py looks for it
@@ -125,22 +126,12 @@ Page build(const std::vector<Def>& defs, const Words& w, DateFn&& date)
     return p;
 }
 
-// The game's menu text is one byte per letter, Latin-1 (UTF-8's two bytes showed as two letters): the TRP's UTF-8
-// and these words converted, a letter beyond Latin-1 as '?'.
+// The game's menu text is one byte per letter, Latin-1 in its own languages: the TRP's UTF-8 and these words in the
+// game's bytes (letters.h), a letter its fonts cannot show as '?'.
 inline std::string latin1(const std::string& s)
 {
-    std::string o;
-    for (size_t i = 0; i < s.size();) {
-        const unsigned char c = (unsigned char)s[i];
-        unsigned cp = c, n = 0;
-        if (c >= 0xF0) cp = c & 7, n = 3;
-        else if (c >= 0xE0) cp = c & 15, n = 2;
-        else if (c >= 0xC0) cp = c & 31, n = 1;
-        else if (c >= 0x80) n = 0, cp = '?';   // a stray continuation byte
-        i++;
-        for (; n && i < s.size() && ((unsigned char)s[i] & 0xC0) == 0x80; n--, i++) cp = cp << 6 | (s[i] & 63);
-        o += n || cp > 0xFF ? '?' : (char)cp;
-    }
+    std::string o(s.size(), 0);
+    o.resize(kz_letters_encode(s.data(), s.size(), o.data(), nullptr));
     return o;
 }
 

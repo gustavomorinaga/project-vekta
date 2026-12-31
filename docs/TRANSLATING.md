@@ -6,10 +6,12 @@ runs no script, and what it leaves out stays in the language it is based on. Voi
 
 The translation packs are ENHANCEMENT: the PS3 game has no such thing.
 
-**Which languages work today.** The game's fonts hold the letters of Western Europe (Latin-1): Portuguese, Danish,
-Norwegian, Swedish, Finnish, Icelandic and the game's own six languages. Letters they lack show as "?": most of
-Polish, Czech, Turkish and Hungarian, and all of Cyrillic, Greek, Chinese, Japanese and Korean. `check` below lists the letters a
-pack cannot show.
+**Which languages work.** The game's fonts hold the letters of its own six languages, which also write Portuguese,
+Swedish and Finnish, and Danish and Norwegian with "ae" for the one letter they lack. For the packs the port adds the
+letters of Polish, Russian, Ukrainian and Bulgarian, drawn to match the game's. Czech, Turkish, Hungarian, Greek,
+Chinese, Japanese and Korean have letters that are still missing: they show as "?", and `check` below lists them.
+Typographic quotes become straight ones, and both dashes look the same. Cyrillic text runs wider than English, so
+look at the long menu rows first.
 
 **Please share only what you wrote.** The game's own texts, in any language it was ever sold in, belong to its
 owners. A pack holds your translation alone, and the port's pages neither host nor link the game's script.
@@ -96,7 +98,7 @@ The PC page and the Trophies page are the port's, not the game's, so their texts
 everyone's help is welcome: [port/kz1hd/ui_text.tsv](../port/kz1hd/ui_text.tsv) has a row per text and a column per
 language. Fill an empty column, or add one named by its code (`pt-br`), run `python3 tools/ui_text.py`, and open a pull
 request with both files. An empty cell shows the English. A language only a pack has uses its column too, through the
-pack's `code`. The columns take the same letters as the game's fonts.
+pack's `code`. The columns take the same letters as a pack.
 
 How the port puts the texts in: [dev/formats.md](dev/formats.md), `port/kz1hd/text_pack.h` and
 `port/kz1hd/native_ppu/localizer.cpp`.
