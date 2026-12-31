@@ -3,9 +3,16 @@
 Reported at 60 fps on a slow processor (a player's Xeon E5-2690 v3 with a GTX 1660 Super; #121's report 5 is
 similar), and seen by the maintainer at 144 Hz in the dropship yard of chapter 9, "Hidden Pasts": the first-person
 weapon shakes, shows the same pose two frames running while the world moves ("ghosting"), or has parts in different
-poses. This page is the cause found in the code and the fix in `port/kz1hd/native/skin_sync.h`. The other cause, at
-more than 30 ticks a second (the player controller's forward/backward flag), is a separate branch
-(`fix/weapon-shake-144`, `move_vel.h`) and is not part of this fix.
+poses. This page is the cause found in the code and the fix in `port/kz1hd/native/skin_sync.h`.
+
+The player controller's "moving forward" flag (`func_00294178`, controller `+0x24`), which can change every few frames
+above 30 ticks a second when the player pushes into a wall, was taken for a second cause in November 2026. It is not
+one: it feeds the Speed of the player's own third-person body, which his view does not draw. The first-person arms
+take their Speed from the stick (`func_001FA698`). Checked on 2026-12-30 in chapter 9, no window, walking into the
+rock face for 14 s with the flag forced off on every other frame: it changed 68 times a second at the 144 limit
+(28 at 60), and no bone of the arms or the gun left its path by 1 cm in any frame (2,016 frames at 144, 839 at 60),
+as without the forcing. (Bone 1 is left out: it holds the walk clip's forward travel and falls back once a cycle at
+every frame rate.) The one way from the flag to the arms is sprinting, which needs it set.
 
 ## How a frame gets the wrong pose
 

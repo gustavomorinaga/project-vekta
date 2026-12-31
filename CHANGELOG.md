@@ -2,12 +2,17 @@
 
 What each release contains, newest first, in the style of [Keep a Changelog](https://keepachangelog.com/). The port
 is always built from source on the player's machine: releases carry the source and, after 0.1.0, the Windows setup
-program and folder that build it. Until a release that calls itself playable
-([docs/RELEASE-CRITERIA.md](docs/RELEASE-CRITERIA.md)), every version is a pre-release.
+program and folder that build it. Versions up to 0.8.2 were published as pre-releases, from 0.9.0 as normal releases;
+every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-CRITERIA.md)).
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-29 (pre-release)
+### Fixed
+- Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
+  first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
+  they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.
+
+## [0.9.0] - 2026-12-29 (release)
 
 ### Added
 - A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle

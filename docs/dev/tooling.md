@@ -40,8 +40,35 @@ the processes you started yourself.
 | Does the internal resolution follow the settings? | `tools/tests/ingame_internal_res.py` | its docstring |
 | Do the language settings, Aim Mode and Sprint Mode work, in either edition? | `tools/tests/ingame_language_aim.py` | its docstring |
 | Does every campaign section and multiplayer map still load and play? | `tools/perf/sweep.py` (`tools/perf/sweep.tsv`) | [perf-bench.md](perf-bench.md), "The sweep" |
+| Does an update over the previous version keep the player's files, and does its launcher start the game? | `tools/upgrade-test.py --to NEW-linux.tar.xz --copy PATH` (Linux; `--dry-run` prints the plan) | "The update test", below |
 | Does a picture match? | `PS3RECOMP_VK_DUMP`, `tools/ppm_sheet.py` | [testing.md](testing.md), "Pictures" |
 | Does the Vulkan use pass validation? | `PS3RECOMP_VK_VALIDATION=1` | [testing.md](testing.md) |
+
+### The update test
+
+`tools/upgrade-test.py` does what a Linux player does with a new release, and lets the release's own launcher start
+the game. Run it before a release, with the archive of a tree whose `VERSION` is the new one
+(`tools/release/assemble_payload.py --platform linux --out DIR --tar FILE`):
+
+    tools/upgrade-test.py --to project-vekta-X.Y.Z-linux.tar.xz --copy /path/to/your/copy
+
+1. It downloads the previous release's Linux folder from GitHub (`--from VERSION`, or `--from FILE` for an archive you
+   have), checks it against the release's `SHA256SUMS`, installs it from your copy in a throwaway folder with a `HOME`
+   of its own, and puts a stand-in save, a settings file and a key map there.
+2. It unpacks the new archive over it with the command of [INSTALL.md](../INSTALL.md) and starts `./project-vekta` in
+   a terminal of its own. The launcher has to rebuild and start the game; `play.log` has to show the menu (its
+   background movie, then new frames) or a level. The game then gets SIGTERM, and the launcher has to end with exit 0.
+3. It does the same once more after a trap: a lifted source deleted under a marker that says the lift is done, and the
+   build stamped as the previous version's. The launcher has to translate the code again.
+
+Each time it checks that the version changed, that the save, the keys and the saved paths are the same byte for byte,
+that no line of the settings file is gone (the game adds the options a file lacks), that the prepared copy of the
+game was not made again, that only the steps whose inputs changed ran, and that the build used the folder's own
+toolchain. It holds both locks while something builds or plays, needs 25 GB
+free, takes about half an hour (three builds with `KZ_JOBS=4`), and opens the game's window without sound. The end is
+one `PASS` or `FAIL` line (exit 0 or 1; 2 when it did not start), also in `summary.txt` beside the logs in
+`work/upgrade-test/<time>/`. It covers neither the start without a terminal (Steam, a file manager), nor Windows: the
+setup program over the previous version is checked by hand.
 
 ## Is it faster, and where does the time go?
 
