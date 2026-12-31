@@ -193,7 +193,8 @@ developers are linked.
   build with a second form of that shader, without the 64-bit integers the driver choked on, played level 1 through
   on the same card with the MLAA on; since 0.7.0 that form is used on AMD's Windows driver. If a driver still
   closes the game in that compile, the next start leaves the MLAA out on it (the glow and motion blur stay). If it
-  still happens to you, attach the support package to #129.
+  still happens to you, attach the support package to #129. How a report from an AMD card is read:
+  [dev/amd-reports.md](dev/amd-reports.md).
 - **Windows with an Intel GPU: the 0.8.2 fix for the crash a short while into a level is not yet confirmed** by the
   player who reported it ([#208](https://github.com/gustavomorinaga/project-vekta/issues/208), checked 2026-12-11).
   If it still happens to you, attach the support package there.
@@ -204,7 +205,7 @@ developers are linked.
   card in borderless 1920×1200 and a 1280×800 window with the 0.3.1 test build (2026-11-08). Workaround in 0.3.0:
   fullscreen at a 16:9 resolution.
 - **Stutter in the opening movies and the menus, and slow menu input** (AMD Radeon 8060S, issue #18), while play
-  itself holds 60 fps. With V-Sync (FIFO, the only present mode that driver offers) the menus ran 400 to 650 frames
+  itself holds 60 fps. With V-Sync (FIFO: that driver offers no MAILBOX) the menus ran 400 to 650 frames
   ahead of the screen, because `PS3_GCM_MAX_QUEUED_FLIPS`'s wait ended at once on Windows; reproduced with the Windows
   build under Wine (2026-11-07). Fixed in 0.4.0 (patch 2055; since patch 2058 the wait also naps 100 us between its
   checks instead of at least 1 ms), confirmed on that card with the 0.3.1 test build: smooth movies and menus,

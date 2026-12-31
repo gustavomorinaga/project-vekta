@@ -503,7 +503,7 @@ def gpu_family(gpu, cpu=""):
         return "Intel", "Arc" if re.search(r"ARC\S*\s+[A-Z]\d{3}", g) else "iGPU"
     if re.search(r"RADEON|\bRX\b", g):
         m = (re.search(r"RX\s*(\d)\d{3}", g) or re.search(r"PRO W(\d)\d{3}", g) or
-             re.search(r"RADEON\s*(\d)\d0M", g))
+             re.search(r"RADEON\S*\s*(\d)\d{1,2}0[MS]\b", g))
         if not m and re.fullmatch(r"(AMD )?RADEON(\(TM\))? GRAPHICS", g.strip()):
             return "AMD", "iGPU"    # an APU's GPU without a model number
         gen = {"9": "RDNA 4", "8": "RDNA 3.5", "7": "RDNA 3", "6": "RDNA 2", "5": "RDNA 1"}.get(m.group(1) if m else "",

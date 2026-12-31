@@ -124,7 +124,9 @@ says `[kz] hang watch: frames again after N s`.
 driver from the session header, how the last run ended (the crash or hang report and its signature in `play.log`
 only: a support package's older logs and `crash/` reports are earlier sessions), the known problems of
 `tools/crash-signatures.tsv` the log matches with the files each was found in, the stall log's summary ([measuring.md](measuring.md), "Stall log") and
-a frame limit above the display's refresh rate with V-Sync on. A support package is read without unpacking it, its
+a frame limit above the display's refresh rate with V-Sync on. On an AMD card it also names the driver, and says when
+V-Sync On runs as FIFO and when the log ends inside a post pass's compile; [amd-reports.md](amd-reports.md) goes on from
+there. A support package is read without unpacking it, its
 text files only. A row of the table is an id, the issue, regular expressions that must all match somewhere in the
 log, and one line on what it is; a new row comes with a made-up case in `tools/tests/test_triage.py` (never a
 player's log).

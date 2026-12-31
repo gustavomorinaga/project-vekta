@@ -146,6 +146,25 @@ for s in ("fps_limit=144 vsync=off", "fps_limit=0 vsync=on", "fps_limit=120 vsyn
 # SDL reports 0 Hz when it does not know the rate: no note
 check(not triage.limit_over_refresh(HEADER.replace("@60Hz", "@0Hz")), "no note for a 0 Hz display")
 
+# an AMD card: the driver by its id, V-Sync On as FIFO, a compile that never returned; nothing on another vendor's
+amd = HEADER + "[RSX vulkan] window present mode 2 (0 immediate, 1 mailbox, 2 fifo)\n"
+cut = amd + "[RSX vulkan] building the MLAA pass\n"
+FIFO, CUT = "V-Sync On runs as FIFO", "the log ends inside a compile: building the MLAA pass"
+for what, log, want in (
+        ("AMD's own, V-Sync On", amd, ["AMD driver: AMD's own", FIFO]),
+        ("MAILBOX", amd.replace("mode 2", "mode 1"), ["AMD driver: AMD's own"]),
+        ("V-Sync FIFO, chosen", amd.replace("vsync=on", "vsync=fifo"), ["AMD driver: AMD's own"]),
+        ("AMDVLK", HEADER.replace("driver id 1,", "driver id 2,"), ["AMD driver: AMDVLK, discontinued"]),
+        ("RADV", HEADER.replace("driver id 1,", "driver id 3,"), ["AMD driver: RADV"]),
+        ("a cut compile", cut, ["AMD driver: AMD's own", FIFO, CUT]),
+        ("a finished compile", cut + "[RSX vulkan] the MLAA pass: built in 17364 ms\n", ["AMD driver: AMD's own", FIFO]),
+        ("NVIDIA", cut.replace("driver id 1,", "driver id 4,"), []),
+        ("a two-digit id", cut.replace("driver id 1,", "driver id 13,"), []),
+        ("no driver line", "[kz] Project Vekta 0.0.0\n", [])):
+    got = triage.amd_notes(log)
+    check(len(got) == len(want) and all(g.strip().startswith(w) for g, w in zip(got, want)), f"AMD, {what}: {got}")
+    check([x for x in triage.report({"play.log": log}, TABLE)[0] if x in got] == got, f"AMD, {what}: in the report")
+
 # #121 Reports 4 and 8: long frames between loads, a texture burst, a pipeline built mid-frame (the stall log's lines)
 stall = HEADER + """[kz-stall] 812.345 s, frame 48211: 73.4 ms, cause pipeline; program 1 in 3.2 ms, pipeline 2 in 61.0 ms, unaccounted 9.2 ms
 [rsx stall] 812.330 s: pipeline 38.5 ms (driver)
