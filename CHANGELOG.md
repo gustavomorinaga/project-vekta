@@ -14,6 +14,9 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
   `work/last-folder`), not always in your home folder.
 
 ### Fixed
+- Linux and the Steam Deck: the movies play again when the game is started with `project-vekta`, a launcher or the menu
+  entry (#337). The program did not find the FFmpeg that comes in the folder, so the logos, the opening movie, the main
+  menu's background and the level movies were black, unless your system had the same FFmpeg version.
 - Linux: the game starts on systems whose SDL2 is older than 2.24, such as Ubuntu 22.04. It stopped at once there with
   "symbol lookup error ... SDL_JoystickAttachVirtualEx", and the install stopped at "Preparing the game's data" (patch
   4027).

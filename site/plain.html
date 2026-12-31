@@ -284,14 +284,14 @@
 <ul class="rlist">
 <li><span class="kind">Changed</span>Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It was only a warning, and the game then did not start after the build.</li>
 <li><span class="kind">Changed</span>Linux: the install&#x27;s file and folder windows open in the folder where you picked last time (kept in <code>work/last-folder</code>), not always in your home folder.</li>
+<li><span class="kind">Fixed</span>Linux and the Steam Deck: the movies play again when the game is started with <code>project-vekta</code>, a launcher or the menu entry (#337). The program did not find the FFmpeg that comes in the folder, so the logos, the opening movie, the main menu&#x27;s background and the level movies were black, unless your system had the same FFmpeg version.</li>
 <li><span class="kind">Fixed</span>Linux: the game starts on systems whose SDL2 is older than 2.24, such as Ubuntu 22.04. It stopped at once there with &quot;symbol lookup error ... SDL_JoystickAttachVirtualEx&quot;, and the install stopped at &quot;Preparing the game&#x27;s data&quot; (patch 4027).</li>
 <li><span class="kind">Fixed</span>Linux: the install works again on Python 3.10 and 3.11, for example on Ubuntu 22.04 and Debian 12. In 0.9.0 it stopped at the first step with &quot;your copy cannot be used ... SyntaxError&quot;, whatever the copy: one line needed Python 3.12.</li>
 <li><span class="kind">Fixed</span>The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used and hides after 3 seconds without it, or as soon as a controller is used (patch 2125; <code>PS3RECOMP_VK_POINTER_MS</code> changes the time, 0 shows it always).</li>
 <li><span class="kind">Fixed</span>The sound of the opening movie is in time with the picture (#322). It came about 0.3 s late, from the first seconds to the end: the movie player stopped reading ahead before it reached the next piece of sound, and a gap was never made up. 26 of the game&#x27;s 28 story movies are laid out so that it could happen in them. Sound that falls behind for another reason, such as a stall, is now skipped instead of staying late.</li>
 <li><span class="kind">Fixed</span>A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more seconds (15 when the file cannot be read at all); after that the port renames the save&#x27;s folder (for example <code>BCUS98116.damaged-</code> and the date and time, beside the original) and the game starts with a new profile. Nothing in the old folder is deleted or changed.</li>
-<li><span class="kind">Fixed</span>A save folder that holds <code>PROFILE.SAV</code> but no <code>PARAM.SFO</code>, for example after putting back only that file from a backup, is loaded. Before, the game took it for an empty one and saved a new profile over it (patch 3053).</li>
 </ul>
-<p class="small">And 4 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+<p class="small">And 5 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
 <article class="rel">
 <h3>0.9.0</h3>
@@ -333,12 +333,12 @@
 <ul class="clog">
 <li><time>next</time><span><b>Unreleased</b> Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It was...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: the install&#x27;s file and folder windows open in the folder where you picked last time (kept in work/last-folder)...</span></li>
+<li><time>next</time><span><b>Unreleased</b> Linux and the Steam Deck: the movies play again when the game is started with project-vekta, a launcher or the menu...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: the game starts on systems whose SDL2 is older than 2.24, such as Ubuntu 22.04. It stopped at once there with...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: the install works again on Python 3.10 and 3.11, for example on Ubuntu 22.04 and Debian 12. In 0.9.0 it stopped...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The sound of the opening movie is in time with the picture (#322). It came about 0.3 s late, from the first seconds to...</span></li>
 <li><time>next</time><span><b>Unreleased</b> A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more...</span></li>
-<li><time>next</time><span><b>Unreleased</b> A save folder that holds PROFILE.SAV but no PARAM.SFO, for example after putting back only that file from a backup, is...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
