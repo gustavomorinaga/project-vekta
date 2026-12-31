@@ -34,8 +34,8 @@ inline const char* game_name(const std::string& ini)
 }
 
 /* The audio stream of a story movie (stream 0 is the picture) for the game's name of a language; 0 for none. The
- * movies are the same files in both editions; the Dutch hear English. 1 and 2 were seen in the game (2026-12-28);
- * ASSUMPTION: 3 to 5, read from the code (MoviePlayer_PlayBlocking func_00278888). */
+ * movies are the same files in both editions; the Dutch hear English. The game picks the same ones for its opening
+ * movie in the European edition with the menus in each of the six (tools/tests/ingame_language_aim.py, 2026-12-30). */
 inline int movie_track(const std::string& game)
 {
     static const struct { const char* game; int track; } t[] = { { "English", 1 }, { "Dutch", 1 }, { "French", 2 },

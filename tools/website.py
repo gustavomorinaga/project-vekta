@@ -336,7 +336,7 @@ def download_block(release, headline):
     if release:
         v = release["name"]
         tag_url = f"{REPO}/releases/tag/v{v}"
-        kind = "pre-release" if v.startswith("0.") else "release"
+        kind = release["note"]
         return ("<div class=\"dl\">\n"
                 f"<p class=\"ver\"><a href=\"{tag_url}\">v{esc(v)}</a> <span>{kind}</span></p>\n"
                 f"<p class=\"small\">{esc(long_date(release['date']))} · {esc(headline.lower())} · Windows x64 and "
@@ -742,8 +742,7 @@ def render(root, problems):
     the arrow keys and a game pad."""
     secs, _headline, release = sections(root, problems)
     if release:
-        kind = "pre-release" if release["name"].startswith("0.") else "release"
-        cta = f"<a class=\"cta-box\" href=\"#install\"><b>v{esc(release['name'])}</b>{kind} download</a>"
+        cta = f"<a class=\"cta-box\" href=\"#install\"><b>v{esc(release['name'])}</b>{release['note']} download</a>"
     else:
         cta = "<a class=\"cta-box\" href=\"#install\"><b>Build it</b>no release yet</a>"
     w = [head(TITLE, True, "style.css", SCRIPT, OG + json_ld(root, release))]

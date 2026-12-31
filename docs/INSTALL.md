@@ -175,6 +175,12 @@ the build and says the command that installs it.
    **Run as a Program**. A terminal opens and asks the question there.
 3. **Start `./project-vekta`** to play (`scripts/play.sh` does the same).
 
+**To install a newer version**, close the game and unpack the new archive over the folder you have:
+`tar xf project-vekta-X.Y.Z-linux.tar.xz -C FOLDER --strip-components=1`, where `FOLDER` is the folder with your
+`project-vekta` in it (its name stays the old one). Then start `./project-vekta`: it builds the new version, without
+asking for your game again, and starts it. Your saves, settings, keys and file paths stay. Unpacked beside the old
+folder instead, the new version is a second install: it asks for your game again and has no saves.
+
 ## Steam Deck
 
 The port runs on the Steam Deck with the same Linux folder. This comes from players' reports: the maintainer has no

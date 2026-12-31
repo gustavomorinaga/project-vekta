@@ -387,7 +387,8 @@ def rebuild(root, run=subprocess.run):
     if os.path.exists(status):
         os.remove(status)
     rc = run([console_python(root), os.path.join(HERE, "firstrun.py"), "--root", root, "--bar", "--status-file",
-              status], cwd=root, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0)).returncode
+              status], cwd=root, env=firstrun_env(root),
+             creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0)).returncode
     result, reasons = status_reasons(status)
     return rc, result, reasons
 
