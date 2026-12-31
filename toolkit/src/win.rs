@@ -52,3 +52,51 @@ pub fn reg_text(hive: HKEY, key: &str, name: &str, view: u32) -> Option<String> 
 }
 pub const HKCU: HKEY = HKEY_CURRENT_USER;
 pub const HKLM: HKEY = HKEY_LOCAL_MACHINE;
+
+/// Text in the console programs' code page ("oem"), as wevtutil writes it.
+pub fn from_oem(b: &[u8]) -> String {
+    // declared here: windows-sys has it under a feature of its own
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn MultiByteToWideChar(cp: u32, flags: u32, src: *const u8, n: i32, dst: *mut u16, cap: i32) -> i32;
+    }
+    const CP_OEMCP: u32 = 1;
+    let Ok(n) = i32::try_from(b.len()) else { return String::from_utf8_lossy(b).into_owned() };
+    if n == 0 {
+        return String::new();
+    }
+    unsafe {
+        let need = MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), n, std::ptr::null_mut(), 0);
+        let mut w = vec![0u16; need.max(0) as usize];
+        let got = MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), n, w.as_mut_ptr(), need);
+        if got <= 0 {
+            return String::from_utf8_lossy(b).into_owned();
+        }
+        String::from_utf16_lossy(&w[..got as usize])
+    }
+}
+/// This PC's name as socket.gethostname gives it.
+pub fn host_name() -> String {
+    use windows_sys::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW};
+    let mut b = [0u16; 512];
+    let mut n = b.len() as u32;
+    if unsafe { GetComputerNameExW(ComputerNamePhysicalDnsHostname, b.as_mut_ptr(), &mut n) } == 0 {
+        return String::new();
+    }
+    from_wide(&b)
+}
+/// (major, minor, build, service pack, a client Windows and not a server) of the running system, whatever this
+/// program's manifest says.
+pub fn os_version() -> (u32, u32, u32, u16, bool) {
+    use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOEXW;
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(v: *mut OSVERSIONINFOEXW) -> i32;
+    }
+    unsafe {
+        let mut v: OSVERSIONINFOEXW = std::mem::zeroed();
+        v.dwOSVersionInfoSize = size_of::<OSVERSIONINFOEXW>() as u32;
+        RtlGetVersion(&mut v);
+        (v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber, v.wServicePackMajor, v.wProductType == 1)
+    }
+}
