@@ -829,8 +829,9 @@ def _identify_folder(p, rap, work, depth):
             return _identify_installed(p, rap, work, title)
         if title == TRILOGY_DISC:   # the Trilogy disc's PS3_GAME: its package is in PS3_EXTRA, beside it
             return _identify_folder(os.path.dirname(p), rap, work, depth)
-        return _problem("unknown", p, "not_a_game", f"That is another game's folder ({title or 'its PARAM.SFO has no '
-                        'title'}), not Killzone HD (NPUA80856, NPEA00418 or BCES01743). " + WHAT_TO_POINT + ".",
+        what = title or "its PARAM.SFO has no title"
+        return _problem("unknown", p, "not_a_game", f"That is another game's folder ({what}), not Killzone HD "
+                        "(NPUA80856, NPEA00418 or BCES01743). " + WHAT_TO_POINT + ".",
                         edition="unknown")
     dec = _identify_decrypted(p, work)
     if dec:
