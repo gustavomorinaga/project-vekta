@@ -7,6 +7,12 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Changed
+- Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It
+  was only a warning, and the game then did not start after the build.
+- Linux: the install's file and folder windows open in the folder where you picked last time (kept in
+  `work/last-folder`), not always in your home folder.
+
 ### Fixed
 - The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used
   and hides after 3 seconds without it, or as soon as a controller is used (patch 2125; `PS3RECOMP_VK_POINTER_MS`

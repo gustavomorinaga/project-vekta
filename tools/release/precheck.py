@@ -31,7 +31,8 @@ in a value. Exit 0 for ok and warn, 1 for fail, 2 for bad arguments. The items:
              in a few seconds (one HEAD request to https://github.com/, docs/PRIVACY.md "What goes online"). Warn when
              it does not
   python     Linux: Python 3.10 or newer (ps3recomp's tools need it; the release folder's scripts check it too)
-  sdl2       Linux: the system's SDL2 (libSDL2-2.0.so.0), which the game opens: warn, the build does not need it
+  sdl2       Linux: the system's SDL2 (libSDL2-2.0.so.0), which the game is linked to: without it the build works and the
+             game does not start (exit 127), so fail, before the long build, with the package's command
 
 Python API: check(root, work, game=None, need_bytes=None, online=False, only=None, facts=None) -> [{item, status,
 detail, fix}]; facts: a Facts (the OS's answers; the host test passes made-up ones). Reads only; writes nothing; no
@@ -447,9 +448,10 @@ def check_python(f):
 def check_sdl2(f):
     if f.sdl2():
         return item("sdl2", "ok", "the system's SDL2 opens")
-    return item("sdl2", "warn", "no libSDL2-2.0.so.0: the port builds, the game will not start",
-                "Install SDL2 from your distribution's packages (Debian and Ubuntu: libsdl2-2.0-0, Fedora: SDL2, "
-                "Arch: sdl2) before playing.")
+    return item("sdl2", "fail", "no libSDL2-2.0.so.0: the port would build, the game would not start",
+                "Install SDL2, which the game needs to start, then start again: sudo apt install libsdl2-2.0-0 "
+                "(Debian, Ubuntu, Mint), sudo dnf install SDL2 (Fedora), sudo pacman -S sdl2 (Arch), sudo zypper "
+                "install libSDL2-2_0-0 (openSUSE).")
 
 
 def check(root, work, game=None, need_bytes=None, online=False, only=None, facts=None):

@@ -516,13 +516,17 @@ def zenity_height(rows):
     return f"--height={min(720, 220 + 44 * rows)}"
 
 
+LAST_FOLDER = "last-folder"   # in work/: where the last pick was made (LinuxUi)
+
+
 class LinuxUi:
     """zenity or kdialog: a list for the question, the system's own file and folder pickers, message boxes, and a
     progress window fed by firstrun.py's PROGRESS lines (progress()). failed is True once the dialog program did not
     answer as it should (an exit code other than 0, OK, and 1, Cancel, or it could not start): the caller then asks in
-    a terminal."""
-    def __init__(self, tool, run=subprocess.run, popen=subprocess.Popen, which=shutil.which):
+    a terminal. work: the port's work folder, which keeps where the last pick was made for the next picker."""
+    def __init__(self, tool, run=subprocess.run, popen=subprocess.Popen, which=shutil.which, work=None):
         self.tool, self.run, self.popen, self.which = tool, run, popen, which
+        self.last = os.path.join(work, LAST_FOLDER) if work else os.devnull
         self.title = "Project Vekta"
         self.failed = False
 
@@ -614,25 +618,44 @@ class LinuxUi:
         it is given and marks it)."""
         return "--filename=" + os.path.join(folder, "Killzone HD")
 
+    def _last_folder(self):
+        """Where the last pick was made; the home folder when nothing was picked yet or that folder is gone."""
+        try:
+            with open(self.last, encoding="utf-8") as f:
+                folder = f.read()
+        except (OSError, ValueError):
+            folder = ""
+        return folder if os.path.isdir(folder) else os.path.expanduser("~")
+
+    def _picked(self, rc, out):
+        """A picker's answer (None: cancelled), its folder kept for the next one."""
+        out = out.strip()
+        if rc != 0 or not out:
+            return None
+        try:
+            with open(self.last, "w", encoding="utf-8") as f:
+                f.write(out if os.path.isdir(out) else os.path.dirname(out))
+        except OSError:
+            pass   # only the next picker's start is lost
+        return out
+
     def pick_folder(self, title):
-        start = os.path.expanduser("~")
+        start = self._last_folder()
         if self.tool == "zenity":
             rc, out = self._z("--file-selection", "--directory", self._start(start))
         else:
             rc, out = self._k("--getexistingdirectory", start)
-        out = out.strip()
-        return out if rc == 0 and out else None
+        return self._picked(rc, out)
 
     def pick_file(self, title, exts):
-        start = os.path.expanduser("~")
+        start = self._last_folder()
         pats = " ".join(f"*.{e} *.{e.upper()}" for e in exts)
         if self.tool == "zenity":
             # one filter: with two, zenity 4.0.1 chooses neither and shows "(None)"
             rc, out = self._z("--file-selection", self._start(start), f"--file-filter={', '.join('.' + e for e in exts)} | {pats}")
         else:
             rc, out = self._k("--getopenfilename", start, f"{pats}|{title}")
-        out = out.strip()
-        return out if rc == 0 and out else None
+        return self._picked(rc, out)
 
     def _zenity_window(self, pulsate):
         argv = [self.tool, f"--title={self.title}", "--progress", "--auto-close", "--no-cancel", "--width=480",
@@ -988,7 +1011,7 @@ def pick_ui(work, tty, environ=None, which=shutil.which, windows=WINDOWS):
     if windows:
         return WinUi(work)
     t = linux_tool(environ, which)
-    return LinuxUi(t) if t else None
+    return LinuxUi(t, work=work) if t else None
 
 
 TERMINALS = (("x-terminal-emulator", "-e"), ("konsole", "-e"), ("gnome-terminal", "--"), ("xfce4-terminal", "-x"),

@@ -291,15 +291,16 @@
 <h3>Unreleased</h3>
 <p class="meta">not released yet</p>
 <ul class="rlist">
+<li><span class="kind">Changed</span>Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It was only a warning, and the game then did not start after the build.</li>
+<li><span class="kind">Changed</span>Linux: the install&#x27;s file and folder windows open in the folder where you picked last time (kept in <code>work/last-folder</code>), not always in your home folder.</li>
 <li><span class="kind">Fixed</span>The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used and hides after 3 seconds without it, or as soon as a controller is used (patch 2125; <code>PS3RECOMP_VK_POINTER_MS</code> changes the time, 0 shows it always).</li>
 <li><span class="kind">Fixed</span>The sound of the opening movie is in time with the picture (#322). It came about 0.3 s late, from the first seconds to the end: the movie player stopped reading ahead before it reached the next piece of sound, and a gap was never made up. 26 of the game&#x27;s 28 story movies are laid out so that it could happen in them. Sound that falls behind for another reason, such as a stall, is now skipped instead of staying late.</li>
 <li><span class="kind">Fixed</span>A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more seconds (15 when the file cannot be read at all); after that the port renames the save&#x27;s folder (for example <code>BCUS98116.damaged-</code> and the date and time, beside the original) and the game starts with a new profile. Nothing in the old folder is deleted or changed.</li>
 <li><span class="kind">Fixed</span>A save folder that holds <code>PROFILE.SAV</code> but no <code>PARAM.SFO</code>, for example after putting back only that file from a backup, is loaded. Before, the game took it for an empty one and saved a new profile over it (patch 3053).</li>
 <li><span class="kind">Added</span>Opening Movie, on the PC page (Options &gt; PC) and in the launchers, has a third choice, Off, No Logos (<code>intro = skip</code> in <code>kz1hd_pc.ini</code>): the game goes to the main menu once your profile is loaded, without the health notice, the logos and the movie. The default stays On, and Off still skips only the movie.</li>
 <li><span class="kind">Fixed</span>Leaving through Quit Game, or closing the window, no longer sometimes counts as a failure in RecompLauncher (&quot;exit 1&quot;). Project Vekta&#x27;s launcher looks at the log once a second and stopped a game that had said it was quitting but was still closing, which could also cut short a save being written; it now lets the game finish, for up to 15 seconds, and <code>tools/play.sh</code> does the same. On Windows the game also ends without waiting for the graphics driver&#x27;s own clean-up (#121).</li>
-<li><span class="kind">Fixed</span>The game no longer stands still on its title screen while Windows waits for a USB device that does not answer (15 to 30 s at every start on one PC). It goes on after half a second with the keyboard and mouse, and the controllers join when the search for them ends. Checked with a made-up slow device on Linux, not yet on the PC that showed it.</li>
-<li><span class="kind">Fixed</span>Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at &quot;Compiling&quot; where they were missing. <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#linux-the-folder">docs/INSTALL.md</a> now says how to update the Linux folder.</li>
 </ul>
+<p class="small">And 2 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
 <article class="rel">
 <h3>0.9.0</h3>
@@ -339,14 +340,14 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> Linux: the install now stops before the long build when SDL2 is missing, and says the command that installs it. It was...</span></li>
+<li><time>next</time><span><b>Unreleased</b> Linux: the install&#x27;s file and folder windows open in the folder where you picked last time (kept in work/last-folder)...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The mouse pointer no longer stays on the picture in menus, movies and loads (#323). It shows when the mouse is used...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The sound of the opening movie is in time with the picture (#322). It came about 0.3 s late, from the first seconds to...</span></li>
 <li><time>next</time><span><b>Unreleased</b> A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more...</span></li>
 <li><time>next</time><span><b>Unreleased</b> A save folder that holds PROFILE.SAV but no PARAM.SFO, for example after putting back only that file from a backup, is...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Opening Movie, on the PC page (Options &gt; PC) and in the launchers, has a third choice, Off, No Logos (intro = skip in...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Leaving through Quit Game, or closing the window, no longer sometimes counts as a failure in RecompLauncher (&quot;exit...</span></li>
-<li><time>next</time><span><b>Unreleased</b> The game no longer stands still on its title screen while Windows waits for a USB device that does not answer (15 to...</span></li>
-<li><time>next</time><span><b>Unreleased</b> Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
