@@ -10,7 +10,8 @@
  *     Triangle goes round the others without it;
  *   - bit 0x4 of the actor's +0x248 is set;
  *   - something the actor uses (+0x45C) gives the index itself (0x002928A4).
- * The number keys write the same index under the same conditions. The order is Triangle's.
+ * The number keys write the same index under the same conditions. The order is Triangle's. With sprint = toggle a key
+ * ends the player's run and waits for that bit (sprint_toggle.h).
  * Header-only so a host test can check it (tools/tests/test_weapon_keys.cpp).
  */
 #ifndef KZ_WEAPON_KEYS_H
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "sprint_toggle.h"
 
 /* The index to ask for, for key `slot` (0 to 2); -1 when the press does nothing. */
 static inline int weapon_key_index(int slot, int count, bool grenade, int in_hand, uint32_t flags, uint32_t used)
@@ -28,6 +30,24 @@ static inline int weapon_key_index(int slot, int count, bool grenade, int in_han
     if (grenade && in_hand == 0) return -1;
     const int i = slot + (grenade ? 1 : 0);
     return i < count && i != in_hand ? i : -1;
+}
+
+/* One tick: `slot` the key pressed on it (-1 none), `run` the player's toggled run (null with sprint = hold), `kept` the
+ * key that waits (-1 none). A key that would change the weapon ends the run. */
+static inline int weapon_key_step(sprint_toggle* run, int* kept, int slot, int count, bool grenade, int in_hand,
+                                  uint32_t flags, uint32_t used)
+{
+    if (slot >= 0) {
+        *kept = -1;
+        if (run && run->on && weapon_key_index(slot, count, grenade, in_hand, flags & ~0x4u, used) >= 0) {
+            run->on = 0;
+            run->change = SPRINT_CHANGE_WAIT;
+            *kept = slot;
+        }
+    } else slot = *kept;
+    const int i = weapon_key_index(slot, count, grenade, in_hand, flags, used);
+    if (i >= 0 || !run || run->change <= 0.0f) *kept = -1;
+    return i;
 }
 
 #define KZ_WEAPON_KEY_LINES \

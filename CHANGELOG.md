@@ -11,6 +11,9 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
   they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.
+- With Sprint Mode on Toggle, you can change weapons while you run: the change (Triangle or Q, or the keys 1, 2 and 3)
+  ends the run and then happens. Before, it did nothing until the run was over. With Hold, the game's own, you still
+  let go of the sprint button first, as on the PS3.
 
 ## [0.9.0] - 2026-12-29 (release)
 

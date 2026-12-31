@@ -23,9 +23,30 @@ static void tick(struct game* g)
 static void ticks(struct game* g, int n) { while (n--) tick(g); }
 static void press(struct game* g, int n) { g->button = 1; ticks(g, n); g->button = 0; ticks(g, 1); }
 
+/* The weapon-change button held `held` ticks in a toggled run, as func_00291FA8 reads it (+0xEA, +0xEB): how often the
+ * game changes the weapon. The actor's bit 0x4 follows the sprint byte `late` ticks later (func_00229ED0). */
+static int weapon_change(int hz, int held, int late, int toggle)
+{
+    struct sprint_toggle t = { toggle, 0, 0.0f, 0.0f };
+    int ea = 0, eb = 0, changes = 0, bytes[4] = { 1, 1, 1, 1 };
+    for (int n = 0; n < hz; n++) {
+        const int bit = bytes[late];
+        eb = ea; ea = n >= 2 && n < 2 + held;
+        if (!ea && eb && !bit) changes++;
+        const int other = ea && !eb;
+        if (toggle && sprint_change(&t, ea, eb, bit, 1.0f / (float)hz)) ea = 1;
+        struct sprint_seen s = { 0, 1, 4, bit, other, 1.0f, 100.0f, 1.0f / (float)hz };
+        const int byte = toggle ? sprint_step(&t, s) : 1;   /* Hold: the button stays down */
+        for (int i = 3; i > 0; i--) bytes[i] = bytes[i - 1];
+        bytes[0] = byte;
+    }
+    EXPECT(t.on == 0);
+    return changes;
+}
+
 static void check(int hz)
 {
-    const struct game walk = { { 0, 0, 0.0f }, 0, 1, 4, 0, 0, 0, hz, 1.0f, 100.0f, 0 };
+    const struct game walk = { { 0, 0, 0.0f, 0.0f }, 0, 1, 4, 0, 0, 0, hz, 1.0f, 100.0f, 0 };
     struct game g = walk;
     ticks(&g, hz);     EXPECT(!g.run);
     press(&g, 1);      EXPECT(g.run);              /* a press of one tick */
@@ -41,8 +62,15 @@ static void check(int hz)
     g = walk; press(&g, 2); g.stance = 2;     ticks(&g, 1); EXPECT(!g.run); g.stance = 4;     ticks(&g, hz); EXPECT(!g.run);
     press(&g, 2); EXPECT(g.run);
 
-    /* fire, reload, grenade, aim: that very tick */
+    /* fire, reload, grenade, aim, weapon change: that very tick */
     g = walk; press(&g, 2); g.other = 1; ticks(&g, 1); EXPECT(!g.run); ticks(&g, hz); EXPECT(!g.run);
+
+    /* a weapon change happens once, after a tap of one tick too, however late the bit goes off; Hold refuses it */
+    for (int late = 0; late < 3; late++)
+        for (int held = 1; held < hz / 2; held++) {
+            EXPECT(weapon_change(hz, held, late, 1) == 1);
+            EXPECT(weapon_change(hz, held, late, 0) == 0);
+        }
 
     /* the game's bit goes off on steps and jumps: 0.4 s changes nothing, 0.6 s ends it */
     g = walk; press(&g, 2); g.blocked = 1; ticks(&g, hz * 2 / 5); g.blocked = 0; ticks(&g, 1); EXPECT(g.run);

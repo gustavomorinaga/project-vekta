@@ -15,6 +15,10 @@
  *     stamina is 0;
  *   - a press of fire, reload, grenade or aim: the game holds these back or drops them in a sprint, so a player who holds
  *     the button lets go of it first;
+ *   - a weapon change, by its button (Triangle, controller +0xEA) or by a number key (weapon_keys.h). The game refuses
+ *     one while bit 0x4 of actor +0x248 is set, and func_00229ED0 sets that bit in every frame with the byte set. It
+ *     changes when the button is let go, and the bit goes off only with the actor's next update or the one after, so a
+ *     short tap or a key is kept until then, for 0.1 s at most (sprint_change, weapon_key_step);
  *   - half a second without the game's sprint bit: a wall, a reload, going sideways.
  * After that only a new press starts it again. The game's stamina, speeds and rules stay.
  * Header-only so a host test can check it (tools/tests/test_sprint_toggle.c).
@@ -26,10 +30,12 @@
  * did, unless the game cleared both. */
 #define SPRINT_UNREAD 0xFF
 
-struct sprint_toggle { int on, button; float off; };   /* off: seconds without the sprint bit */
+/* off: seconds without the sprint bit; change: seconds left for the weapon change that ended the run */
+struct sprint_toggle { int on, button; float off, change; };
+#define SPRINT_CHANGE_WAIT 0.1f
 
 /* What one tick saw. `button`: down, or SPRINT_UNREAD. `run`: the game's sprint bit, of the frame before. `forward`:
- * +0x30, negative backward. `stance`: 4 standing. `other`: a new press of fire, reload, grenade or aim.
+ * +0x30, negative backward. `stance`: 4 standing. `other`: a new press of fire, reload, grenade, aim or weapon change.
  * `dt`: the game time since the tick before, in seconds (the clock can count several ticks between two of these). */
 struct sprint_seen { int button, moving, stance, run, other; float forward, stamina, dt; };
 
@@ -43,5 +49,14 @@ static inline int sprint_step(struct sprint_toggle* t, struct sprint_seen s)
     t->off = s.run ? 0.0f : t->off + s.dt;
     if (!s.moving || s.forward < 0.0f || s.stance != 4 || s.stamina <= 0.0f || s.other || t->off > 0.5f) t->on = 0;
     return t->on;
+}
+
+/* Before sprint_step, the weapon-change button of the same tick: down now and the tick before, and the actor's bit
+ * 0x4. 1 when the game must see the button let go again on the next tick: it was, too soon after the press that ended
+ * the run. */
+static inline int sprint_change(struct sprint_toggle* t, int down, int before, int refused, float dt)
+{
+    t->change = down && !before && t->on ? SPRINT_CHANGE_WAIT : t->change > dt ? t->change - dt : 0.0f;
+    return !down && before && refused && t->change > 0.0f;
 }
 #endif

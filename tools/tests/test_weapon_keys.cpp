@@ -1,4 +1,4 @@
-/* port/kz1hd/weapon_keys.h: which weapon 1, 2 and 3 ask for, and a key map from before 0.9.0 brought to the new
+/* port/kz1hd/weapon_keys.h: which weapon 1, 2 and 3 ask for, also in a toggled sprint, and a key map from before 0.9.0 brought to the new
  * defaults without touching what the player changed. */
 #include "weapon_keys.h"
 #include <cstdio>
@@ -28,6 +28,30 @@ int main()
     EXPECT(weapon_key_index(1, 3, false, 0, 0x4, 0) == -1);
     EXPECT(weapon_key_index(1, 3, false, 0, 0x3, 0) == 1);
     EXPECT(weapon_key_index(1, 3, false, 0, 0, 0x40001000) == -1);
+
+    /* sprint = toggle: the key ends the run, waits for the actor's bit, and changes the weapon once */
+    sprint_toggle run = { 1, 0, 0.0f, 0.0f };
+    int kept = -1;
+    EXPECT(weapon_key_step(&run, &kept, 1, 3, false, 0, 0x4, 0) == -1 && !run.on && kept == 1);
+    sprint_change(&run, 0, 0, 1, 0.03f);
+    EXPECT(weapon_key_step(&run, &kept, -1, 3, false, 0, 0x4, 0) == -1 && kept == 1);
+    sprint_change(&run, 0, 0, 0, 0.03f);
+    EXPECT(weapon_key_step(&run, &kept, -1, 3, false, 0, 0, 0) == 1 && kept == -1);
+    EXPECT(weapon_key_step(&run, &kept, -1, 3, false, 0, 0, 0) == -1);
+    /* the bit stays: dropped after 0.1 s */
+    run = { 1, 0, 0.0f, 0.0f };
+    weapon_key_step(&run, &kept, 1, 3, false, 0, 0x4, 0);
+    for (int n = 0; n < 4; n++) { sprint_change(&run, 0, 0, 1, 0.03f); weapon_key_step(&run, &kept, -1, 3, false, 0, 0x4, 0); }
+    EXPECT(kept == -1 && weapon_key_step(&run, &kept, -1, 3, false, 0, 0, 0) == -1);
+    /* the bit already off (a jump): at once, and the run ends too */
+    run = { 1, 0, 0.0f, 0.0f };
+    EXPECT(weapon_key_step(&run, &kept, 2, 3, false, 0, 0, 0) == 2 && !run.on && kept == -1);
+    /* a key that changes nothing leaves the run */
+    run = { 1, 0, 0.0f, 0.0f };
+    EXPECT(weapon_key_step(&run, &kept, 0, 3, false, 0, 0x4, 0) == -1 && run.on && kept == -1);
+    /* sprint = hold: refused and not kept, as in the game */
+    EXPECT(weapon_key_step(nullptr, &kept, 1, 3, false, 0, 0x4, 0) == -1 && kept == -1);
+    EXPECT(weapon_key_step(nullptr, &kept, 1, 3, false, 0, 0, 0) == 1);
 
     const std::string cross = "CROSS    = E, Space, Return   # action: climb, melee, vault (menus: select)\n";
     const std::string old = "# Killzone HD\nLS_UP    = W            # move\n" + cross +
