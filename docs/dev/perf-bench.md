@@ -180,3 +180,36 @@ flock -n work/bench.lock true &&   # nothing else is running the game
 - The game's other variables come from the environment, so an A/B of a switch is two sweeps with and without it
   exported. The menu paths are fixed; a change to the menus (or a profile that starts elsewhere) shows as
   `PAD NOT READ` or a cell that never reaches play in `<name>.driver.txt`, and in the `menu` picture.
+
+### Ending each section: `--chain`
+
+A plain campaign cell opens a section and never ends it. `--chain N` plays up to N sections that follow each other in
+one game run (a shard): it walks each for 20 s (`--play S`), ends it with the game's own cheat (`KZ_POKE`,
+[testing.md](testing.md)), and goes on as a player would, through the end movie, VICTORY, Continue, the save and the
+character select, to the next section.
+
+```bash
+flock work/build.lock tools/perf/sweep.py --vfs work/vfs-test --out work/chain-<date> --chain 4 --shards 1 campaign
+```
+
+- **What a PASS says:** the section was the one asked for; its clock ran at 60 ticks a second (within 3 %, or within
+  the one second to which `t=` is rounded); the level name moved on to the next row's `level` in
+  `tools/perf/sweep.tsv`; its end movie opened (13 sections have one); the save was written and counts the section as
+  finished; and the next section came into play (after 11.4, the main menu). So the ending sequence works.
+- **What it does not say:** that the section can be completed. Its objectives and triggers, the state of the world at
+  its real end and the trophies of played objectives are not covered, and trophies are not stored in such a run.
+  It plays as the first character on the list, on the first difficulty.
+- `--shards M` stops after M game runs, and the same command goes on from the first section without a `.run.json`. The
+  tool takes the benchmark lock for one game run at a time; the build lock is the caller's, as above. Beside scripts
+  that take the benchmark lock first and then the build lock, hold both in that order and give the tool a lock of its
+  own (`--lock`), or the two wait for each other. The 36 sections by 4 are 9 game runs, estimated at 45 to 60 minutes;
+  no full run has been timed yet.
+- `--movies` lets the movies run; without it they are skipped after a few seconds.
+- A section that fails ends its game, and the next shard starts at the section after it, so one bad ending costs one
+  section. `<first section>.log` and `.driver.txt` belong to the whole shard. Each section has its own `.run.json`,
+  whose `chain` object says where it failed (`failed_at`: `MENU`, `LOAD`, `PLAY`, `ENDING`, `VICTORY`, `NEXT` or `END`)
+  and why. The section after a shard's last one is seen in play, but gets its result from its own shard. A FAIL at
+  `ENDING` can be a buddy who died while the player walked, which makes the section lost: repeat it by hand.
+- The time limits count `[kz-stats]` lines, one per 2 s of running, so a game that a heat guard pauses (`SIGSTOP`) does
+  not fail for it. The game clock makes up the time of a pause at once, so its rate is taken over the whole walk, and
+  the walk ends on a pair of lines with the clock at its rate. Only `--secs` (120 + 150 x N by default) is wall time.

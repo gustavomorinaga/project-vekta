@@ -58,6 +58,13 @@ which kinds fire where, and the host test: [crash-reports.md](crash-reports.md).
   what the log shows, to check that the pause and VICTORY backgrounds stay flat over several levels (patch 2059;
   `tools/menu_bg_classify.py` judges only the frames dumped while one of them was open), that more than 8 movies
   open (patch 3033) and that the quit reaches the main menu (needs the game, a GPU and a display).
+- The game's "finish the level" cheat, byte 4 of its cheat flags (`0x131896C`, the same in the European edition), ends
+  the section without the pause menu, through the same calls as the section's own end: a `KZ_POKE` file with the line
+  `0131896C 01000000`. **The trap:** `KZ_POKE` writes its words every frame, so the byte is set again after the game has
+  taken it, and emptying the file leaves it at 1; the next section then ends on its first tick, with VICTORY at
+  0:00:00. Write `0131896C 00000000` as soon as `level=` in `[kz-stats]` changes, leave it there, and press Continue
+  only 2.5 s later (the file is read once a second). `tools/perf/sweep.py --chain` does this for every section
+  ([perf-bench.md](perf-bench.md), "Ending each section"). Keep `KZ_DEBUG_GOD=1`: a dead player makes the section lost.
 - `tools/movie-check.sh` decodes every stream of every movie with the pinned FFmpeg the way the game does (no GPU, no
   game run; needs the game's files); `--win` builds the Windows checker to run beside the FFmpeg DLLs on Windows.
 - `KZ_DEBUG_GIVE="ChainGun:731:0,HandGrenade:3"` gives the player weapons once per level through the game's own
