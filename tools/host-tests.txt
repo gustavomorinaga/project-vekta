@@ -142,6 +142,8 @@ tools/tests/test_vk_pcache_saved.sh
 tools/tests/test_label_wait.sh
 tools/tests/test_post_queue.sh
 tools/tests/test_savedata_autosave2.sh
+tools/tests/test_savedata_no_sfo.sh
+tools/tests/test_save_damaged.sh
 tools/tests/test_np_drm_hook.sh
 tools/tests/test_klic_pipe.sh
 tools/tests/test_menu_bg_classify.py

@@ -7,6 +7,13 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Fixed
+- A damaged save no longer leaves the game on a black screen at every start. The game tries to load it for three more
+  seconds (15 when the file cannot be read at all); after that the port renames the save's folder (for example
+  `BCUS98116.damaged-` and the date and time, beside the original) and the game starts with a new profile. Nothing in
+  the old folder is deleted or changed.
+- A save folder that holds `PROFILE.SAV` but no `PARAM.SFO`, for example after putting back only that file from a
+  backup, is loaded. Before, the game took it for an empty one and saved a new profile over it (patch 3053).
 ### Added
 - Opening Movie, on the PC page (Options > PC) and in the launchers, has a third choice, Off, No Logos (`intro = skip`
   in `kz1hd_pc.ini`): the game goes to the main menu once your profile is loaded, without the health notice, the logos
