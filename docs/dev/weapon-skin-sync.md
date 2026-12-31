@@ -272,3 +272,19 @@ since 0.8.0; the game's logic already ran with steps of 5 to 15 of those ticks t
 
 Not done: a run in the game. To check there: the three conditions above with `KZ_TICK_FINE=0` and with the default,
 `KZ_FPW_LOG` on, and the frame rate at a held 144.
+
+## The camera's bob, measured (2026-12-31)
+
+Level 1, Linux, 60 fps, the starting rifle, scripted sticks (forward and back on uneven ground), read by
+`tools/fpw_bob.py`. Half of the 5th to 95th percentile range, in game units, of the camera bone in the body's frame:
+
+| Movement | Seconds | x | y | z | Strongest frequency of z | Turn |
+|---|---|---|---|---|---|---|
+| Standing still | 42.1 | 0.000 | 0.000 | 0.001 | | 0.8 degrees |
+| Walk | 6.3 | 0.003 | 0.006 | 0.004 | 2.3 Hz | 0.0 degrees |
+| Run | 8.7 | 0.029 | 0.069 | 0.044 | 2.1 Hz | 0.5 degrees |
+| Sprint | 1.3 | 0.040 | 0.073 | 0.080 | 2.7 Hz | 1.2 degrees |
+| Crouched walk | 6.8 | 0.029 | 0.045 | 0.027 | 1.4 Hz | 0.5 degrees |
+
+The bob is a movement of the camera's place far more than of its direction. The sprint row is one short stretch, and
+only one weapon was measured. A crouched stretch counted as still is left out: it held the change of pose.
