@@ -82,6 +82,8 @@ pub struct Cmd {
     pub low: bool,
     /// start_new_session=True (Linux): the group `Proc::kill_group` ends.
     pub session: bool,
+    /// The child and all it starts can be ended with `Proc::stop_tree`, and on Windows end with this program.
+    pub tree: bool,
     /// CREATE_NO_WINDOW (Windows)
     pub no_window: bool,
     /// CREATE_NEW_CONSOLE (Windows)
@@ -99,6 +101,7 @@ impl Cmd {
             merge: false,
             low: false,
             session: false,
+            tree: false,
             no_window: false,
             new_console: false,
         }
@@ -133,6 +136,10 @@ impl Cmd {
     }
     pub fn session(mut self) -> Cmd {
         self.session = true;
+        self
+    }
+    pub fn tree(mut self) -> Cmd {
+        self.tree = true;
         self
     }
     pub fn no_window(mut self) -> Cmd {
@@ -227,7 +234,16 @@ impl Cmd {
         }
         let mut child = c.spawn()?;
         drop(c); // the write ends of the pipes: the reader sees the end when the child goes
-        Ok(Proc { stdin: child.stdin.take(), out, err, child, session: self.session, argv: self.argv })
+        Ok(Proc {
+            stdin: child.stdin.take(),
+            out,
+            err,
+            #[cfg(windows)]
+            job: if self.tree { crate::win::Job::around(&child).ok() } else { None },
+            child,
+            session: self.session,
+            argv: self.argv,
+        })
     }
     /// subprocess.run(...).returncode, with this program's own output or files.
     pub fn status(self) -> io::Result<i32> {
@@ -292,6 +308,8 @@ pub struct Proc {
     pub out: Option<PipeReader>,
     pub err: Option<PipeReader>,
     session: bool,
+    #[cfg(windows)]
+    job: Option<crate::win::Job>,
     /// Popen.args
     pub argv: Vec<String>,
 }
@@ -345,6 +363,95 @@ impl Proc {
             self.kill();
         } else {
             self.terminate();
+        }
+    }
+    /// The child and everything it started, down to the last grandchild (`Cmd::tree`), and waits for it. Linux: asked
+    /// to stop (SIGTERM), then killed after the grace; Windows has no such question for a program without a window.
+    ///
+    /// Python ended the child alone: a stopped `kzbuild build` left Ninja and its compilers running.
+    pub fn stop_tree(&mut self, grace: Duration) {
+        #[cfg(unix)]
+        stop_tree_of(self.pid() as i32, grace);
+        #[cfg(windows)]
+        match &self.job {
+            Some(j) => j.kill(),
+            None => self.kill(),
+        }
+        #[cfg(windows)]
+        let _ = grace;
+        let _ = self.wait();
+    }
+}
+#[cfg(unix)]
+#[derive(Clone, Copy)]
+struct Living {
+    pid: i32,
+    parent: i32,
+    group: i32,
+    /// With the pid it names one process: a pid is given out again.
+    started: u64,
+}
+/// Every process that runs now (/proc/PID/stat), zombies left out.
+#[cfg(unix)]
+fn living() -> Vec<Living> {
+    let one = |name: &str| {
+        let pid = name.parse().ok()?;
+        let stat = std::fs::read(format!("/proc/{name}/stat")).ok()?;
+        // the program's name, in brackets, may hold spaces and brackets
+        let rest = String::from_utf8_lossy(&stat[stat.iter().rposition(|c| *c == b')')? + 1..]).into_owned();
+        let f: Vec<&str> = rest.split_whitespace().collect();
+        if matches!(*f.first()?, "Z" | "X") {
+            return None;
+        }
+        let number = |i: usize| f.get(i)?.parse::<i64>().ok();
+        Some(Living { pid, parent: number(1)? as i32, group: number(2)? as i32, started: number(19)? as u64 })
+    };
+    py::listdir("/proc").unwrap_or_default().iter().filter_map(|n| one(n)).collect()
+}
+/// `Proc::stop_tree` for a process id (Linux).
+///
+/// SIGTERM goes to the child and to what it started in its own process group. A program in a group of its own is left
+/// to the one that started it, which knows how to end it: Ninja its compilers, the data step the player's RPCS3. What
+/// still runs after the grace is killed.
+#[cfg(unix)]
+pub fn stop_tree_of(pid: i32, grace: Duration) {
+    let all = living();
+    let Some(top) = all.iter().find(|p| p.pid == pid).copied() else { return };
+    let mut tree = vec![top];
+    let grow = |tree: &mut Vec<Living>, all: &[Living]| {
+        let mut i = 0;
+        while i < tree.len() {
+            let up = tree[i].pid;
+            tree.extend(
+                all.iter()
+                    .filter(|p| p.parent == up && !tree.iter().any(|t| t.pid == p.pid))
+                    .copied()
+                    .collect::<Vec<_>>(),
+            );
+            i += 1;
+        }
+    };
+    let same = |a: &Living, b: &Living| a.pid == b.pid && a.started == b.started;
+    grow(&mut tree, &all);
+    for p in tree.iter().filter(|p| p.pid == pid || p.group == top.group) {
+        // SAFETY: a signal to a process seen a moment ago
+        unsafe { libc::kill(p.pid, libc::SIGTERM) };
+    }
+    let end = Instant::now() + grace;
+    loop {
+        std::thread::sleep(Duration::from_millis(30));
+        let all = living();
+        tree.retain(|p| all.iter().any(|q| same(p, q)));
+        grow(&mut tree, &all);
+        if tree.is_empty() {
+            return;
+        }
+        if Instant::now() >= end {
+            for p in &tree {
+                // SAFETY: as above
+                unsafe { libc::kill(p.pid, libc::SIGKILL) };
+            }
+            return;
         }
     }
 }
@@ -469,5 +576,26 @@ mod tests {
         assert_eq!(e.kind(), io::ErrorKind::TimedOut);
         assert!(t.elapsed() < Duration::from_secs(3));
         assert!(which("sh").is_some() && which("no-such-program").is_none());
+    }
+    /// A child that is gone at SIGTERM, a grandchild that is not, and one in a session of its own.
+    #[cfg(unix)]
+    #[test]
+    fn the_whole_tree_ends() {
+        let t = Instant::now();
+        let script = "(trap '' TERM; echo $$; while :; do sleep 0.05; done) & setsid sh -c 'echo $$; exec sleep 60' & \
+                      echo ready; wait";
+        let mut p = Cmd::new(&["sh", "-c", script]).stdout(Out::Pipe).tree().spawn().unwrap();
+        let mut seen = String::new();
+        let mut out = p.out.take().unwrap();
+        while seen.lines().count() < 3 {
+            let mut b = [0u8; 64];
+            let n = out.read(&mut b).unwrap();
+            seen += std::str::from_utf8(&b[..n]).unwrap();
+        }
+        p.stop_tree(Duration::from_millis(300));
+        assert_eq!(p.poll().unwrap(), Some(-15));
+        // the pipe's last writer is gone: nothing of the tree is left
+        out.read_to_end(&mut vec![]).unwrap();
+        assert!(t.elapsed() < Duration::from_secs(10), "{seen}");
     }
 }
