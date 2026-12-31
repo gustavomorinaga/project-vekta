@@ -7,6 +7,12 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Frame Rate Limit, on the PC page, says when a limit cannot be reached. `(monitor: 60 Hz)` after its name means that
+  the limit is above what the monitor shows. `(in play: 72 fps)` is your usual frame rate over the last two minutes of
+  play, shown when it is more than 10 % below the limit. It needs a minute of play and starts again after any change to
+  the settings. The limit itself works as before (patch 2126).
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where

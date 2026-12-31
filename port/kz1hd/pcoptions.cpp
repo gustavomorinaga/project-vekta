@@ -49,6 +49,7 @@
 #include "view.h"
 #include "fov.h"
 #include "pc_rates.h"   /* the game clock and flip cadence, the look scale */
+#include "fps_note.h"   /* what the Frame Rate Limit row adds to its name */
 #include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
@@ -135,8 +136,11 @@ static void ini_read(void)
         fclose(f);
     }
 }
+static std::atomic<unsigned> s_ini_writes{0};
+extern "C" unsigned kz_settings_changes(void) { return s_ini_writes; }   /* perf.cpp: play measured before one no longer counts */
 static void ini_write(void)
 {
+    s_ini_writes++;
     if (FILE* f = fopen(kIni, "w")) {
         for (auto& kv : s_ini) fprintf(f, "%s=%s\n", kv.first.c_str(), kv.second.c_str());
         fclose(f);
@@ -485,8 +489,9 @@ static long long now_ms(void)
     return std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
-static long long s_last_play_ms;   /* the last player tick: the mouse looks while recent */
+static std::atomic<long long> s_last_play_ms{0};   /* the last player tick: the mouse looks while recent */
 static constexpr long long kMenuMouseMs = 150;   /* without one for longer, the mouse is the menus' (menu_mouse) */
+extern "C" int kz_in_play(void) { return now_ms() - s_last_play_ms <= kMenuMouseMs; }   /* perf.cpp, on its thread */
 static long long s_resumed_ms = -1000;   /* the tick that ended such a gap: a pause, a cutscene, a load, a hitch */
 
 /* The number keys (weapon_keys.h), after the game's own controller tick; `fresh` = the tick before this one was just
@@ -663,6 +668,8 @@ extern "C" {
 void rsx_vulkan_set_display(const char* mode, int w, int h, int hz);
 void rsx_vulkan_set_present(const char* mode);
 int  rsx_vulkan_display_sizes(int (*out)[2], int max);
+int  rsx_vulkan_display_hz(void);     /* ps3recomp patch 2126 */
+int  kz_perf_play_fps(void);          /* perf.cpp */
 void rsx_vulkan_set_scale(float k);   /* ps3recomp patch 2093 */
 void rsx_vulkan_set_aspect(float aspect);   /* ps3recomp patch 2094 */
 void rsx_vulkan_set_fit(int fill);
@@ -775,7 +782,18 @@ static void set_vsync(ppu_context* c) { attr_log("set_vsync", c); if ((int32_t)c
     s_ini["vsync"] = kVsyncs[i]; ini_write();
     rsx_vulkan_set_present(present_mode(kVsyncs[i]));
     apply_fps(atoi(s_ini["fps_limit"].c_str())); }
+/* What the row adds to its name (fps_note.h). KZPCDEP reads it and writes the label; the row reads its value each time
+ * it is drawn, so get_fps is where a change of the limit, the window or the monitor is seen. */
+static int s_fps_note_sent;
+static int fps_note_now(void)
+{
+    const int limit = atoi(s_ini["fps_limit"].c_str());
+    return fps_note(limit ? pc_tick_hz(limit) : 0, rsx_vulkan_display_hz(), kz_perf_play_fps());
+}
+static void get_fps_note(ppu_context* c) { attr_log("get_fps_note", c); wrf((uint32_t)c->gpr[4], (float)(s_fps_note_sent = fps_note_now())); }
+static void set_fps_note(ppu_context*) {}   /* read only */
 static void get_fps(ppu_context* c) { attr_log("get_fps", c);
+    if (fps_note_now() != s_fps_note_sent) s_deps_dirty = true;
     const int f = atoi(s_ini["fps_limit"].c_str()); int i = 1;   /* a value not offered: 60's row */
     for (int k = 0; k < kFpsN; k++) if (kFps[k] == f) i = k;
     wrf((uint32_t)c->gpr[4], (float)i); }
@@ -1217,6 +1235,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "Resolution",            kFloatVtbl, get_res,     set_res },
         { kSysClass, "VSync",                 kFloatVtbl, get_vsync,   set_vsync },
         { kSysClass, "FrameRate",             kFloatVtbl, get_fps,     set_fps },
+        { kSysClass, "FrameRateNote",         kFloatVtbl, get_fps_note, set_fps_note },
         { kSysClass, "Controllers",           kFloatVtbl, get_pads,    set_pads },
         { kSysClass, "Scale",                 kFloatVtbl, get_scale,   set_scale },
         { kSysClass, "MouseYaw",              kFloatVtbl, get_yaw,     set_yaw },
@@ -1340,6 +1359,11 @@ static std::string kz_lua(void)
     "   if m >= bits[k] then m = m - bits[k] if w then w:SetEnabled(TRUE) end\n"
     "   elseif w then w:SetEnabled(FALSE) end\n"
     "  end\n"
+    /* the frame-rate limit's name, with what fps_note.h has to say */
+    "  local n, t = tonumber(gGameSystem:GetAttribute('PC settings.FrameRateNote')) or 0, '" + U("Frame Rate Limit") + "'\n"
+    "  if n > 0 then t = t .. ' (" + U("monitor") + ": ' .. n .. ' Hz)'\n"
+    "  elseif n < 0 then t = t .. ' (" + U("in play") + ": ' .. (0 - n) .. ' fps)' end\n"
+    "  if KZPCW[11] then KZPCW[11]:SetText(t) end\n"
     " end\n"
     " KZPCROWS = function(b)\n"
     "  KZPCB = b KZPCW = {}\n"

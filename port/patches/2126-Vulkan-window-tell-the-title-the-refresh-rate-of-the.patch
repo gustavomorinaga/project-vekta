@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Thu, 31 Dec 2026 10:45:24 -0300
+Subject: [PATCH] Vulkan window: tell the title the refresh rate of the
+ window's monitor
+
+rsx_vulkan_display_hz() gives the refresh rate, in whole Hz, of the monitor the
+window is on, or 0 when it is not known or there is no window. A title can then
+say that a frame-rate limit is above what the monitor shows (Project Vekta's PC
+page).
+
+The window's thread reads it once a second, so it follows a move to another
+monitor, exclusive fullscreen and a mode changed outside. Only that thread
+reads it: SDL adds and removes entries of its display list there. The read is
+at the start of vk_apply_display, which both the window's thread and
+rsx_vulkan_backend_pump_messages (PS3RECOMP_VK_WINDOW_THREAD=0) call.
+---
+ libs/video/rsx_vulkan_backend.c | 17 +++++++++++++++++
+ libs/video/rsx_vulkan_backend.h |  2 ++
+ 2 files changed, 19 insertions(+)
+
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index 07cdd8e..96bad6a 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -2758,9 +2758,26 @@ static void vk_read_display_sizes(void)
+     }
+ }
+ 
++/* (2126) The refresh rate of the monitor the window is on, for a title that compares it with a setting. Read once a
++ * second, so that it follows a move to another monitor and a mode changed outside; on the window's thread, where SDL
++ * adds and removes displays. The current mode, not the desktop's: exclusive fullscreen may run another. */
++static int s_disp_hz;
++static void vk_display_hz_update(void)
++{
++    static uint64_t next;
++    const uint64_t now = SDL_GetTicks64();
++    if (now < next) return;
++    next = now + 1000;
++    SDL_DisplayMode m;
++    const int ok = s_vk.window && !SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(s_vk.window), &m);
++    __atomic_store_n(&s_disp_hz, ok ? m.refresh_rate : 0, __ATOMIC_RELAXED);
++}
++int rsx_vulkan_display_hz(void) { return __atomic_load_n(&s_disp_hz, __ATOMIC_RELAXED); }
++
+ /* On the window's thread. */
+ static void vk_apply_display(void)
+ {
++    vk_display_hz_update();
+     if (!__atomic_exchange_n(&s_disp_req.pending, 0, __ATOMIC_ACQ_REL) || !s_vk.window) return;
+     const char* m = s_disp_req.mode;
+     const int full = !strcmp(m, "fullscreen"), borderless = !strcmp(m, "borderless");
+diff --git a/libs/video/rsx_vulkan_backend.h b/libs/video/rsx_vulkan_backend.h
+index 3b18f95..18f8db8 100644
+--- a/libs/video/rsx_vulkan_backend.h
++++ b/libs/video/rsx_vulkan_backend.h
+@@ -90,6 +90,8 @@ int  rsx_vulkan_backend_pump_messages(void);
+ void rsx_vulkan_set_display(const char* mode, int w, int h, int hz);
+ void rsx_vulkan_set_present(const char* mode);
+ int  rsx_vulkan_display_sizes(int (*out)[2], int max);
++/* (2126) The refresh rate, in whole Hz, of the monitor the window is on; 0: not known, or no window. */
++int  rsx_vulkan_display_hz(void);
+ void rsx_vulkan_set_stretch(int on);
+ /* The present's upscaler: AMD FSR 1 (on) or a linear blit, and RCAS's
+  * sharpness in stops (0 = sharpest); as PS3RECOMP_VK_FSR and
