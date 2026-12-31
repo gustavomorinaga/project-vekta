@@ -115,12 +115,35 @@ for a check (play = play the condition; the chapter trophies by finishing that c
 | 53 | B | Shadow Marshal | `func_002956E0` 0x295BB0 | chapters 3 to 11 as Luger | no | play |
 | 54 | B | ISA Regulator | `func_002956E0` 0x295DD8 | chapters 4 to 11 as Rico | no | play |
 | 55 | B | Field Operative | `func_002956E0` 0x295D6C | chapters 5 to 11 as Hakha | no | play |
-| 56 | B | Helghast Champion | `func_000106D8` 0x10F8C | a Battlefields win as Helghast, AI on hard | no | play (offline bots) |
-| 57 | B | ISA Saviour | `func_000106D8` 0x10F40 | a Battlefields win as ISA, AI on hard | no | play (offline bots) |
-| 58 | B | Two's Company | `func_000106D8` 0x10DF8 | a Battlefields win in split screen | no | two pads |
+| 56 | B | Helghast Champion | `func_000106D8` 0x10F8C | a Battlefields win as Helghast, Bot Difficulty on Hard, at least one ISA bot (see below) | no | play (offline bots) |
+| 57 | B | ISA Saviour | `func_000106D8` 0x10F40 | a Battlefields win as ISA, Bot Difficulty on Hard, at least one Helghast bot (see below) | no | play (offline bots) |
+| 58 | B | Two's Company | `func_000106D8` 0x10DF8 | a Battlefields win in split screen, both players on the winning side, player 1 alive at the end (see below) | no | two pads |
 
 33 of 58 seen (not counting the platinum). Engine sites: 39 for 38 trophies (Designation: Demolition has two);
 Lua: 21 calls for 20 trophies (They're On Our Side Now has two).
+
+58 was unlocked after that date, on 2026-12-20 (0.8.2, Linux, a session started by RecompLauncher): `play.log` has its
+`TROPHY UNLOCKED` line and the `[trophy] unlocked 58` line. 56 and 57 have not been seen unlocked.
+
+## The Battlefields trophies (ids 56 to 58)
+
+Read in the US EBOOT on 2026-12-31; the European edition has the same code (`re/eu/address_map.tsv`). All three are
+asked for in `GameSystem::RunSession` `0x106D8`, once, when the match ends. `gpi` is the game's `GamePlayInfo`,
+`*(gs+0x78)`.
+
+| Condition | Where | 56, 57 | 58 |
+|---|---|---|---|
+| The match ended by itself: quitting sets the abort byte `gpi+0x1A8`, which skips the block | `0x1089C` | yes | yes |
+| The mode `gpi+0x1BC` is 2 to 6, any but Deathmatch | `0x10924` | yes | not tested, but Deathmatch puts every player on the faction `ENEMY`, which is neither side |
+| The difficulty `gpi+0x1B0` is 2, Hard (the menu's row starts at 1, Normal) | `0x10EE0` | yes | no |
+| `GetBestTeam` `0x20E650` names the player's side; a draw names none | `0x10EFC`, `0x10D48` | yes | yes, for both players |
+| At least one bot on the other side | `0x1094C` | yes | no |
+| Exactly two players with a controller (`0x20E194`) | `0x10A98` | no | yes |
+| The game status `gpi+0x1AC` is 1; it is set to 0 first when player 1 is dead at that moment | `0x108E0`, `0x109BC` | no | yes |
+
+There is no online or ranked test, no kill count and no counter kept between matches. The port replaces none of these
+functions, and the lifted code of 56 and 57 was compared with the disassembly with no difference found. The refusal of 58
+with player 1 dead was read in the code, not run.
 
 ## Where a toast can be drawn (stage 2)
 

@@ -81,7 +81,9 @@ game has none ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 
 Yes, on your PC only: the port reads the names and pictures from your game's own trophy set, shows a notice when you
 earn one and lists them on a Trophies page. Nothing is sent to the PlayStation Network
-([PRIVACY.md](PRIVACY.md)).
+([PRIVACY.md](PRIVACY.md)). The Battlefields trophies count matches with bots, but ISA Saviour and Helghast Champion
+need a win with Bot Difficulty on Hard, and Two's Company a win with both players on the same side; the full rules are in
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Does anything go online?
 

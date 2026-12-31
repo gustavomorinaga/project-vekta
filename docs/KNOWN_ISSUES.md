@@ -152,12 +152,18 @@ developers are linked.
   level's start ([dev/editions.md](dev/editions.md)). Dutch as the Voice Language is English speech: the game has Dutch
   texts and subtitles but no Dutch recordings.
 - **Trophies (2026-11-27).** The notice, its sound and the Trophies page were checked on Linux only, not yet on
-  Windows, and no trophy has yet been earned live with RecompLauncher itself (its channel was checked with a stand-in
-  launcher). Without the game's trophy set (`TROPDIR` in the game folder, [GETTING-FILES.md](GETTING-FILES.md)),
+  Windows. One trophy was earned in a session that RecompLauncher started (2026-12-20, 0.8.2, Linux); whether the
+  launcher showed its own notice for it was not checked. Without the game's trophy set (`TROPDIR` in the game folder, [GETTING-FILES.md](GETTING-FILES.md)),
   nothing is stored and the Trophies page says the set was not found. With a debug option or scripted input on,
-  trophies are not stored, by design. The trophy for a Battlefields win in split screen needs Game > Battlefields >
-  Two Players. The Trophies page shows no trophy pictures (the notice does), and importing the trophies earned in
+  trophies are not stored, by design. The Trophies page shows no trophy pictures (the notice does), and importing the trophies earned in
   RPCS3 is not there yet ([ROADMAP.md](ROADMAP.md)).
+- **The three Battlefields trophies ask for more than their texts say.** These are the game's own rules, read in its
+  code on 2026-12-31. The match must end by itself (quitting does not count) and your side must win it (a draw does not
+  count), in any mode but Deathmatch; Team Deathmatch counts, and so do matches with bots. ISA Saviour and Helghast
+  Champion need Bot Difficulty on Hard (it starts at Normal) and at least one enemy bot. Two's Company needs Game >
+  Battlefields > Two Players, both players on the winning side and player 1 alive when the match ends; the difficulty
+  does not matter. Two's Company was unlocked in a real match on 2026-12-20 (0.8.2, Linux); the two Hard trophies have
+  not been seen unlocked yet.
 
 ## PC
 
