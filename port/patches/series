@@ -212,3 +212,4 @@
 2123-draw-engine-host-hooks-for-vertex-programs.patch
 4026-cellPad-key-map-targets-of-the-title-s-own-pad_keyma.patch
 5004-cellSysutil-sceNpTrophy-a-host-may-change-the-langua.patch
+4027-cellPad-SDL-calls-newer-than-2.0.10-are-looked-up-at.patch
