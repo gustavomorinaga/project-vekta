@@ -23,11 +23,15 @@
     (a) == 0x002793A0u ? 0x00279300u : \
     (a) == 0x004CBBB4u ? 0x004CBB14u : \
     (a) == 0x004CC740u ? 0x004CC67Cu : \
+    (a) == 0x004CD788u ? 0x004CD6A0u : \
     (a) == 0x004CD834u ? 0x004CD74Cu : \
+    (a) == 0x004CD858u ? 0x004CD770u : \
     (a) == 0x004CD90Cu ? 0x004CD824u : \
+    (a) == 0x004CD930u ? 0x004CD848u : \
     (a) == 0x004CD9D4u ? 0x004CD8ECu : \
     (a) == 0x004CDC0Cu ? 0x004CDB24u : \
     (a) == 0x004CDCC0u ? 0x004CDBD8u : \
+    (a) == 0x004CE47Cu ? 0x004CE394u : \
     (a) == 0x004CE4BCu ? 0x004CE3D4u : \
     (a) == 0x000517B0u ? 0x000517B0u : \
     (a) == 0x00054FFCu ? 0x00054FFCu : \

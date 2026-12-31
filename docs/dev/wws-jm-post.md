@@ -655,7 +655,9 @@ from 0 to 100 % in steps of 10. The two functions are wrapped: below 100 %, the 
 `+0x1F4` is scaled for that call and the game's value put back afterwards; the lifted body runs as always (no draw or job
 is skipped). At 100 % the lifted body runs with nothing touched. At 0 % the value is 0: the grain falls under the game's
 own 2/255 test, and the motion field's factor is 0 (the field stays neutral, and the GPU motion blur is switched off too).
-The Colorize values are never touched. The MLAA is a choice (`antialiasing = mlaa | off`): patch 2072 lets the renderer
+The Colorize values are touched only while a damage flash runs (`damage_flash`, 2026-12-31): `func_0029B9A8`, the
+effects' update, runs once with the flash timers (`+0x20`, `+0x40`) at 0 and once as the game has them, and the grade
+at `+0x1B0`..`+0x1E8` is blended between the two (`port/kz1hd/damage_flash.h`). The MLAA is a choice (`antialiasing = mlaa | off`): patch 2072 lets the renderer
 skip the MLAA stages at once while still taking the frame copy and running the motion blur on it. Glow has a slot in
 `post.h` (`KZ_POST_GLOW`) and no setting: it is not drawn on the GPU path.
 

@@ -90,7 +90,7 @@ which kinds fire where, and the host test: [crash-reports.md](crash-reports.md).
   watches make the game about three times slower). The other commands are listed where it is read, in
   `port/kz1hd/main.cpp`.
 - `KZ_POST_LOG=1` logs, about once a second, the motion blur factor and the film grain alpha the game set and the
-  value drawn with at the current strength (`[kz-post]`, `port/kz1hd/native_ppu/post.cpp`).
+  value drawn with at the current strength, and each frame of a damage flash below 100 % (`[kz-post]`, `port/kz1hd/native_ppu/post.cpp`).
 - `KZ_CAM_LOG=1` logs each camera projection site once (`[kz-cam]`: near, far, FOV, aspect); the sites and what each
   draws are in `port/kz1hd/fov.h`.
 

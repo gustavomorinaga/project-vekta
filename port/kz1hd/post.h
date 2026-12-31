@@ -27,6 +27,8 @@
  *   glow        = 0-100   rsx_vulkan_set_glow_strength(kz_post_256(pct)),
  *                         256 the game's
  *
+ *   damage_flash = 0-100  the flash when the player is hit (damage_flash.h)
+ *
  * ENHANCEMENT: the PS3 game has no such settings.
  */
 #ifndef KZ_POST_H
@@ -38,6 +40,7 @@ enum kz_post_effect {
     KZ_POST_MOTION_BLUR = 0,
     KZ_POST_FILM_GRAIN  = 1,
     KZ_POST_GLOW        = 2,   /* applied by the renderer, not in post.cpp */
+    KZ_POST_DAMAGE_FLASH = 3,  /* damage_flash.h */
     KZ_POST_COUNT
 };
 
