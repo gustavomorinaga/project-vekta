@@ -62,7 +62,13 @@ void start()
 
 }  // namespace
 
-extern "C" void kz_rl_set_casual(const char* reason) { s_casual = reason; }
+extern "C" void kz_rl_set_casual(const char* reason)
+{
+    s_casual = reason;
+#if KZ_RL_ACH
+    if (s_state == 2) rl_ach_casual(reason);
+#endif
+}
 
 extern "C" int kz_rl_quiet(void) { return s_quiet; }
 

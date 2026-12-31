@@ -339,3 +339,10 @@ route played back). A switch counts as on when it is set and not empty (`kz_swit
 that turns `KZ_DEBUG_MENU` and `KZ_UNLOCK_LEVELS` on uses, so an empty value neither turns the feature on nor
 blocks (before 0.8.2 it turned the feature on and still stored trophies). Add any new such switch to
 `kz_blocking_switches` in `port/kz1hd/debug_switches.h` and to this list (`tools/tests/test_debug_switches.sh`).
+
+The Cheats page (`port/kz1hd/cheats.h`, 2026-12-31) blocks at run time: the first cheat turned on, or one of the game's
+own cheats that change the play (the bytes at `0x1318968`: 0, 1, 2 and 4, polled once a frame), calls
+`ps3_trophy_set_blocked(1)` and sends RecompLauncher `casual` with the reason `cheats`. Turning the cheat off again does
+not lift the block; starting the game again does. The game awards its level trophies from counters in the profile, so
+progress saved while a cheat was on still counts in a later session. The profile name that opens every level is not
+detected.
