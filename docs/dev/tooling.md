@@ -40,6 +40,7 @@ the processes you started yourself.
 | Does the internal resolution follow the settings? | `tools/tests/ingame_internal_res.py` | its docstring |
 | Do the language settings, Aim Mode and Sprint Mode work, in either edition? | `tools/tests/ingame_language_aim.py` | its docstring |
 | Does every campaign section and multiplayer map still load and play? | `tools/perf/sweep.py` (`tools/perf/sweep.tsv`) | [perf-bench.md](perf-bench.md), "The sweep" |
+| Does the end of every campaign section (movie, VICTORY, save) still lead to the next one? | `tools/perf/sweep.py --chain 4 campaign` | [perf-bench.md](perf-bench.md), "Ending each section" |
 | Does an update over the previous version keep the player's files, and does its launcher start the game? | `tools/upgrade-test.py --to NEW-linux.tar.xz --copy PATH` (Linux; `--dry-run` prints the plan) | "The update test", below |
 | Does a picture match? | `PS3RECOMP_VK_DUMP`, `tools/ppm_sheet.py` | [testing.md](testing.md), "Pictures" |
 | Does the Vulkan use pass validation? | `PS3RECOMP_VK_VALIDATION=1` | [testing.md](testing.md) |
