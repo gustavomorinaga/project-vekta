@@ -9,10 +9,15 @@
 // paused: the window presents at all of those times. When a card appears, its sound is added into the game's mix on
 // the mixing thread (ps3recomp patch 3039), without a lock.
 //
+// The performance panel (overlay = fps | panel in kz1hd_pc.ini, perf_panel.h) shares the hook: the backend has one, and
+// the panel's words and colours are the card's. It sits in the top-left corner, away from the cards.
+//
 // The sound is Project Vekta's own, made for the project by its author (assets/trophy.mp3, NOTICE.md).
 #include "trophies.h"
 #include "trophy_list.h"
 #include "trophy_notice.h"
+#include "perf_panel.h"
+#include "perf_threads.h"   // kz_perf::mem
 
 #include <algorithm>
 #include <atomic>
@@ -24,6 +29,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "rsx_vulkan_backend.h"
@@ -369,11 +375,104 @@ double now_ms()
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
+// ---- the performance panel ------------------------------------------------------------------------------------
+
+std::atomic<int> s_panel{ 0 };   // 0 off, 1 the frame rate, 2 all of it
+struct Panel {
+    pp::Ring ring;
+    std::vector<uint8_t> px;      // as last drawn, premultiplied, in the window's byte order
+    int w = 0, h = 0, mode = 0, bgra = -1;
+    uint32_t wh = 0;
+    double drawn = 0, cpu_t = 0, cpu_s = 0, cpu = 0;
+};
+Panel s_pp;   // under s_mu
+
+// The process's CPU time so far, in seconds of one core
+double cpu_seconds()
+{
+#ifdef _WIN32
+    FILETIME a, b, k, u;
+    if (!GetProcessTimes(GetCurrentProcess(), &a, &b, &k, &u)) return 0;
+    return kz_perf::filetime_secs(k) + kz_perf::filetime_secs(u);
+#else
+    timespec ts;
+    return clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts) ? 0 : (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+#endif
+}
+
+void panel_draw(Panel& p, int mode, uint32_t wh, int bgra, double t)
+{
+    const double s = tn::scale_for(wh);
+    const pp::Stats st = p.ring.stats();
+    const Font& fb = bold();
+    const Font& fm = medium();
+    p.px.clear();
+    if (!fb.ok || !fm.ok) return;
+    const int w = tn::px(mode == 1 ? 104 : 268, s), h = tn::px(mode == 1 ? 40 : 142, s), pad = tn::px(12, s);
+    Canvas cv{ w, h, std::vector<Rgb>((size_t)w * h, Rgb{ 0, 0, 0 }), std::vector<float>((size_t)w * h, 0.0f) };
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) cv.blend(x, y, kPanelB, 0.75f);
+    char b[64];
+    const float big = (float)(26 * s), small = (float)(17 * s);
+    const float base1 = (float)(29 * s);
+    std::snprintf(b, sizeof b, "%.0f", st.fps);
+    const float x1 = draw_text(cv, fb, big, 0, (float)pad, base1, utf8(b), kWhite);
+    draw_text(cv, fm, small, 0, x1 + (float)(5 * s), base1, utf8("fps"), kSteelHi);
+    if (mode == 2) {
+        auto right = [&](const char* text, float base) {
+            const std::vector<int> c = utf8(text);
+            draw_text(cv, fm, small, 0, (float)(w - pad) - measure(fm, small, 0, c), base, c, kDim);
+        };
+        std::snprintf(b, sizeof b, "%.1f ms", st.ms);
+        right(b, base1);
+        // the newest frames, the newest at the right; the line in the middle is a frame at the average
+        const int gx = pad, gw = w - 2 * pad, gy = tn::px(42, s), gh = tn::px(40, s);
+        for (int x = 0; x < gw; x++) {
+            const int i = pp::kBars - 1 - x * pp::kBars / gw;
+            const int bh = i < p.ring.n ? (int)std::lround(pp::bar(p.ring.back(i), 2 * st.ms) * (float)gh) : 0;
+            for (int y = 0; y < gh; y++) cv.blend(gx + x, gy + y, y >= gh - bh ? kSteel : kTrack, y >= gh - bh ? 0.9f : 0.5f);
+        }
+        const float base2 = (float)(105 * s), base3 = (float)(129 * s);
+        std::snprintf(b, sizeof b, "1%% low %.0f", st.low);
+        draw_text(cv, fm, small, 0, (float)pad, base2, utf8(b), kDim);
+        const double c = cpu_seconds();
+        const unsigned cores = std::max(1u, std::thread::hardware_concurrency());
+        if (p.cpu_t > 0 && t > p.cpu_t) p.cpu = 100 * (c - p.cpu_s) / ((t - p.cpu_t) / 1000) / cores;
+        p.cpu_t = t; p.cpu_s = c;
+        std::snprintf(b, sizeof b, "CPU %.0f %%", std::clamp(p.cpu, 0.0, 100.0));
+        draw_text(cv, fm, small, 0, (float)pad, base3, utf8(b), kDim);
+        long rss, hwm, threads, fds;
+        kz_perf::mem(&rss, &hwm, &threads, &fds);
+        std::snprintf(b, sizeof b, "RAM %.1f GB", (double)rss / 1048576.0);
+        right(b, base3);
+    }
+    p.px.resize((size_t)w * h * 4);
+    for (size_t i = 0; i < cv.px.size(); i++) {
+        const float v[4] = { bgra ? cv.px[i].b : cv.px[i].r, cv.px[i].g, bgra ? cv.px[i].r : cv.px[i].b, cv.al[i] };
+        for (int k = 0; k < 4; k++) p.px[i * 4 + (size_t)k] = (uint8_t)std::lround(std::clamp(v[k], 0.0f, 1.0f) * 255);
+    }
+    p.w = w; p.h = h; p.mode = mode; p.bgra = bgra; p.wh = wh; p.drawn = t;
+}
+
+// Adds the panel to this present's rects (s_out), drawn again every pp::kEveryMs or when it has to look different.
+int panel_rect(uint32_t wh, int bgra, double t, rsx_overlay_rect* r)
+{
+    const int mode = s_panel.load();
+    if (!mode) return 0;
+    Panel& p = s_pp;
+    if (p.mode != mode || p.bgra != bgra || p.wh != wh || t - p.drawn >= pp::kEveryMs) panel_draw(p, mode, wh, bgra, t);
+    if (p.px.empty()) return 0;
+    const int m = tn::px(16, tn::scale_for(wh));
+    *r = { m, m, (uint32_t)p.w, (uint32_t)p.h, (uint32_t)s_out.size(), (uint32_t)p.w };
+    s_out.insert(s_out.end(), p.px.begin(), p.px.end());
+    return 1;
+}
+
 int overlay(uint32_t ww, uint32_t wh, int bgra, const void** pixels, size_t* bytes, rsx_overlay_rect* r, int max)
 {
     std::lock_guard<std::mutex> g(s_mu);
     const double t = now_ms();
-    if (!s_q.n) return 0;
+    if (!s_q.n && !s_panel) return 0;
     tn::Placed p[tn::kShown];
     const int np = s_q.step(t, ww, wh, p, [](Item& it) {
         const bool snd = s_sound.load() && !s_pcm.empty();
@@ -382,7 +481,7 @@ int overlay(uint32_t ww, uint32_t wh, int bgra, const void** pixels, size_t* byt
     });
     const double s = tn::scale_for(wh);
     s_out.clear();
-    int n = 0;
+    int n = max > 0 ? panel_rect(wh, bgra, t, r) : 0;
     for (int k = 0; k < np; k++) {
         Card& c = *s_q.item(p[k].slot).c;
         if (c.pw != p[k].w || c.ph != p[k].h || c.bgra != bgra) draw(c, p[k].w, p[k].h, s, bgra);
@@ -403,6 +502,15 @@ extern "C" void kz_notice_init(void)
     decode_sound();
     rsx_vulkan_set_overlay(overlay);
     ps3_audio_set_host_mix(mix);
+}
+
+extern "C" void kz_panel_mode(int mode) { s_panel = mode; }
+
+extern "C" void kz_panel_frame(void)
+{
+    if (!s_panel) return;
+    std::lock_guard<std::mutex> g(s_mu);
+    s_pp.ring.frame(now_ms());
 }
 
 extern "C" void kz_notice_options(int notices, int sound)

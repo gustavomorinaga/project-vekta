@@ -184,7 +184,7 @@ improvements after parity); DLSS Frame Generation and XeSS postponed; FSR Frame 
 - [x] Presets: Original (PS3), Performance, Balanced, Quality; Custom when nothing matches
 - [x] Quitting: Quit Game in the Options sub-menu; closing the window, SIGTERM and Ctrl+C also quit (waiting for a
       save in progress)
-- [x] Statistics overlay with MangoHUD (Linux)
+- [x] Performance overlay of the port's own (Linux and Windows), or MangoHUD (Linux)
 
 ### Phase 8. The game's map
 - [x] Game logic at 60 Hz, a steady 60 fps by default

@@ -14,6 +14,10 @@ void kz_trophies_pump(void);
 // two rows (trophy_notices, trophy_sound in kz1hd_pc.ini; at start and when they change), and one unlock to show.
 void kz_notice_init(void);
 void kz_notice_options(int notices, int sound);
+// The performance panel, drawn by the same hook (perf_panel.h): 0 off, 1 the frame rate, 2 all of it (pcoptions.cpp);
+// and each frame the game hands over (perf.cpp).
+void kz_panel_mode(int mode);
+void kz_panel_frame(void);
 void kz_notice_add(int id, int grade, const char* name, int got, int total);
 
 // The Trophies page: moves when the frame loop takes an unlock report or the set's size changes (its data is made

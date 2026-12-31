@@ -324,9 +324,11 @@
         {"label": "On", "set": {"trophy_sound": "on"}},
         {"label": "Off", "set": {"trophy_sound": "off"}}
       ] },
-    {"id": "overlay", "label": "Performance Overlay", "help": "Linux only: MangoHUD's frame rate and timings over the game.", "group": "Display", "advanced": true, "defaults": {"overlay": "off"},
+    {"id": "overlay", "label": "Performance Overlay", "help": "Detailed adds frame times, processor and memory. MangoHUD: Linux only.", "group": "Display", "advanced": true, "defaults": {"overlay": "off"},
       "choices": [
         {"label": "Off", "set": {"overlay": "off"}},
+        {"label": "Frame Rate", "set": {"overlay": "fps"}},
+        {"label": "Detailed", "set": {"overlay": "panel"}},
         {"label": "MangoHUD", "set": {"overlay": "mangohud"}}
       ] }
   ],
