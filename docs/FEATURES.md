@@ -74,7 +74,7 @@ are off by default; display and input improvements may be on.
 | Eye and Lamp Glow | PS3 Style | `eye_lamp_glow = ps2` lets the glow of the Helghast's eyes, lamps and signs fade as it turns away from the camera, as in the PS2 game; from the next start. See [BUILDING.md](BUILDING.md). |
 | Reflections | PS3 Style | `reflections = ps2` puts the shine of metal, plastic and glass where the PS2 game has it; the HD game has one kind upside down and mirrored, and the other the same all over a surface. It applies at once. See [BUILDING.md](BUILDING.md). |
 | Skip the opening movie (the logos stay) | off | `intro = off`, `KZ_SKIP_INTRO=1` |
-| Performance overlay: the frame rate, or a panel with frame times, 1 % low, CPU and memory; MangoHUD on Linux | off | `overlay = fps`, `panel` (at once) or `mangohud` (on restart), `KZ_MANGOHUD=1` |
+| Performance overlay: the frame rate, or a panel with frame times, 1 % low, CPU and memory; MangoHUD on Linux | off | `overlay = fps`, `panel` (at once) or `mangohud` (on restart), `KZ_MANGOHUD=1`; Level 1, 2026-12-31, Linux, 1280x720 window: both views drawn over the game, at 30 fps. Not run on Windows |
 | Quit Game in the Options sub-menu; closing the window waits for a save in progress | on | |
 | The game's own Debug Options in the pause menu (God Mode, Next Level, ...) | off | `KZ_DEBUG_MENU=1` |
 | All 11 levels selectable in the campaign menu | off | `KZ_UNLOCK_LEVELS=1` |
