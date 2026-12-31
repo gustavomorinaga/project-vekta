@@ -25,6 +25,41 @@ pub fn drive_type(drive: &str) -> u32 {
 pub fn drives() -> u32 {
     unsafe { windows_sys::Win32::Storage::FileSystem::GetLogicalDrives() }
 }
+/// The memory a program can still take without swapping, in bytes (GlobalMemoryStatusEx).
+pub fn available_memory() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    // SAFETY: a plain struct of numbers that says its own size
+    unsafe {
+        let mut m: MEMORYSTATUSEX = std::mem::zeroed();
+        m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+        (GlobalMemoryStatusEx(&mut m) != 0).then_some(m.ullAvailPhys)
+    }
+}
+/// The CPU's physical cores (GetLogicalProcessorInformationEx, RelationProcessorCore).
+pub fn physical_cores() -> Option<usize> {
+    use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, RelationProcessorCore};
+    // SAFETY: the first call asks for the size, the second fills a buffer of that size (u64s: aligned for the records)
+    let b = unsafe {
+        let mut n = 0u32;
+        GetLogicalProcessorInformationEx(RelationProcessorCore, std::ptr::null_mut(), &mut n);
+        let mut b = vec![0u64; (n as usize).div_ceil(8)];
+        if n == 0 || GetLogicalProcessorInformationEx(RelationProcessorCore, b.as_mut_ptr().cast(), &mut n) == 0 {
+            return None;
+        }
+        b.into_iter().flat_map(u64::to_le_bytes).take(n as usize).collect::<Vec<u8>>()
+    };
+    // one record for each core: Relationship (4 bytes), Size (4 bytes), ...
+    let (mut count, mut at) = (0, 0);
+    while let Some(s) = b.get(at + 4..at + 8) {
+        let size = u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize;
+        if size == 0 {
+            break;
+        }
+        count += 1;
+        at += size;
+    }
+    (count > 0).then_some(count)
+}
 /// SetErrorMode: the old mode.
 pub fn error_mode(mode: u32) -> u32 {
     unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(mode) }
@@ -73,6 +108,49 @@ pub fn reg_dword(hive: HKEY, key: &str, name: &str) -> Option<u32> {
 pub const HKCU: HKEY = HKEY_CURRENT_USER;
 pub const HKLM: HKEY = HKEY_LOCAL_MACHINE;
 
+/// A job that ends every process in it when its handle is closed, also when this process ends by TerminateProcess.
+fn new_job() -> io::Result<OwnedHandle> {
+    use windows_sys::Win32::System::JobObjects::*;
+    // SAFETY: the new handle has one owner; the struct is plain numbers
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let job = OwnedHandle::from_raw_handle(job);
+        let mut limit: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if SetInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectExtendedLimitInformation,
+            (&raw const limit).cast(),
+            size_of_val(&limit) as u32,
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(job)
+    }
+}
+/// A job around a child that std's Command started a moment ago. What the child starts from now on is in it too; a
+/// program needs longer than this call to start its first one.
+pub struct Job(OwnedHandle);
+impl Job {
+    pub fn around(child: &std::process::Child) -> io::Result<Job> {
+        use windows_sys::Win32::System::JobObjects::AssignProcessToJobObject;
+        let job = new_job()?;
+        // SAFETY: two open handles
+        if unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Job(job))
+    }
+    pub fn kill(&self) {
+        use windows_sys::Win32::System::JobObjects::TerminateJobObject;
+        // SAFETY: an open handle
+        unsafe { TerminateJobObject(self.0.as_raw_handle(), 1) };
+    }
+}
 /// A program started by `spawn_only`, in a job that ends it and what it starts when this is dropped or when this
 /// process ends, even by TerminateProcess.
 pub struct OnlyChild {
@@ -102,17 +180,7 @@ pub fn spawn_only(
     // SAFETY: every pointer below is to a value that lives until CreateProcessW returned; the attribute list is as long
     // as InitializeProcThreadAttributeList asked for and is deleted once
     unsafe {
-        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        check(i32::from(!job.is_null()))?;
-        let job = OwnedHandle::from_raw_handle(job);
-        let mut limit: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        check(SetInformationJobObject(
-            job.as_raw_handle(),
-            JobObjectExtendedLimitInformation,
-            (&raw const limit).cast(),
-            size_of_val(&limit) as u32,
-        ))?;
+        let job = new_job()?;
         let mut n = 0;
         InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut n);
         let mut attributes = vec![0usize; n.div_ceil(size_of::<usize>())];
