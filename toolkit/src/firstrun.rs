@@ -810,7 +810,8 @@ fn before_check(c: &mut Ctx) -> Res<Option<String>> {
 /// named the result in work/edat-cache/data_ps3.psarc.ok (the `data` step). Since 0.9.0 the port opens no encrypted file
 /// (patch 4023): when no data_ps3.psarc is given, that plaintext, checked again by size and SHA-256 against the game's
 /// edition, is moved to work/prep/data_ps3.psarc and used, so an upgrade decrypts nothing again. Anything else is left
-/// for the check to name.
+/// for the check to name. One outside this work folder (PS3_EDAT_CACHE, or this folder is a copy of another install) is
+/// used where it is: Python took it away from the other install.
 fn legacy_archive(c: &mut Ctx, tested: Tested) -> Option<String> {
     if isfile(c.paths.text("psarc")) {
         return None;
@@ -818,6 +819,15 @@ fn legacy_archive(c: &mut Ctx, tested: Tested) -> Option<String> {
     let dec = strip(&read_text(&c.w("edat-cache/data_ps3.psarc.ok")).ok()?).to_string();
     if !isfile(&dec) || getsize(&dec).ok()? != tested.0 || sha256_file(&dec).ok()? != tested.1 {
         return None;
+    }
+    let inside =
+        |p: &str| relpath(&realpath(p), &realpath(&c.work)).is_some_and(|r| !isabs(&r) && !r.starts_with(".."));
+    if !inside(&dec) {
+        c.paths.set("psarc", dec.as_str());
+        c.cache.remove("files");
+        return Some(format!(
+            "data_ps3.psarc: the archive an earlier version prepared ({dec}) was checked and is used"
+        ));
     }
     let dst = c.w("prep/data_ps3.psarc");
     makedirs(&dirname(&dst)).ok()?;
@@ -921,16 +931,49 @@ fn freed_text(work: &str) -> String {
     format!("cleanup: {:.2} GB freed", cleanup(work) as f64 / GIB as f64)
 }
 
-/// The home folder becomes ~ in the log (a log is meant to be attached to an issue).
+/// The home folder becomes ~ in the log (a log is meant to be attached to an issue), and so does the user's name in the
+/// other paths the system makes with it (Python let those through): a removable drive's (/run/media/jane/DISC,
+/// /media/jane/DISC), the home's other name on an image-based Linux (/var/home/jane) and the short one of Windows
+/// (C:\Users\JANEDO~1, which %TEMP% often has).
 pub fn redactor() -> Box<dyn Fn(&str) -> String> {
-    redactor_for(&expanduser("~"), WINDOWS)
+    let home = expanduser("~");
+    #[cfg(windows)]
+    let more = crate::win::short_path(&home).into_iter().map(|p| (p, "~".to_string())).collect();
+    #[cfg(not(windows))]
+    let more = [basename(&home), getenv("USER"), getenv("LOGNAME")].iter().flat_map(|u| of_user(u)).collect();
+    redactor_with(&home, more, WINDOWS)
+}
+/// (a path with the user's name in it, what stands for it)
+#[cfg_attr(windows, allow(dead_code))]
+fn of_user(name: &str) -> Vec<(String, String)> {
+    if name.is_empty() {
+        return vec![];
+    }
+    // "/media/" is also the end of "/run/media/"
+    [("/var/home/", "~"), ("/home/", "~"), ("/media/", "/media/~")]
+        .map(|(d, s)| (format!("{d}{name}"), s.into()))
+        .into()
+}
+fn redactor_with(home: &str, more: Vec<(String, String)>, windows: bool) -> Box<dyn Fn(&str) -> String> {
+    let mut all = vec![(home.to_string(), "~".to_string())];
+    all.extend(more);
+    all.sort_by_key(|(path, _)| std::cmp::Reverse(path.len())); // /var/home/jane before the /home/jane in it
+    all.dedup();
+    let all: Vec<_> = all.iter().map(|(path, with)| hide(path, with, windows)).collect();
+    Box::new(move |s| all.iter().fold(s.to_string(), |s, red| red(&s)))
+}
+/// The home folder alone.
+#[cfg_attr(not(any(test, debug_assertions)), allow(dead_code))]
+pub fn redactor_for(home: &str, windows: bool) -> Box<dyn Fn(&str) -> String> {
+    hide(home, "~", windows)
 }
 /// Either slash counts as a separator (CMake, Ninja and the game write C:/Users/<name> on Windows too), any number of
 /// them, and on Windows the drive also matches CMake's mangled form (C_/Users/<name>) and the case is ignored, in any
 /// alphabet. A longer name (/home/janet for /home/jane) is another user's and stays.
 ///
 /// A scan by hand: regex-lite has neither look-ahead nor \b or (?i) outside ASCII, and José and Müller have homes too.
-pub fn redactor_for(home: &str, windows: bool) -> Box<dyn Fn(&str) -> String> {
+fn hide(home: &str, with: &str, windows: bool) -> Box<dyn Fn(&str) -> String> {
+    let with = with.to_string();
     const SLASH: [char; 2] = ['/', '\\'];
     let home = home.trim_end_matches(SLASH);
     if home.chars().count() <= 1 {
@@ -979,7 +1022,7 @@ pub fn redactor_for(home: &str, windows: bool) -> Box<dyn Fn(&str) -> String> {
         while let Some(c) = rest.chars().next() {
             let n = match at_start(rest) {
                 Some(n) => {
-                    out.push('~');
+                    out.push_str(&with);
                     n
                 }
                 None => {
@@ -1006,8 +1049,7 @@ impl Log {
         let mut old = listdir(&d).at(&d)?;
         old.retain(|n| n.starts_with("firstrun-") && n.ends_with(".log"));
         for n in &old[..old.len().saturating_sub(KEEP_LOGS - 1)] {
-            let p = join2(&d, n);
-            fs::remove_file(&p).at(&p)?;
+            let _ = fs::remove_file(join2(&d, n)); // one that is open in an editor must not stop the first run
         }
         let path = join2(&d, &format!("firstrun-{}.log", now().stamp()));
         let mut log = Log { file: fs::File::create(&path).at_open(&path)?, path, redact };
@@ -2454,6 +2496,42 @@ mod tests {
         );
         assert!(h.0.paths.text("psarc") == made && isfile(&made) && !exists(&dec));
         assert_eq!(legacy_archive(&mut h.0, (13, sha)), None);
+        // another install's (this folder was copied from it): used, and it stays there
+        let other = join!(dirname(&h.0.root), "other", "work", "edat-cache", "0123.dec");
+        makedirs(&dirname(&other)).unwrap();
+        fs::write(&other, "PSAR stand-in").unwrap();
+        h.write("work/edat-cache/data_ps3.psarc.ok", format!("{other}\n"));
+        h.0.paths.set("psarc", "/none");
+        assert!(legacy_archive(&mut h.0, (13, sha)).unwrap().ends_with("was checked and is used"));
+        assert!(isfile(&other) && h.0.paths.text("psarc") == other);
+    }
+    /// The user's name in the paths the system makes with it.
+    #[test]
+    fn the_users_name_in_other_paths() {
+        let r = redactor_with("/home/jane", of_user("jane"), false);
+        for (line, want) in [
+            ("/home/jane/x /var/home/jane/x", "~/x ~/x"),
+            ("/run/media/jane/KZ DISC/PS3_GAME", "/run/media/~/KZ DISC/PS3_GAME"),
+            ("rpcs3: /media/jane: x", "rpcs3: /media/~: x"),
+            ("/media/janet/x /media/disc /mnt/jane", "/media/janet/x /media/disc /mnt/jane"),
+        ] {
+            assert_eq!(r(line), want);
+        }
+        let r = redactor_with("/var/home/jane", of_user("jane"), false);
+        assert_eq!(r("/home/jane/x /var/home/jane/x"), "~/x ~/x");
+        assert!(of_user("").is_empty());
+        let short = vec![("C:\\Users\\JANEDO~1".to_string(), "~".to_string())];
+        let r = redactor_with("C:\\Users\\Jane Doe", short, true);
+        assert_eq!(r("C:\\Users\\JANEDO~1\\AppData c:/users/janedo~1/x C:/Users/Jane Doe/x"), "~\\AppData ~/x ~/x");
+    }
+    /// An old log that cannot be deleted (open in an editor on Windows; a folder stands for it here).
+    #[test]
+    fn an_old_log_that_stays() {
+        let h = Here::new("old-log");
+        for i in 0..KEEP_LOGS + 2 {
+            h.write(&format!("work/logs/firstrun-2026010{i}-000000.log/x"), "");
+        }
+        assert!(isfile(&Log::new(&h.0, redactor_for("/home/jane", false)).unwrap().path));
     }
     #[test]
     fn a_folder_for_a_file() {

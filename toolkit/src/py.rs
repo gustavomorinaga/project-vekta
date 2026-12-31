@@ -391,7 +391,8 @@ pub fn write_out(p: &str, text: &str) -> io::Result<()> {
 pub fn replace(src: &str, dst: &str) -> io::Result<()> {
     fs::rename(src, dst)
 }
-/// shutil.rmtree(p, ignore_errors=True), also for a read-only file on Windows.
+/// shutil.rmtree(p, ignore_errors=True), also for a read-only file on Windows. A hard link to a file that has another
+/// name (the player's own package in work/prep) keeps its attributes: they belong to the file, not to the name.
 pub fn rmtree(p: &str) {
     if islink(p) || !exists(p) {
         return;
@@ -403,15 +404,40 @@ pub fn rmtree(p: &str) {
     for (d, _, files) in walk(p) {
         for f in files {
             let f = join2(&d, &f);
-            if let Ok(m) = fs::metadata(&f) {
-                let mut perm = m.permissions();
-                #[allow(clippy::permissions_set_readonly_false)]
-                perm.set_readonly(false);
-                let _ = fs::set_permissions(&f, perm);
-            }
+            not_read_only(&f);
         }
     }
     let _ = fs::remove_dir_all(p);
+}
+#[cfg(windows)]
+fn file_information(p: &str) -> Option<windows_sys::Win32::Storage::FileSystem::BY_HANDLE_FILE_INFORMATION> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    // no access asked for, so a file in use opens too; the flag also opens a folder
+    let f = File::options().access_mode(0).custom_flags(0x0200_0000).open(p).ok()?;
+    // SAFETY: a plain struct of numbers, filled for an open handle
+    unsafe {
+        let mut i = std::mem::zeroed();
+        let ok = windows_sys::Win32::Storage::FileSystem::GetFileInformationByHandle(f.as_raw_handle(), &mut i);
+        (ok != 0).then_some(i)
+    }
+}
+/// A file with one name (no link, no hard link to another's file) is no longer read-only, so that it can be deleted.
+#[cfg(windows)]
+fn not_read_only(f: &str) {
+    if let Ok(m) = fs::symlink_metadata(f)
+        && !m.is_symlink()
+        && links(f) == 1
+    {
+        let mut perm = m.permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perm.set_readonly(false);
+        let _ = fs::set_permissions(f, perm);
+    }
+}
+/// How many names the file has; 0 when that cannot be read.
+#[cfg(windows)]
+fn links(p: &str) -> u32 {
+    file_information(p).map_or(0, |i| i.nNumberOfLinks)
 }
 /// os.path.samefile: false when one of them cannot be read.
 pub fn samefile(a: &str, b: &str) -> bool {
@@ -421,21 +447,7 @@ pub fn samefile(a: &str, b: &str) -> bool {
         fs::metadata(p).ok().map(|m| (m.dev(), m.ino()))
     };
     #[cfg(windows)]
-    let id = |p: &str| {
-        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
-        use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
-        // no access asked for, so a file in use opens too; the flag also opens a folder
-        let f = File::options().access_mode(0).custom_flags(0x0200_0000).open(p).ok()?;
-        // SAFETY: a plain struct of numbers, filled for an open handle
-        unsafe {
-            let mut i: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
-            (GetFileInformationByHandle(f.as_raw_handle(), &mut i) != 0).then_some((
-                i.dwVolumeSerialNumber,
-                i.nFileIndexHigh,
-                i.nFileIndexLow,
-            ))
-        }
-    };
+    let id = |p: &str| file_information(p).map(|i| (i.dwVolumeSerialNumber, i.nFileIndexHigh, i.nFileIndexLow));
     id(a).is_some_and(|x| Some(x) == id(b))
 }
 /// open(p, "w", encoding="utf-8").write(text): the system's line ends.
@@ -467,20 +479,45 @@ pub fn copy2(src: &str, dst: &str) -> io::Result<()> {
     f.set_times(t)?;
     fs::set_permissions(dst, m.permissions())
 }
-/// shutil.copytree(src, dst, dirs_exist_ok=True)
+/// Takes away an older copy's file, so that a new one takes its name: a read-only one (made from a disc's files) could
+/// not be opened for writing, and one that is a link would be written through. src itself stays.
+pub fn make_way(src: &str, dst: &str) -> io::Result<()> {
+    if !lexists(dst) || !islink(dst) && samefile(src, dst) {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Python gave the copied folders the disc's modes: a name in a read-only one cannot be removed
+        let d = dirname(dst);
+        if let Ok(m) = fs::symlink_metadata(&d)
+            && m.is_dir()
+            && m.permissions().mode() & 0o200 == 0
+        {
+            fs::set_permissions(&d, fs::Permissions::from_mode(m.permissions().mode() | 0o700))?;
+        }
+    }
+    #[cfg(windows)]
+    not_read_only(dst);
+    fs::remove_file(dst)
+}
+/// shutil.copytree(src, dst, dirs_exist_ok=True), also over a read-only copy, where Python stopped.
 pub fn copytree(src: &str, dst: &str) -> io::Result<()> {
     for (d, _, files) in walk(src) {
         let rel = relpath(&d, src).unwrap_or_else(|| ".".into());
         let to = if rel == "." { dst.to_string() } else { join2(dst, &rel) };
         fs::create_dir_all(&to)?;
         for f in files {
-            copy2(&join2(&d, &f), &join2(&to, &f))?;
+            let (from, to) = (join2(&d, &f), join2(&to, &f));
+            make_way(&from, &to)?;
+            copy2(&from, &to)?;
         }
     }
     Ok(())
 }
 /// shutil.move(src, dst) for a dst that is not there: a rename, else (another drive) a copy, and src goes only once the
-/// whole copy has its name. A copy that stops half way never has it, so it is not taken for the moved files later.
+/// whole copy has its name and is on the disk. A copy that stops half way never has it, so it is not taken for the moved
+/// files later; and src loses its name before anything in it is deleted, so what has the name is always whole.
 /// Links stay links, and a name that is no UTF-8 is copied too.
 pub fn move_path(src: &str, dst: &str) -> io::Result<()> {
     fn remove(p: &Path) -> io::Result<()> {
@@ -507,9 +544,11 @@ pub fn move_path(src: &str, dst: &str) -> io::Result<()> {
             }
         } else {
             fs::copy(a, b)?;
-            let f = File::options().write(true).open(b);
-            if let (Ok(f), Ok(t)) = (f, kind.modified()) {
-                let _ = f.set_modified(t);
+            if let Ok(f) = File::options().write(true).open(b) {
+                if let Ok(t) = kind.modified() {
+                    let _ = f.set_modified(t);
+                }
+                f.sync_all()?;
             }
         }
         fs::set_permissions(b, kind.permissions())
@@ -526,7 +565,15 @@ pub fn move_path(src: &str, dst: &str) -> io::Result<()> {
         let _ = remove(half);
         return Err(e);
     }
-    remove(Path::new(src))
+    let aside = (0..100).map(|i| format!("{src}.moved{}", if i > 0 { i.to_string() } else { "".into() }));
+    let aside = aside.into_iter().find(|p| !lexists(p)).unwrap_or_else(|| format!("{src}.moved"));
+    if let Err(e) = fs::rename(src, &aside) {
+        // a file in it is in use: both would be there, and the older one would be used on
+        let _ = remove(Path::new(dst));
+        return Err(e);
+    }
+    let _ = remove(Path::new(&aside)); // what cannot be deleted only takes room
+    Ok(())
 }
 /// shutil.disk_usage(p).free
 pub fn disk_free(p: &str) -> io::Result<u64> {
@@ -1046,6 +1093,27 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Clearing a work folder never changes the player's file that has a second name there (a read-only package).
+    #[test]
+    fn a_hard_link_keeps_its_attributes() {
+        let d = join2(&std::env::temp_dir().to_string_lossy(), &format!("py-rmtree-{}", std::process::id()));
+        let (mine, work) = (join2(&d, "mine.pkg"), join2(&d, "work"));
+        fs::create_dir_all(&work).unwrap();
+        fs::write(&mine, "pkg").unwrap();
+        let mode = |ro: bool| {
+            let mut m = fs::metadata(&mine).unwrap().permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            m.set_readonly(ro);
+            fs::set_permissions(&mine, m).unwrap();
+        };
+        mode(true);
+        fs::hard_link(&mine, join2(&work, "game.pkg")).unwrap();
+        rmtree(&work);
+        assert!(fs::metadata(&mine).unwrap().permissions().readonly() && read_text(&mine).unwrap() == "pkg");
+        mode(false);
+        rmtree(&d);
+        assert!(!exists(&d));
+    }
     #[test]
     fn posix_paths() {
         for (p, want) in

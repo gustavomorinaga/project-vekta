@@ -15,6 +15,15 @@ pub fn wide(s: &str) -> Vec<u16> {
 pub fn from_wide(w: &[u16]) -> String {
     String::from_utf16_lossy(&w[..w.iter().position(|c| *c == 0).unwrap_or(w.len())])
 }
+/// GetShortPathNameW: the 8.3 form of a path that is there, None when it has no other.
+pub fn short_path(p: &str) -> Option<String> {
+    use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+    let mut b = vec![0u16; 1024];
+    // SAFETY: the length is the buffer's
+    let n = unsafe { GetShortPathNameW(wide(p).as_ptr(), b.as_mut_ptr(), b.len() as u32) } as usize;
+    let short = (0 < n && n < b.len()).then(|| from_wide(&b))?;
+    (short != p).then_some(short)
+}
 /// MessageBoxW without an owner window: the button's id.
 pub fn message_box(text: &str, flags: u32) -> i32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW;

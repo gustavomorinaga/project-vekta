@@ -480,7 +480,9 @@ fn cmd_vfs(e: &mut Env) -> Res<()> {
     let src = if edat.is_some() { String::new() } else { archive(e)? };
     let u = join!(vfs, "PS3_GAME", "USRDIR");
     fs::create_dir_all(&u).at(&u)?;
-    copyfile(&sfo, &join!(vfs, "PS3_GAME", "PARAM.SFO")).at(&sfo)?;
+    let as_sfo = join!(vfs, "PS3_GAME", "PARAM.SFO");
+    make_way(&sfo, &as_sfo).at(&as_sfo)?;
+    copyfile(&sfo, &as_sfo).at(&sfo)?;
     let trophies = join2(game, "TROPDIR");
     if isdir(&trophies) {
         copytree(&trophies, &join!(vfs, "PS3_GAME", "TROPDIR")).at(&trophies)?;
@@ -1182,6 +1184,55 @@ mod tests {
         e
     }
 
+    /// A disc's files are read-only and so are their copies: the step runs again over them (every update does). And a
+    /// copy that is a link is never written through.
+    #[test]
+    fn over_a_read_only_copy() {
+        let d = folder("read-only");
+        let (game, vfs) = (join2(&d, "game"), join2(&d, "vfs"));
+        let put = |p: &str, text: &str| {
+            fs::create_dir_all(dirname(p)).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        let trophy = join!(&game, "TROPDIR", "A", "TROPHY.TRP");
+        put(&trophy, "one");
+        put(&join2(&game, "PARAM.SFO"), "sfo");
+        let mode = |p: &str, ro: bool| {
+            let mut m = fs::metadata(p).unwrap().permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            m.set_readonly(ro);
+            fs::set_permissions(p, m).unwrap();
+        };
+        mode(&trophy, true);
+        put(&join2(&d, "EBOOT.elf"), "elf");
+        put(&join!(&game, "USRDIR", EDAT_NAME), "NPD\0\0\0\0\u{4}\0\0\0\u{3}"); // a disc's
+        let elf = join2(&d, "EBOOT.elf");
+        let mut e = env(&[("KZ_GAME", &game), ("KZ_VFS", &vfs), ("KZ_EBOOT", &elf), ("KZ_WORK", &d)]);
+        cmd_vfs(&mut e).unwrap();
+        let (copy, sfo) = (join!(&vfs, "PS3_GAME", "TROPDIR", "A", "TROPHY.TRP"), join!(&vfs, "PS3_GAME", "PARAM.SFO"));
+        mode(&trophy, false);
+        fs::write(&trophy, "two").unwrap();
+        mode(&trophy, true);
+        let mine = join2(&d, "mine");
+        put(&mine, "mine");
+        fs::remove_file(&sfo).unwrap();
+        if symlink(&mine, &sfo).is_err() {
+            put(&sfo, "x"); // Windows without the right to make links
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(dirname(&copy), fs::Permissions::from_mode(0o555)).unwrap(); // Python's copy of a disc
+        }
+        cmd_vfs(&mut e).unwrap();
+        assert_eq!((read_text(&copy).unwrap(), read_text(&sfo).unwrap()), ("two".into(), "sfo".into()));
+        assert_eq!(read_text(&mine).unwrap(), "mine");
+        assert!(fs::metadata(&trophy).unwrap().permissions().readonly());
+        for f in [&trophy, &copy] {
+            mode(f, false);
+        }
+        rmtree(&d);
+    }
     #[test]
     fn paths() {
         let w = folder("paths");

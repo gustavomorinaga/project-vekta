@@ -148,7 +148,15 @@ impl Ini {
             }
             out.push('\n');
         }
-        std::fs::write(path, if WINDOWS { out.replace('\n', "\r\n") } else { out }).at(path)
+        let out = if WINDOWS { out.replace('\n', "\r\n") } else { out };
+        // Aside first: cut short by a full disk, the file would no longer say where the saves are (launch::portable).
+        // In place only where no new file can be made beside it.
+        write_replace(path, &out)
+            .or_else(|e| {
+                let _ = std::fs::remove_file(format!("{path}.tmp"));
+                if e.kind() == std::io::ErrorKind::PermissionDenied { std::fs::write(path, &out) } else { Err(e) }
+            })
+            .at(path)
     }
 }
 
@@ -282,6 +290,27 @@ mod tests {
         for bad in ["v1.2", "", "1.2.3.4", "1.2.x", "vv1.2.3", "1..3", "+1.2.3", "99999999999999999999.0.0"] {
             assert_eq!(version_key(bad), None, "{bad}");
         }
+    }
+    /// The setup's file is whole or as it was: launch::portable reads from it where the saves are.
+    #[test]
+    fn the_ini_is_never_half() {
+        let t = Temp::new("ini");
+        let p = join!(&t.0, INSTALL_INI);
+        std::fs::write(&p, "[install]\nportable = 0\n").unwrap();
+        let set = |v: &str| {
+            let (mut ini, _) = Ini::read(&p);
+            ini.set("update", "check", v);
+            ini.write(&p)
+        };
+        // no room for the new text: a folder of that name stands for the full disk
+        std::fs::create_dir(format!("{p}.tmp")).unwrap();
+        let _ = set("1");
+        assert_eq!(Ini::read(&p).0.get("install", "portable"), Some("0"));
+        std::fs::remove_dir(format!("{p}.tmp")).unwrap();
+        set("0").unwrap();
+        let (ini, _) = Ini::read(&p);
+        assert_eq!((ini.get("install", "portable"), ini.get("update", "check")), (Some("0"), Some("0")));
+        assert_eq!(listdir(&t.0).unwrap(), [INSTALL_INI]);
     }
     #[test]
     fn once_a_day() {

@@ -38,3 +38,21 @@ with `tools/kzbuild.py` and `tools/release/firstrun.py`.
     cargo fmt                                     rustfmt.toml: 120 columns
 
 The Python tests in `tools/tests/` say what each tool must do; a behaviour they check has a unit test or a parity case.
+
+## Where it does more than the Python
+
+Found in a review for the player's side; each has a test. The parity cases do not reach them.
+
+- **A signal while the game runs** (Linux: Ctrl+C, SIGTERM, a closed terminal): the game gets the time to end, the
+  session is written as ended by the player (`quit`), and the launcher then ends as that signal ends a program. Python
+  ended at once, and the next start said the PC had lost power. On Windows the game is on no console: as before.
+- **A save is finished**: the game says that it is quitting before it waits for a save. The launcher gives it 10 s from
+  there; Python killed it within a second.
+- **Nothing goes on alone**: the first run, Ninja, the lifters and RPCS3 end with the program that started them, also
+  when that one is killed (`Cmd::tree`).
+- **The player's files**: a hard link's attributes are never changed; a copy that is read-only or a link is replaced,
+  not written through; an archive in another install's folder is used there, not moved; a move to another drive takes
+  the old name away before it deletes anything; `vekta-install.ini` is written aside.
+- **Logs**: the user's name also goes from `/media/<name>`, `/run/media/<name>`, `/var/home/<name>` and the short
+  Windows form (`JANEDO~1`).
+- **An error in the program itself** is shown in a window when there is no terminal.
