@@ -646,13 +646,17 @@ def offer_report(root, text):
 
 
 def check_unfinished(root, work, log):
-    """At start: the last session never ended (sessions.jsonl): said once, with the support package's offer."""
+    """At start: the last session never ended (sessions.jsonl): said once, with the support package's offer. Not when
+    its log shows that the player quit: then only the record of the end is missing."""
     last = sessions.unfinished(work)
     if not last:
         return False
+    if sessions.classify(0, sessions.scan(log), EXIT) == "quit":
+        sessions.mark_unfinished(work, log, "quit")
+        return False
     offer_report(root, f"The last session (started {last.get('start', '?')}) did not end normally: the PC lost "
                        "power or restarted, or the game or the launcher was stopped from outside.")
-    sessions.mark_interrupted(work, log)
+    sessions.mark_unfinished(work, log)
     return True
 
 
@@ -681,6 +685,9 @@ def play(root, argv, cwd, env, log):
            "seconds": int(seconds), "reports": reports, "signature": seen["signature"]}
     try:
         sessions.tidy(log, firstrun.redactor(), line)
+    except OSError:   # another program holds the log: the session's end is recorded all the same
+        pass
+    try:
         if sess is not None:
             rec = sessions.finish(work, sess, rc, seconds, kind, reports, seen["signature"], EXIT)
     except OSError:

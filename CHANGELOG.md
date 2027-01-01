@@ -11,6 +11,9 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
   they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.
+- The launcher no longer says that the last session "did not end normally", with the offer of a support package, when
+  you had quit the game yourself and only the record of its end was missing. It could show up at the first start after
+  an update, about a session of the version before.
 
 ## [0.9.0] - 2026-12-29 (release)
 
