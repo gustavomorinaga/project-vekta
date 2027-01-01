@@ -7,7 +7,8 @@ and the reports the game left. Standard library only.
   work/logs/sessions.jsonl (start and end, ISO times; seconds; exit code; kind; version; started-by; the crash and
   hang report files the session left in work/crash; the crash signature from the log). The line is written when the
   game starts (start only) and completed when it ends, so a session that never ended (the PC lost power, the
-  launcher was stopped) is the last line, with no end: the next start says so once, and marks it "interrupted".
+  launcher was stopped) is the last line, with no end: the next start says so once, and marks it "interrupted". One
+  whose log shows that the player quit is marked "quit", and nothing is said.
 - Kinds: clean (exit 0, no quit line), quit (the game's "[kz] quitting (...)" line, or the window closed: the
   player ended it), crash (a crash report, a Windows crash code, or a POSIX crash signal), hang-killed (a hang report
   with no "frames again" line after it: the game was still stuck when it was closed or killed; a hang it recovered
@@ -185,21 +186,22 @@ def write_journal(work, sessions):
 def unfinished(work):
     """The last session when it started and never ended (and was not already marked), else None."""
     s = read_journal(work)
-    if s and s[-1].get("start") and not s[-1].get("end") and s[-1].get("kind") != "interrupted":
+    if s and s[-1].get("start") and not s[-1].get("end") and not s[-1].get("kind"):
         return s[-1]
     return None
 
 
-def mark_interrupted(work, log):
-    """The unfinished last session: marked in sessions.jsonl, and a line saying so appended to its play.log."""
+def mark_unfinished(work, log, kind="interrupted"):
+    """The unfinished last session: marked in sessions.jsonl, and a line saying so appended to its play.log. kind
+    "quit": its log has the game's own quit, only the record of its end is missing."""
     s = read_journal(work)
     if not s:
         return
-    s[-1]["kind"] = "interrupted"
+    s[-1]["kind"] = kind
     write_journal(work, s)
     if os.path.isfile(log):
         with open(log, "a", encoding="utf-8", newline="\n") as f:
-            f.write("[launcher] session ended: not seen (the PC or the launcher stopped first), interrupted\n")
+            f.write(f"[launcher] session ended: not seen (the PC or the launcher stopped first), {kind}\n")
 
 
 def history_name(t):
