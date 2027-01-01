@@ -19,15 +19,18 @@
 #include <cstdlib>
 #include <mutex>
 
+extern "C" const char* ppu_vfs_root;   /* the folder that holds PS3_GAME (main.cpp) */
+
 static std::mutex s_lock;
 
 static ga::Archive* archive(void)
 {
     static ga::Archive a;
-    /* the game runs in the VFS directory (tools/run.sh and play.sh cd there), as for kz1hd_pc.ini */
-    static const bool ok = a.open("PS3_GAME/USRDIR/data_ps3.psarc");
+    /* not the working folder: an install of the Windows setup runs the game from the saves' (launch.py data_dir) */
+    static const std::string path = std::string(ppu_vfs_root) + "/PS3_GAME/USRDIR/data_ps3.psarc";
+    static const bool ok = a.open(path.c_str());
     static bool said;
-    if (!ok && !said) { said = true; fprintf(stderr, "[kz] languages: data_ps3.psarc cannot be read, the lists show the US edition's\n"); }
+    if (!ok && !said) { said = true; fprintf(stderr, "[kz] languages: %s cannot be read: no subtitles of another language, the lists show the US edition's\n", path.c_str()); }
     return ok ? &a : nullptr;
 }
 

@@ -1,7 +1,7 @@
 /*
  * The game's data archive (data_ps3.psarc) and its .core files, read by the port itself: which languages the player's
  * copy holds (languages.h) and the spoken lines of one of them (native_ppu/subtitle.cpp). Read only, and only the
- * player's own decrypted archive (the vfs step puts it at PS3_GAME/USRDIR/data_ps3.psarc). The formats:
+ * player's own decrypted archive (the vfs step puts it at <VFS root>/PS3_GAME/USRDIR/data_ps3.psarc). The formats:
  * docs/dev/formats.md. Header-only and free of the game, so a host test checks it (tools/tests/test_game_archive.cpp).
  */
 #pragma once
