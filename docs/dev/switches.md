@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-261 switches: 117 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+262 switches: 118 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -106,6 +106,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_SAIL_DBG` | [sail.cpp](../../port/kz1hd/sail.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_SAIL_LOG` | [sail.cpp](../../port/kz1hd/sail.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_SAIL_TRACE` | [sail.cpp](../../port/kz1hd/sail.cpp) | [port-journal.md](port-journal.md) |
+| `KZ_SAVE_COPIES` | [save_copies.h](../../port/kz1hd/save_copies.h) | [FEATURES.md](../FEATURES.md), [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) |
 | `KZ_SCRIPT_EVERY_FRAME` | [native_ppu/script_update.cpp](../../port/kz1hd/native_ppu/script_update.cpp) | [testing.md](testing.md) |
 | `KZ_SCRIPT_LOG` | [native_ppu/script_update.cpp](../../port/kz1hd/native_ppu/script_update.cpp) | [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_SCRIPT_SMOOTH` | [native_ppu/script_update.cpp](../../port/kz1hd/native_ppu/script_update.cpp) | [testing.md](testing.md) |

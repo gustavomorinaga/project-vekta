@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Sat, 2 Jan 2027 08:00:00 -0300
+Subject: [PATCH] cellSaveData: a host hook before an existing save is written
+
+A save is written in place: PARAM.SFO first, then each file with "wb". When
+the PC stops in the middle, the old save is gone and the new one is not whole.
+A host that wants to keep a copy of the old save has no place to make it.
+
+cellSaveData_set_before_write(fn): fn(save root, save folder's name) runs on
+the saving thread, once per save operation, just before its first change
+(PARAM.SFO, or the first write or delete of a file) to a save folder that was
+there before. The folder's files are then still those of the last save.
+
+Not called for a load, for the first save of a folder, or for a save that
+changes nothing. The test is the folder, not isNewData: a folder without
+PARAM.SFO is new data to the title, but may still hold files the title is about
+to write over. The hook returns nothing: what it does cannot change or stop the
+save. NULL (the default) means no hook: a run that sets none behaves as before.
+
+Not specific to the game: a candidate for upstream ps3recomp.
+Test: tools/tests/test_savedata_before_write.sh.
+---
+ libs/system/cellSaveData.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/libs/system/cellSaveData.c b/libs/system/cellSaveData.c
+index 6eb46cc..d7588fa 100644
+--- a/libs/system/cellSaveData.c
++++ b/libs/system/cellSaveData.c
+@@ -54,6 +54,15 @@
+ 
+ static char s_save_root[1024] = "./gamedata/dev_hdd0/home/00000001/savedata";
+ 
++/* For a host that keeps copies of the saves. A save is written in place, so a
++ * crash or a power cut in the middle loses it. When set, fn(save root, save
++ * folder's name) runs on the saving thread, once per save operation, just
++ * before the first change to a save folder that was there before; its files
++ * are still those of the last save. Not called for a load, for a folder's
++ * first save, or when the title writes nothing. Set it before the title runs. */
++static void (*s_before_write)(const char* root, const char* dir);
++void cellSaveData_set_before_write(void (*fn)(const char* root, const char* dir)) { s_before_write = fn; }
++
+ /* $PS3_GAMEDATA_ROOT replaces the cwd-relative "./gamedata", so a port can keep
+  * the player's saves in one fixed place (e.g. ~/Library/Application Support/...)
+  * no matter which directory the game was launched from. */
+@@ -920,6 +929,8 @@ static s32 savedata_execute_run(const char* dirName, int is_save,
+     build_save_path(save_path, sizeof(save_path), dirName);
+ 
+     int is_new = !dir_has_save(save_path);
++    /* the folder, not is_new: a folder "new" for its missing PARAM.SFO may still hold files */
++    int tell_host = is_save && s_before_write && dir_exists(save_path);
+ 
+     printf("[cellSaveData] %s dir='%s' (new=%d)\n",
+            is_save ? "SAVE" : "LOAD", dirName, is_new);
+@@ -1009,6 +1020,7 @@ static s32 savedata_execute_run(const char* dirName, int is_save,
+ 
+     /* Write PARAM.SFO if stat set provided params and we're saving */
+     if (is_save && statSet.setParam) {
++        if (tell_host) { tell_host = 0; s_before_write(s_save_root, dirName); }
+         ensure_dirs(save_path);
+         CellSaveDataSystemFileParam params;
+         memcpy(&params, statSet.setParam, sizeof(params));
+@@ -1025,6 +1037,10 @@ static s32 savedata_execute_run(const char* dirName, int is_save,
+             cbResult.result = dispatch_func_file((u32)(uintptr_t)funcFile,
+                                                  &callback_userdata, exc_size, &fileSet);
+             if (cbResult.result != CELL_SAVEDATA_CBRESULT_OK_NEXT) break;
++            if (tell_host && fileSet.fileOperation != CELL_SAVEDATA_FILEOP_READ) {
++                tell_host = 0;
++                s_before_write(s_save_root, dirName);
++            }
+             s32 exc = process_file_op(save_path, &fileSet);
+             printf("[cellSaveData] file op=%u type=%u name='%s' off=%u size=%u buf=%u -> %d\n",
+                    fileSet.fileOperation, fileSet.fileType,

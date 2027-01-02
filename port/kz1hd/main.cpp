@@ -62,6 +62,7 @@
 #include "sys_info.h"     /* [kz-sys], the session header */
 #include "trophies.h"     /* kz_trophies_pump */
 #include "klic_pipe.h"    /* KZ_KLIC_PIPE: the install's prepare mode */
+#include "save_copies.h"  /* a copy of the save before it is written over */
 #include "../libs/network/sceNp.h"   /* via the include directory: sceNp_set_drm_hook (patch 4024) */
 #include "native/skin_sync.h" /* kz_skin_stats: the [kz-stats] line's skin counts */
 #if __has_include("eboot_id.h")
@@ -327,6 +328,7 @@ static void kz_tick_rate(void)
  * operations in progress finish first (a half-written save is one the game
  * may refuse), the logs are flushed, and nothing else is torn down. */
 extern "C" int cellSaveData_quiesce(unsigned max_ms);
+extern "C" void cellSaveData_set_before_write(void (*fn)(const char* root, const char* dir));   /* patch 3055 */
 void kz_native_report_all(void);   /* native_ppu/native_ppu.cpp */
 void kz_user_handler_stats(unsigned* calls, unsigned* waits, unsigned* deferred, unsigned* late, unsigned* max_us);   /* native_ppu/psgl_label_wait.cpp */
 /* PS3RECOMP_VK_VALIDATION's counts per message ID (patch 2064), before an _exit. */
@@ -1041,6 +1043,7 @@ int main(int argc, char** argv)
     /* The title id (NPUA80856, NPEA00418) names the save directory, as on the PS3. */
     { std::string sfo = std::string(ppu_vfs_root) + "/PS3_GAME/PARAM.SFO";
       cellGame_init_from_paramsfo(sfo.c_str()); }
+    cellSaveData_set_before_write(kz_save_copy_hook);   /* KZ_SAVE_COPIES: the last saves are kept (save_copies.h) */
 
     ppu_recomp_register();   /* lifted function table -> address map */
     ps3_load_prx_modules();  /* this game's lifted system PRX, if it has any */

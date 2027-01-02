@@ -101,9 +101,9 @@
 </section>
 <section id="status" class="sec" aria-labelledby="h-status">
 <h2 id="h-status">Status</h2>
-<p class="lede">Status: Playable. 19 game features and 36 PC features, from the project&#x27;s records.</p>
+<p class="lede">Status: Playable. 19 game features and 37 PC features, from the project&#x27;s records.</p>
 <h3>Status: Playable</h3>
-<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 36 PC features</p>
+<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 37 PC features</p>
 <p>The same data as <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/FEATURES.md">FEATURES.md</a>, where every row has its evidence. <em>Works</em> is claimed only with a recorded result, on the maintainer's machine (Linux x64, RTX 3070 Ti) unless a row says otherwise.</p>
 <ul class="portal">
 <li class="row"><span class="thumb tb-ok" aria-hidden="true">OK</span><div class="rt"><b>Boot and menus</b><span class="blurb">every run since 2026-10-14</span></div><div class="stats"><span class="st st-ok">Works</span></div></li>
@@ -217,8 +217,8 @@
 </tbody></table></div>
 </details>
 <h4>What the port adds</h4>
-<p>36 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
-<details><summary>All 36 PC features</summary>
+<p>37 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
+<details><summary>All 37 PC features</summary>
 <div class="tw"><table role="table">
 <caption class="vh">The PC features</caption>
 <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Feature</th><th role="columnheader" scope="col">Default</th><th role="columnheader" scope="col">Where it is set</th></tr></thead>
@@ -254,6 +254,7 @@
 <tr role="row"><th role="rowheader" scope="row">Reflections</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set"><code>reflections = ps2</code> puts the shine of metal, plastic and glass where the PS2 game has it; the HD game has one kind upside down and mirrored, and the other the same all over a surface. It applies at once. See <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/BUILDING.md">BUILDING.md</a>.</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Skip the opening movie (the logos stay)</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>intro = off</code>, <code>KZ_SKIP_INTRO=1</code></td></tr>
 <tr role="row"><th role="rowheader" scope="row">Statistics overlay (MangoHUD, Linux)</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>overlay = mangohud</code>, <code>KZ_MANGOHUD=1</code></td></tr>
+<tr role="row"><th role="rowheader" scope="row">The last 20 saves are kept, to put an earlier one back</th><td role="cell" data-label="Default">on</td><td role="cell" data-label="Where it is set">In <code>savedata-copies</code>, beside the saves: a copy is made just before the game writes over a save, unless the save is damaged or did not change. <code>KZ_SAVE_COPIES</code> sets how many, 0 turns it off (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/TROUBLESHOOTING.md#put-back-an-earlier-save">TROUBLESHOOTING.md</a>). Checked by host tests; not yet tried in the game</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Quit Game in the Options sub-menu; closing the window waits for a save in progress</th><td role="cell" data-label="Default">on</td><td role="cell" data-label="Where it is set"></td></tr>
 <tr role="row"><th role="rowheader" scope="row">The game&#x27;s own Debug Options in the pause menu (God Mode, Next Level, ...)</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>KZ_DEBUG_MENU=1</code></td></tr>
 <tr role="row"><th role="rowheader" scope="row">All 11 levels selectable in the campaign menu</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>KZ_UNLOCK_LEVELS=1</code></td></tr>
@@ -282,6 +283,7 @@
 <h3>Unreleased</h3>
 <p class="meta">not released yet</p>
 <ul class="rlist">
+<li><span class="kind">Added</span>The last 20 saves are kept. Just before the game writes over your save, the port copies the save&#x27;s folder to <code>savedata-copies</code>, beside <code>savedata</code>. If a save is ever damaged, for example because the PC switched off while the game was saving, you can put an earlier one back: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/TROUBLESHOOTING.md#put-back-an-earlier-save">docs/TROUBLESHOOTING.md</a>. A damaged save is never copied, and a save that did not change is not copied twice. <code>KZ_SAVE_COPIES</code> sets how many are kept; 0 turns it off (ps3recomp patch 3055).</li>
 <li><span class="kind">Fixed</span>Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at &quot;Compiling&quot; where they were missing. <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#linux-the-folder">docs/INSTALL.md</a> now says how to update the Linux folder.</li>
 </ul>
 </article>
@@ -323,6 +325,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> The last 20 saves are kept. Just before the game writes over your save, the port copies the save&#x27;s folder to...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They...</span></li>
@@ -330,7 +333,6 @@
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Sprint Mode, on the same page: Hold (default) is the game&#x27;s own; Toggle sprints after one press (sprint in...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
-<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A local install record, work/install-record.jsonl: each install step&#x27;s start, end, time and exit code, with the entry...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -428,7 +430,7 @@ tools/install.sh</pre>
 <p>Nothing unless you choose it: the optional NVIDIA DLSS download, the official RPCS3 when your copy is not in an RPCS3 of yours (named before you press Install), one request to see that GitHub answers before such a download, and the new-version check, off by default (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/PRIVACY.md">PRIVACY.md</a>).</p>
 </div>
 <div class="faq" id="faq-15"><h3>Where are my saves and settings?</h3>
-<p>In the install&#x27;s <code>work/vfs/</code>, or in <code>%APPDATA%\Project Vekta</code> for a non-portable Windows setup install (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/PRIVACY.md#where-your-data-goes">PRIVACY.md</a>).</p>
+<p>In the install&#x27;s <code>work/vfs/</code>, or in <code>%APPDATA%\Project Vekta</code> for a non-portable Windows setup install (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/PRIVACY.md#where-your-data-goes">PRIVACY.md</a>). The port also keeps your last 20 saves: how to <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/TROUBLESHOOTING.md#put-back-an-earlier-save">put an earlier one back</a>.</p>
 </div>
 <div class="faq" id="faq-16"><h3>Something went wrong. What now?</h3>
 <p>Look up what you see in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/TROUBLESHOOTING.md">TROUBLESHOOTING.md</a>. If it is not there, <a href="https://github.com/gustavomorinaga/project-vekta/issues/new/choose">open an issue</a> with the log it names.</p>
@@ -441,8 +443,8 @@ tools/install.sh</pre>
 <section id="about" class="sec" aria-labelledby="h-about">
 <h2 id="h-about">About</h2>
 <p class="lede">Built on ps3recomp v0.20.0: PPU and SPU code lifted to C++, the RSX command stream replayed on Vulkan.</p>
-<p class="meta">how it works · ps3recomp v0.20.0 · 210 patches</p>
-<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.20.0 with 210 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
+<p class="meta">how it works · ps3recomp v0.20.0 · 211 patches</p>
+<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.20.0 with 211 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
 <p>It follows <a href="https://github.com/undecuple/project-helghast">Project Helghast</a> and <a href="https://github.com/undecuple/project-pyrrhus">Project Pyrrhus</a>, the same method applied to Killzone 3 and Killzone 2, and reuses their general runtime work. About <strong>65 %</strong> of Killzone HD is done, and 43 % of the whole trilogy plan; what comes next: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/ROADMAP.md">the roadmap</a>.</p>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/HOW-IT-WORKS.md">The technical overview<span aria-hidden="true"> &gt;</span></a></p>
 </section>

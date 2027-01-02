@@ -142,6 +142,19 @@ if build test_eboot_check -std=gnu17 -I "$KZ_ROOT/port/kz1hd" "$KZ_ROOT/tools/te
 else
   echo "FAIL test_eboot_check (build)"; tail -5 "$O/test_eboot_check.build.log"; failed+=(test_eboot_check)
 fi
+# The copies of the last saves (port/kz1hd/save_copies.h): made, compared, renamed and removed with Windows' own calls,
+# in a folder whose name has a space and accents
+n=$((n + 1)); rm -rf "${O:?}/$acc saves"; mkdir -p "$O/$acc saves"
+if build test_save_copies -std=gnu17 -I "$KZ_ROOT/port/kz1hd" "$KZ_ROOT/tools/tests/test_save_copies.c" \
+     >"$O/test_save_copies.build.log" 2>&1; then
+  if (cd "$O" && timeout 600 "$wine" "bin/test_save_copies.exe" "$acc saves") >"$O/test_save_copies.log" 2>&1; then
+    echo "ok   test_save_copies"
+  else
+    echo "FAIL test_save_copies"; grep FAIL "$O/test_save_copies.log" | head -5; failed+=(test_save_copies)
+  fi
+else
+  echo "FAIL test_save_copies (build)"; tail -5 "$O/test_save_copies.build.log"; failed+=(test_save_copies)
+fi
 # The crash reports and the hang watchdog (port/kz1hd/crash_report.c, sys_info.c, with ps3recomp's ps3_stdio.c): each
 # KZ_CRASH_TEST kind in a child process, its [kz-crash] block, exit code, signature and copy in KZ_CRASH_DIR; the
 # [kz-hang] reports from a Toolhelp snapshot with each thread stopped, copied and unwound; the [kz-sys] lines

@@ -51,6 +51,25 @@ Run it by hand from the port's folder: `python3 tools/release/precheck.py` (Wind
 `work\toolchain-cache\python\python.exe tools\release\precheck.py`). Each item prints `item=`, `detail=` and,
 when not ok, `fix=`; the last line is `result=ok`, `warn` or `fail`.
 
+## Put back an earlier save
+
+The port keeps the last 20 saves. Just before the game writes over your save, its folder is copied, so each copy is
+your progress as it was before that moment. To go back to one:
+
+1. Close the game.
+2. Open the saves folder: "Open saves folder" in the launcher or the Start menu, or the place
+   [PRIVACY.md](PRIVACY.md#where-your-data-goes) names. Go to `gamedata/dev_hdd0/home/00000001`.
+3. `savedata` holds the save, in a folder named after your copy of the game (`NPUA80856`, `BCUS98116`, `NPEA00418` or
+   `BCES01743`). If you may want it later, copy that folder to another place first.
+4. `savedata-copies` holds a folder with the same name, with the copies in it. Each is named after the date and time it
+   was made (`20270102-213045` is 2 January 2027, 21:30:45); the last name in the list is the newest.
+5. Copy the files of the one you want into the folder of step 3, and replace the files there.
+
+Only the newest 20 are kept; to keep one for good, give its folder another name. To keep more or fewer, set
+`KZ_SAVE_COPIES` before starting the game (at most 200; 0 makes no copies). `work/play.log` has a line
+`[kz] save: the save before this one is kept in ...` for each copy. When no copy could be made, the line says why, and
+the game saves as always. A save that is damaged is never copied.
+
 ## Where the logs are
 
 - `work/play.log`: the last game session (on Windows the game writes it itself; started from Explorer without the
