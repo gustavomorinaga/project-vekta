@@ -17,7 +17,8 @@ are walked on PAD_FILE, and what is checked is read from the running game's own 
     tools/tests/ingame_language_aim.py --vfs work/vfs-test --out work/language-aim [--runs movies,campaign,split,pads]
     tools/tests/ingame_language_aim.py --vfs work/vfs-test --out work/language-aim --runs keys --display :78
 
-The VFS must be a test copy: its kz1hd_pc.ini, its saves and its kz1hd_keys.ini are deleted. `keys` types into the X
+The game runs from <out>/saves, apart from the VFS, as in an install of the Windows setup (launch.py data_dir); the
+settings, the saves and the key file there are deleted. Give it a test copy of the VFS all the same. `keys` types into the X
 display it is given, so give it one of its own and never the desktop's: Xvfb, or a nested one, for example
 `dbus-run-session gnome-shell --headless --no-x11 --virtual-monitor 1920x1080 --wayland-display=wl-test` and in it
 `WAYLAND_DISPLAY=wl-test Xwayland :78 -geometry 1920x1080 -fullscreen -ac -noreset`. Every run waits for the machine's
@@ -76,19 +77,19 @@ class Game:
         open(self.pad, "w").close()
         for i in range(2):
             self.virtual(pad=i)
-        shutil.rmtree(os.path.join(a.vfs, SAVES), ignore_errors=True)
+        shutil.rmtree(os.path.join(a.saves, SAVES), ignore_errors=True)
         with contextlib.suppress(FileNotFoundError):
-            os.remove(os.path.join(a.vfs, "kz1hd_keys.ini"))
-        self.ini_path = os.path.join(a.vfs, "kz1hd_pc.ini")
+            os.remove(os.path.join(a.saves, "kz1hd_keys.ini"))
+        self.ini_path = os.path.join(a.saves, "kz1hd_pc.ini")
         with open(self.ini_path + ".t", "w") as f:
             f.writelines(f"{k}={v}\n" for k, v in dict(sweep.INI, **ini).items())
         os.replace(self.ini_path + ".t", self.ini_path)
         self.proc = subprocess.Popen(
-            ["taskset", "-c", "0-3", a.bin, os.path.join(a.vfs, "PS3_GAME/USRDIR/EBOOT.elf")], cwd=a.vfs,
+            ["taskset", "-c", "0-3", a.bin, os.path.join(a.vfs, "PS3_GAME/USRDIR/EBOOT.elf")], cwd=a.saves,
             stdout=open(self.log, "wb"), stderr=subprocess.STDOUT, env=dict(
                 {k: v for k, v in os.environ.items() if k not in ("PS3_LANG", "WAYLAND_DISPLAY", "DISPLAY")},
                 PS3RECOMP_VK_WINDOW="1" if display else "0", GCM_PARK_SKIP="1", PS3RECOMP_VK_GUEST_PROGRAMS="1",
-                KZ_PTRACER="1", KZ_LOOKLOG="1", KZ_STATS="1", KZ_DEBUG_GOD="1", KZ_DEBUG_MENU="1", KZ_UNLOCK_LEVELS="1",
+                PS3_VFS_ROOT=a.vfs, KZ_PTRACER="1", KZ_LOOKLOG="1", KZ_STATS="1", KZ_DEBUG_GOD="1", KZ_DEBUG_MENU="1", KZ_UNLOCK_LEVELS="1",
                 PAD_FILE=self.pad, PAD_VIRTUAL_FILE=self.vpad[0], PAD_VIRTUAL_FILE_1=self.vpad[1],
                 PS3RECOMP_VK_DUMP=self.dump + "/f%06u.ppm", PS3RECOMP_VK_DUMP_TRIGGER=self.dump + "/go",
                 LD_LIBRARY_PATH=os.path.join(os.path.dirname(a.bin), "lib"),
@@ -215,7 +216,7 @@ class Game:
                     if m.start() % 4 == 0 and m.start() + 0x20 <= len(d):
                         name, lump, text = (string(struct.unpack_from(">I", d, m.start() + i)[0]) for i in (0xC, 8, sub))
                         if name:
-                            out.append((name, lump, text))
+                            out.append((name, lump, plain(text)))
         return out
 
     def shown(self):
@@ -311,9 +312,15 @@ def table(a, game):
     return a.tables[game]
 
 
+def plain(text):
+    """a subtitle with spaces for its control bytes, as the port writes it (languages.cpp, kz_subtitle_rows); the European
+    Spanish lines have \\x01\\x1C and \\x01\\x1D"""
+    return re.sub(r"[\0-\x1F]", " ", text)
+
+
 def pack(a, game):
     if game not in a.packs:
-        a.packs[game] = subtitle_export.export(a.psarc, game)
+        a.packs[game] = {n: plain(t) for n, t in subtitle_export.export(a.psarc, game).items()}
     return a.packs[game]
 
 
@@ -336,6 +343,15 @@ def check_lines(g, run, name, voice, sub):
     right = [n for n, _, text in lines if texts.get(n) == text]
     ok(run, name, lines and said == len(right) == len(lines),
        f"{len(lines)} lines, {said} from {voice} lumps, {len(right)} with the {sub} subtitle")
+
+
+def check_movie(g, run, name, sub):
+    """while a movie plays: its lines, all in memory at once, show the copy's subtitles in `sub`; a line the copy has
+    empty in `sub` (German 09_outro_27, three Italian ones) keeps the menus' text (native_ppu/subtitle.cpp)"""
+    lines, texts = g.lines(), pack(g.a, sub)
+    right, bare = sum(texts.get(n) == text for n, _, text in lines), [n for n, _, _ in lines if n not in texts]
+    ok(run, name, len(lines) > 100 and len(bare) < 5 and right == len(lines) - len(bare),
+       f"{len(lines)} lines, {right} with the {sub} subtitle{', none in the copy for ' + ' '.join(bare) if bare else ''}")
 
 
 def loaded(g, lumps, secs=150):
@@ -420,6 +436,7 @@ def run_campaign(a):
         ok(run, "Level 1's movie: English voices", movie(g, "Level 1/Intro.avi", start) == 1)
         time.sleep(20)
         g.shot("movie")
+        check_movie(g, run, "... and French subtitles", "French")
         ok(run, f"Level 1 loads: {LANGS[menus][0]} menus, English voices, French subtitles",
            loaded(g, "level_01_1") and g.language() == LANGS[menus][0])
         check_lines(g, run, "its lines", "English", "French")
@@ -460,6 +477,7 @@ def run_campaign(a):
             ok(run, f"{label}: the movie after Restart", got == {n: t for n, t in LANGS.values()}[said], f"stream {got}")
             time.sleep(20)
             g.shot(f"restart-{menus}-{voice}-{sub}")
+            check_movie(g, run, f"{label}: its subtitles", said if sub == "voices" else LANGS[sub][0])
             loaded(g, "level_01_1")
             check_lines(g, run, f"{label}: after Restart", said, said if sub == "voices" else LANGS[sub][0])
     finally:
@@ -673,7 +691,7 @@ def run_keys(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--vfs", required=True, help="a test copy of the game's VFS (its saves are deleted)")
+    ap.add_argument("--vfs", required=True, help="a test copy of the game's VFS")
     ap.add_argument("--out", required=True)
     ap.add_argument("--runs", default="movies,campaign,split,pads,keys")
     ap.add_argument("--display", help="the X display `keys` types into; without it only the gamepad is checked")
@@ -684,7 +702,8 @@ def main():
     work = os.environ.get("KZ_WORK") or os.path.join(ROOT, "work")
     if os.path.realpath(os.path.join(a.vfs, SAVES)) == os.path.realpath(os.path.join(work, "vfs", SAVES)):
         sys.exit("--vfs is the player's run folder: use a test copy")
-    os.makedirs(a.out, exist_ok=True)
+    a.saves = os.path.join(a.out, "saves")
+    os.makedirs(a.saves, exist_ok=True)
     setup(a)
     with open(a.lock, "a") as lock:
         for name in a.runs.split(","):

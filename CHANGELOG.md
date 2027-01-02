@@ -8,6 +8,10 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 ## [Unreleased]
 
 ### Fixed
+- Windows, installed with the setup program: Subtitle Language works, in the cutscenes and in the levels, and the
+  language lists show every language your copy has (German, Italian and Dutch were missing in the European edition).
+  The port looked for the game's texts in the folder of your saves, so the subtitles stayed in the menus' language in
+  the cutscenes and in the voices' language in the levels.
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
   they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.

@@ -2,7 +2,8 @@
 """tools/subtitle_export.py on a made-up archive: a lump with each AITalkState class, another class before it, a class
 with the extra stream pair, two languages. The exported file is read back through port/kz1hd/subtitle_pack.h, as the
 game reads it, and the archive through port/kz1hd/game_archive.h, which must find the same lines. Damaged archives
-and lumps must be refused without a read outside them (address sanitizer). No game data."""
+and lumps must be refused without a read outside them (address sanitizer). port/kz1hd/languages.cpp must find the
+archive in the VFS with the saves' folder as the working folder, as the Windows setup's installs run. No game data."""
 import os
 import random
 import struct
@@ -144,6 +145,23 @@ def main():
         got = read(arc, 'French')
         assert got[-1] == 'ok' and sorted(got[:-1]) == lines, got
         assert read(arc, 'Klingon') == ['ok']
+        # the game's folder and the folder it runs from apart (launch.py data_dir)
+        usr, saves, run = (os.path.join(tmp, n) for n in ('vfs/PS3_GAME/USRDIR', 'saves', 'run'))
+        os.makedirs(usr)
+        os.makedirs(saves)
+        with open(os.path.join(usr, 'data_ps3.psarc'), 'wb') as f:
+            f.write(psarc({**files, 'Localized/French/FrontEnd/SimpleText.dat': b'-',
+                           lumps + 'German.Cutscenes.core': files[lumps + 'French.Cutscenes.core']}))
+        port = os.path.join(ROOT, 'port', 'kz1hd')
+        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-O1', '-Wall', '-Werror', '-I', port,
+                        os.path.join(ROOT, 'tools', 'tests', 'test_languages_run.cpp'),
+                        os.path.join(port, 'languages.cpp'), '-o', run, '-lz'], check=True)
+        env = {k: v for k, v in os.environ.items() if k not in ('KZ_VOICE_LANGUAGE', 'KZ_SUBTITLE_LANGUAGE')}
+        got = subprocess.run([run, os.path.join(tmp, 'vfs'), 'French', 'German', 'Spanish'], cwd=saves, env=env, check=True,
+                             capture_output=True, text=True, timeout=60).stdout.splitlines()
+        size = sum(len(v.encode()) + 1 for v in lines)
+        assert got == [f'French 1 1 {size} French', f'German 0 1 {len("01_intro_1 Un|deux ")} German',
+                       'Spanish 0 0 0 '], got
         # damage: every cut of a lump, then random bytes of a lump and of the archive
         rng, broken = random.Random(1), os.path.join(tmp, 'broken')
         lump_, whole = files[lumps + 'French.Story.Level_1_1.core'], psarc(files)

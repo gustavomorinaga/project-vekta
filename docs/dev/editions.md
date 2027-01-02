@@ -123,7 +123,14 @@ follows is what the game had loaded and shown; nobody listened to the voices.
 - Aim Mode and Sprint Mode, set on Advanced Settings: in Level 1's second section Hold and Toggle, each with either
   value of the other, with key and mouse presses (`xdotool`) and with a virtual gamepad; in the two-player match Hold
   with Toggle and Toggle with Hold, for each player on a virtual gamepad, the other player's state unmoved.
-- Not checked: a real controller, Windows, other levels.
+- Not checked then: a real controller, Windows, other levels. These runs had the saves in the VFS. An install of the
+  Windows setup runs the game from `%APPDATA%\Project Vekta`, and there 0.9.0 did not find the archive
+  (`[kz] languages: data_ps3.psarc cannot be read` in `play.log`, either edition): the subtitles stayed the game's and
+  the lists the US edition's. Found 2027-01-01 with BCES-01743; `languages.cpp` now takes the VFS root, and the script
+  runs the game from a folder of its own. In that layout on Linux (2027-01-02, the European edition), French voices
+  with Spanish subtitles: the cutscene's 655 lines and the level's 29 in Spanish; before the change, the menus'
+  English and the voices' French. The copy has no text for 1 German and 3 Italian cutscene lines: those keep the
+  menus' language.
 
 ## The installer and the launchers
 
