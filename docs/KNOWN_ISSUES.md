@@ -126,7 +126,9 @@ developers are linked.
   start to end on Linux and on Windows (the maintainer, 2026-11-16), the start of level 11 (Hope) is lit as in RPCS3,
   and a checkpoint save works end to end (2026-11-17). Level 9's valley, its yard and the start of its underground part
   show the same scenery, light and HUD as the PS3 footage, by eye (2026-12-31, Linux); its later rooms and its snow were
-  not compared.
+  not compared. The same holds for the start of Level 5's second, third and fourth parts and of Level 10's two parts,
+  and for the movies that end Level 5's third part and Level 10 (2027-01-02, Linux). What has to be played to be reached
+  in those two levels was not compared.
 - **Slow memory growth** of about 0.24 MB per minute standing still in Level 1 (15 minutes, 2026-10-17). Not a
   problem in a play session.
 - **Film grain fades out in chapter 1's fourth part** (`1.HQGrounds`, 2026-11-16). Not a fault of the port: the game
