@@ -8,7 +8,9 @@ Project Vekta is maintained by gustavomorinaga. Thanks to everyone who helped:
   achievements bridge gave ours its shape); Ripalda (the Recomp Achievements SDK the bridge is built on); DarkGenius
   (pull request #211: a copy of the European disc whose EBOOT was signed again for an older system software is taken,
   and "Use my RPCS3 install" finds the European disc kept as an installed folder); MarkPremier
-  (pull requests #256 and #257: the PS2 style options for muzzle flashes, foliage, glows and reflections).
+  (pull requests #256 and #257: the PS2 style options for muzzle flashes, foliage, glows and reflections);
+  Simon3Sarkis ([another Killzone HD PC port](https://github.com/Simon3Sarkis/killzone-hd-pc-recomp), whose feels for a
+  DualSense's triggers are used here).
 - **Testing and bug reports:** Strawman97 (Windows and AMD reports: issues #17, #18, #19, #94, and #193, an update of
   a moved portable install), MarkPremier (#93, the PS2 game's
   muzzle flash), undecuple (#27), Dizzee112 (issue #129, the Level 1 crash on AMD

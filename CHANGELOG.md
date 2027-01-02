@@ -7,6 +7,15 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Adaptive Triggers, on the PC page and in RecompLauncher (`adaptive_triggers`): the triggers of a DualSense feel like
+  the weapon in hand, in three strengths: the pistol clicks, the machine guns shake, the sniper rifle has a hard wall,
+  and an empty clip is loose. It is off by default. The game fires with R1, so put Fire on R2 in the game's Controls
+  page to feel the weapons; with the game's own buttons only the grenade is felt. Not tried on a real DualSense yet:
+  reports are welcome in [#294](https://github.com/gustavomorinaga/project-vekta/issues/294). The feels are
+  Simon3Sarkis' work, from [his Killzone HD port](https://github.com/Simon3Sarkis/killzone-hd-pc-recomp), used with
+  his permission.
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where

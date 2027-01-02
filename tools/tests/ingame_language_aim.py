@@ -45,7 +45,7 @@ START, X, O, SQ, UP, RIGHT, DOWN, LEFT = 0x8, 0x4000, 0x2000, 0x8000, 0x10, 0x20
 # languages.h: ini value, the game's name, the movies' stream
 LANGS = {"en": ("English", 1), "fr": ("French", 2), "es": ("Spanish", 5), "de": ("German", 4), "it": ("Italian", 3),
          "nl": ("Dutch", 1)}
-LANG_ROW, VOICE_ROW, SUB_ROW = 27, 28, 29   # the PC page's rows (pcoptions.cpp, KZPCROWS)
+LANG_ROW, VOICE_ROW, SUB_ROW = 28, 29, 30   # the PC page's rows (pcoptions.cpp, KZPCROWS)
 AIM_ROW, SPRINT_ROW = 10, 11                # Advanced Settings' (ControllerConfigAdvancedEntry)
 GAME = 0x00828734                           # the game object; +0xCC its language's name
 TALK = (0x0055A460, 0x0055A4F8, 0x0055A590, 0x0056DC50)   # native_ppu/subtitle.cpp; US addresses

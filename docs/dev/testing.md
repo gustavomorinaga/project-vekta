@@ -45,6 +45,11 @@ which kinds fire where, and the host test: [crash-reports.md](crash-reports.md).
   `PAD_VIRTUAL_KEYS=n` makes the keyboard drive virtual pad n instead of port 0, for a pad + pad test by hand with
   one real controller; the mouse stays player 1's. A virtual pad takes the controller slot after the real ones SDL
   found first.
+- Adaptive Triggers without the hardware: with `adaptive_triggers=strong` in `kz1hd_pc.ini`, `PAD_VIRTUAL=ps5
+  KZ_TRIGGER_LOG=1` logs the weapon in hand and what L2 and R2 feel like when that changes (`[kz-trigger]`:
+  kind/from-to/force, `port/kz1hd/trigger_feel.h`) and, through `PAD_TRIGGER_LOG=1`, which it sets, every packet
+  (`[cellPad] triggers: sent to controller ...`, patch 4030). In a pause, a menu or a movie the last one must be loose:
+  both triggers `05` and zeros.
 - Two players (patch 4020, `libs/input/pad_assign.h`): the game's number of local players (`[kz] 2 local player(s)`)
   moves the pads. With one pad, the keyboard and mouse are player 1 (port 0) and the pad player 2 (port 1); with two
   or more, the first pad joins the keyboard and mouse as player 1 and the second is player 2. With one player nothing

@@ -257,6 +257,13 @@
         {"label": "Off", "set": {"mouse_invert": "0"}},
         {"label": "On", "set": {"mouse_invert": "1"}}
       ] },
+    {"id": "adaptive_triggers", "label": "Adaptive Triggers", "help": "DualSense only. Put Fire on R2 in the game's Controls page to feel the weapons.", "group": "Controls", "defaults": {"adaptive_triggers": "off"},
+      "choices": [
+        {"label": "Off", "set": {"adaptive_triggers": "off"}},
+        {"label": "Light", "set": {"adaptive_triggers": "light"}},
+        {"label": "Medium", "set": {"adaptive_triggers": "medium"}},
+        {"label": "Strong", "set": {"adaptive_triggers": "strong"}}
+      ] },
     {"id": "aim", "label": "Aim Mode", "help": "Hold aims only while the button is down. Crouch Mode is in the game: Controls, Advanced Settings.", "group": "Controls", "defaults": {"aim": "toggle"},
       "choices": [
         {"label": "Toggle", "set": {"aim": "toggle"}},

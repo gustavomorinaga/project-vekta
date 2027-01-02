@@ -136,7 +136,8 @@ tables = {"display": table("kDisplays"), "vsync": table("kVsyncs"), "anisotropic
           "fps_limit": re.findall(r"\d+", re.search(r"kFps\[\] = \{([^}]*)\}", pc).group(1)),
           "widescreen": ["on", "off"], "intro": ["on", "off"], "trophy_notices": ["on", "off"], "trophy_sound": ["on", "off"], "upscaler": ["linear", "fsr"],
           "antialiasing": ["mlaa", "off"], "controllers": ["merged", "separate"], "overlay": ["off", "mangohud"],
-          "mouse_invert": ["0", "1"], "aim": ["toggle", "hold"], "sprint": ["hold", "toggle"]}
+          "mouse_invert": ["0", "1"], "aim": ["toggle", "hold"], "sprint": ["hold", "toggle"],
+          "adaptive_triggers": table("kTriggers")}
 check(all(len(v) >= 2 for v in tables.values()), f"the game's tables were found in pcoptions.cpp: {tables}")
 check(doc["config"] == [{"id": "main", "format": "ini", "file": [{"path": "{install}/work/vfs/kz1hd_pc.ini"}]}] and
       "{install}/work/vfs/kz1hd_pc.ini" in doc["saves"] and 'kIni = "kz1hd_pc.ini"' in pc,
