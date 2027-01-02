@@ -1,0 +1,392 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Sat, 2 Jan 2027 09:00:00 -0300
+Subject: [PATCH] cellPad: DualSense trigger effects the host can set
+
+A DualSense can make each of its triggers feel like something: a wall that
+gives way, a pedal, a shaking. Nothing here used it.
+
+pad_set_trigger_strength(0 to 3) turns it on (0, the default: no packet is
+sent and no button changes) and pad_set_trigger_feel(port, l2, r2) says what
+a port's two triggers feel like now. The controllers that feed the port get
+it, through SDL_GameControllerSendEffect, when it changes and at most every
+40 ms; 250 ms after the last call they are loose, so a menu, a pause or a
+hang needs no call. A feel can also move the trigger's press point to where
+it is felt. pad_triggers_off_wait(ms) lets go of everything before a program
+ends with _exit. Only for a controller SDL calls a PS5 one and drives
+itself; where SDL refuses the packet three times that controller is left
+alone.
+
+SDL_GameControllerSendEffect (2.0.16) and SDL_GameControllerGetFirmwareVersion
+(2.24) are looked up at run time off Windows, so an older system SDL still
+starts the program and only has no trigger effects.
+
+Credit: the feels, their bytes, the packet with the motors and the press
+point are Simon3Sarkis' (kit/runtime/src/input_triggers.h and
+input_devices.cpp of https://github.com/Simon3Sarkis/killzone-hd-pc-recomp),
+written in C here and used with his
+permission (issue 16 there).
+
+Tests: tools/tests/test_pad_triggers.sh (the bytes) and
+test_pad_triggers_poll.sh (when they are sent, on a stand-in for SDL).
+Not yet tried on a real DualSense.
+---
+ libs/input/cellPad.c      | 208 ++++++++++++++++++++++++++++++++++++++
+ libs/input/pad_triggers.h | 101 ++++++++++++++++++
+ 2 files changed, 309 insertions(+)
+ create mode 100644 libs/input/pad_triggers.h
+
+diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
+index 38daaf2..1d0a71a 100644
+--- a/libs/input/cellPad.c
++++ b/libs/input/cellPad.c
+@@ -573,6 +573,7 @@ void pad_set_merge(int on) { s_pad_merge = on != 0; }
+ static volatile int s_pad_players = 1;
+ void pad_set_players(int n) { s_pad_players = n >= 2 ? 2 : 1; }
+ static PadHostState s_slot_state[PAD_MAX_HOST_PORTS];   /* each controller slot as read */
++static int SDLCALL pad_virtual_effect(void* pad, const void* data, int size);   /* below, with the triggers */
+ /* The ports' controller slots as things stand now. */
+ static void pad_assign_now(PadAssign* as)
+ {
+@@ -678,6 +679,8 @@ static void pad_virtual_attach(void)
+         d->type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+         d->naxes = SDL_CONTROLLER_AXIS_MAX;
+         d->nbuttons = SDL_CONTROLLER_BUTTON_MAX;
++        d->userdata = (void*)(size_t)s_nvirt;
++        d->SendEffect = pad_virtual_effect;
+         if (!SDL_strcasecmp(kind, "ps5"))         { d->vendor_id = 0x054C; d->product_id = 0x0CE6; d->name = "Virtual DualSense"; }
+         else if (!SDL_strcasecmp(kind, "ps4"))    { d->vendor_id = 0x054C; d->product_id = 0x09CC; d->name = "Virtual DualShock 4"; }
+         else if (!SDL_strcasecmp(kind, "xbox360")) { d->vendor_id = 0x045E; d->product_id = 0x028E; d->name = "Virtual Xbox 360"; }
+@@ -737,6 +740,209 @@ static void pad_sdl_rumble_send(int i)
+     r->sent_ms = on ? pad_now_ms() : 0;
+ }
+ 
++/* ---- the triggers of a DualSense ------------------------------------------
++ * A title hook says what each port's L2 and R2 feel like (pad_triggers.h) with
++ * pad_set_trigger_feel(), again and again while it means it: PAD_TRIG_STALE_MS
++ * after the last call they are loose, so a menu, a pause, a movie, a load or a
++ * hang needs no call of its own. pad_set_trigger_strength(0 to 3) turns it on;
++ * 0, the default, sends a controller nothing (after another strength: one last
++ * packet, loose) and changes no button.
++ *
++ * Only for a controller SDL calls a PS5 one and drives itself. Steam Input
++ * shows the title an Xbox pad instead; on Linux SDL needs the right to open
++ * the controller's hidraw device, and without it the packet fails: after
++ * PAD_TRIG_TRIES that controller is left alone until it is plugged in again.
++ * A packet goes out when the feel changes, PAD_TRIG_GAP_MS after the last one
++ * at the earliest (over Bluetooth each takes its time), and once, loose, to a
++ * controller that is new here: a program that was killed leaves its last feel
++ * in the controller. PAD_TRIGGER_LOG=1 (default off) prints every packet; a
++ * virtual pad (PAD_VIRTUAL=ps5) takes them too. */
++#include "pad_triggers.h"
++#ifndef PAD_SDLX   /* SDL calls an older system library may lack: the function, or NULL */
++  #if defined(_WIN32)
++    #define PAD_SDLX(name) (&name)
++  #else
++    #include <dlfcn.h>
++    #define PAD_SDLX(name) __extension__({ static void* self_; static __typeof__(&name) f_; \
++        if (!self_) { self_ = dlopen(NULL, RTLD_LAZY); } \
++        if (!f_ && self_) { f_ = (__typeof__(&name))dlsym(self_, #name); } f_; })
++  #endif
++#endif
++#define PAD_TRIG_GAP_MS    40
++#define PAD_TRIG_STALE_MS 250
++#define PAD_TRIG_TRIES      3
++
++typedef struct {
++    SDL_GameController* gc;          /* the controller the rest is about */
++    int touched;                     /* a packet reached it */
++    int failed;                      /* packets in a row that did not */
++    int pressed[2];                  /* L2, R2 as the title last saw them */
++    u8  sent[2 * PAD_FEEL_BYTES];    /* L2's, R2's bytes of that packet */
++    unsigned long long sent_ms;      /* the last packet, or try */
++} PadTrig;
++static PadTrig s_trig[PAD_MAX_HOST_PORTS];   /* per controller slot */
++static struct { PadFeel feel[2]; unsigned long long ms; } s_trig_want[PAD_MAX_HOST_PORTS];   /* per port */
++static volatile int s_trig_strength;
++
++void pad_set_trigger_strength(int n)
++{
++    n = pad_feel_clamp(n, 0, 3);
++    if (n != s_trig_strength) fprintf(stderr, "[cellPad] trigger effects: strength %d of 3\n", n);
++    s_trig_strength = n;
++}
++void pad_set_trigger_feel(int port, const PadFeel* l2, const PadFeel* r2)
++{
++    if (port < 0 || port >= PAD_MAX_HOST_PORTS || !s_trig_strength) return;
++    if (!pad_lock_try()) return;   /* a poll is running, and one that opens a controller takes long: the next call says it again */
++    s_trig_want[port].feel[0] = *l2;
++    s_trig_want[port].feel[1] = *r2;
++    s_trig_want[port].ms = pad_now_ms();
++    pad_unlock();
++}
++
++static int pad_trig_log(void)
++{
++    static int on = -1;
++    if (on < 0) { const char* e = getenv("PAD_TRIGGER_LOG"); on = e && *e && *e != '0'; }
++    return on;
++}
++static void pad_trig_print(const char* who, int n, const u8* l, const u8* r)
++{
++    char hex[2][2 * PAD_FEEL_BYTES + 1];
++    for (int k = 0; k < PAD_FEEL_BYTES; k++) {
++        snprintf(hex[0] + 2 * k, 3, "%02X", l[k]);
++        snprintf(hex[1] + 2 * k, 3, "%02X", r[k]);
++    }
++    fprintf(stderr, "[cellPad] triggers: %s %d: L2 %s R2 %s\n", who, n, hex[0], hex[1]);
++}
++/* What a virtual pad is sent: shown, so the way to SDL can be seen without the hardware. */
++static int SDLCALL pad_virtual_effect(void* pad, const void* data, int size)
++{
++    const u8* e = (const u8*)data;
++    if (size == PAD_TRIGGER_PACKET && pad_trig_log()) pad_trig_print("virtual pad got", (int)(size_t)pad, e + 21, e + 10);
++    return 0;
++}
++
++/* One packet with these bytes; 1 = SDL took it. lo, hi: what the motors do. */
++static int pad_trig_send(int i, const u8* b, unsigned lo, unsigned hi)
++{
++    PadTrig* t = &s_trig[i];
++    __typeof__(&SDL_GameControllerSendEffect) send = PAD_SDLX(SDL_GameControllerSendEffect);
++    __typeof__(&SDL_GameControllerGetFirmwareVersion) version = PAD_SDLX(SDL_GameControllerGetFirmwareVersion);
++    const unsigned firmware = version ? version(t->gc) : 0;
++    u8 e[PAD_TRIGGER_PACKET];
++    pad_trigger_packet(b, b + PAD_FEEL_BYTES, lo, hi, firmware, e);
++    t->sent_ms = pad_now_ms();
++    if (!send || send(t->gc, e, sizeof e) != 0) {
++        t->failed = send ? t->failed + 1 : PAD_TRIG_TRIES;
++        if (t->failed == PAD_TRIG_TRIES)
++            fprintf(stderr, "[cellPad] controller %d: no trigger effects: %s\n", i, send ? SDL_GetError() : "this SDL is older than 2.0.16");
++        return 0;
++    }
++    if (!t->touched) fprintf(stderr, "[cellPad] controller %d takes trigger effects (firmware 0x%04X)\n", i, firmware);
++    if (pad_trig_log()) pad_trig_print("sent to controller", i, b, b + PAD_FEEL_BYTES);
++    t->touched = 1;
++    t->failed = 0;
++    memcpy(t->sent, b, sizeof t->sent);
++    return 1;
++}
++static void pad_trig_loose(u8* b)
++{
++    memset(b, 0, 2 * PAD_FEEL_BYTES);
++    b[0] = b[PAD_FEEL_BYTES] = 0x05;
++}
++static int pad_trig_is_loose(const PadTrig* t)
++{
++    u8 b[2 * PAD_FEEL_BYTES];
++    pad_trig_loose(b);
++    return !t->touched || !memcmp(t->sent, b, sizeof b);
++}
++
++/* Controller slot i, once a poll, after its buttons were read; lt, rt: its triggers, 0 to 32767. */
++static void pad_trig_tick(int i, SDL_GameController* gc, int lt, int rt)
++{
++    PadTrig* t = &s_trig[i];
++    const int strength = s_trig_strength;
++    if (!strength && !t->touched) return;
++    if (t->gc != gc) { memset(t, 0, sizeof *t); t->gc = gc; }
++    if (s_sdl_style[i] != PAD_STYLE_PS5 || t->failed >= PAD_TRIG_TRIES) return;
++
++    static const PadFeel none;
++    const PadFeel* want[2] = { &none, &none };
++    const unsigned long long now = pad_now_ms();
++    if (strength) {
++        PadAssign as;
++        pad_assign_now(&as);
++        for (int p = 0; p < PAD_MAX_HOST_PORTS; p++)
++            if ((as.src[p] >> i & 1) && s_trig_want[p].ms && now - s_trig_want[p].ms < PAD_TRIG_STALE_MS) {
++                want[0] = &s_trig_want[p].feel[0];
++                want[1] = &s_trig_want[p].feel[1];
++                break;
++            }
++    }
++    u8 b[2 * PAD_FEEL_BYTES];
++    for (int k = 0; k < 2; k++) pad_feel_bytes(want[k], strength, b + k * PAD_FEEL_BYTES);
++    if ((!t->touched || memcmp(b, t->sent, sizeof b)) && (!t->sent_ms || now - t->sent_ms >= PAD_TRIG_GAP_MS))
++        pad_trig_send(i, b, s_rumble[i].lo, s_rumble[i].hi);
++    if (!t->touched) return;   /* nothing is felt, so nothing moves the press point */
++
++    PadHostState* h = &s_slot_state[i];
++    const int raw[2] = { lt, rt };
++    const u16 bit[2] = { CELL_PAD_CTRL_L2, CELL_PAD_CTRL_R2 };
++    for (int k = 0; k < 2; k++) {
++        const int plain = (h->buttons & bit[k]) != 0;
++        t->pressed[k] = pad_feel_press(want[k], raw[k], t->pressed[k], plain);
++        if (t->pressed[k] || !want[k]->counts) continue;
++        h->buttons &= (u16)~bit[k];
++        *(k ? &h->trigger_r2 : &h->trigger_l2) = 0;
++    }
++}
++
++/* A controller is being closed: loose, unless it is gone, and nothing kept. */
++static void pad_trig_close(int p, SDL_GameController* gc, int gone)
++{
++    PadTrig* t = &s_trig[p];
++    if (!gone && t->gc == gc && !pad_trig_is_loose(t)) {
++        u8 b[2 * PAD_FEEL_BYTES];
++        pad_trig_loose(b);
++        pad_trig_send(p, b, 0, 0);
++    }
++    memset(t, 0, sizeof *t);
++}
++
++/* The program is about to end without closing its controllers: turns the
++ * effects off, lets go of every trigger that is not loose and waits until SDL,
++ * which sends from a thread of its own, has had the time to do it, max_ms at
++ * most in all. Any thread may call it. Returns the packets sent. */
++int pad_triggers_off_wait(unsigned max_ms)
++{
++    const unsigned long long end = pad_now_ms() + max_ms;
++    int sent = 0;
++    s_trig_strength = 0;
++    for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) sent += !pad_trig_is_loose(&s_trig[i]);
++    if (!sent) return 0;
++    while (!pad_lock_try()) {   /* whoever polls may have died with it */
++        if (pad_now_ms() >= end) return 0;
++        SDL_Delay(1);
++    }
++    sent = 0;
++    u8 b[2 * PAD_FEEL_BYTES];
++    pad_trig_loose(b);
++    for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
++        if (!s_sdl_controllers[i] || s_trig[i].gc != s_sdl_controllers[i] || pad_trig_is_loose(&s_trig[i])) continue;
++        for (int k = 0; k < PAD_TRIG_TRIES; k++) {
++            if (pad_trig_send(i, b, 0, 0)) { sent++; break; }
++            if (pad_now_ms() + 5 >= end) break;
++            SDL_Delay(5);
++        }
++    }
++    pad_unlock();
++    const unsigned long long now = pad_now_ms(), want = sent ? 10 + 12 * (unsigned)sent : 0;
++    if (now < end) SDL_Delay((Uint32)(want < end - now ? want : end - now));
++    return sent;
++}
++
++
+ /* ---- hot-plug ------------------------------------------------------------
+  * A DualSense over Bluetooth drops off when it is switched off or idles, and
+  * comes back as a NEW SDL device (a new instance id, maybe another index).
+@@ -776,6 +982,7 @@ static void pad_sdl_close(int p, int gone)
+     if (!gc) return;
+     if (gone) fprintf(stderr, "[cellPad] SDL controller on port %d disconnected (instance %d)\n", p, (int)s_sdl_ids[p]);
+     else      SDL_GameControllerRumble(gc, 0, 0, 0);
++    pad_trig_close(p, gc, gone);
+     SDL_GameControllerClose(gc);
+     s_sdl_controllers[p] = NULL;
+     s_sdl_ids[p] = -1;
+@@ -912,6 +1119,7 @@ static void pad_poll_sdl2(void)
+         s_slot_state[i].press_square   = (btns & CELL_PAD_CTRL_SQUARE)   ? 255 : 0;
+         s_slot_state[i].press_l1       = (btns & CELL_PAD_CTRL_L1)       ? 255 : 0;
+         s_slot_state[i].press_r1       = (btns & CELL_PAD_CTRL_R1)       ? 255 : 0;
++        pad_trig_tick(i, gc, lt, rt);
+ 
+         const PadHostState* h = &s_slot_state[i];
+         if (btns || h->trigger_l2 > 40 || h->trigger_r2 > 40 ||
+diff --git a/libs/input/pad_triggers.h b/libs/input/pad_triggers.h
+new file mode 100644
+index 0000000..131042b
+--- /dev/null
++++ b/libs/input/pad_triggers.h
+@@ -0,0 +1,101 @@
++/*
++ * ps3recomp - what a DualSense's two triggers feel like, and the bytes the controller wants for it
++ *
++ * The feels and their bytes are Simon3Sarkis' work: kit/runtime/src/input_triggers.h of his Killzone HD port
++ * (https://github.com/Simon3Sarkis/killzone-hd-pc-recomp), written in C here and used
++ * with his permission (issue 16 there). The press point (pad_feel_press) follows his input_devices.cpp.
++ *
++ * A trigger's way is ten places, 0 (let go) to 9 (pulled through). Plain C and no state, so a host test can check
++ * it without a controller.
++ */
++#ifndef PAD_TRIGGERS_H
++#define PAD_TRIGGERS_H
++
++#include <string.h>
++
++enum {
++    PAD_FEEL_LOOSE,   /* nothing */
++    PAD_FEEL_PEDAL,   /* pushes back from `from` on, more the further it goes */
++    PAD_FEEL_SHOT,    /* a wall from `from` (2 to 7) that gives way with a click at `to` (up to 8) */
++    PAD_FEEL_BUZZ     /* shakes `rate` times a second for as long as it is pulled past `from` */
++};
++typedef struct {
++    unsigned char kind;      /* PAD_FEEL_* */
++    unsigned char from, to;  /* places */
++    unsigned char force;     /* 1 to 8 */
++    unsigned char rate;      /* BUZZ only */
++    unsigned char counts;    /* the trigger counts as pressed only where the click or the shaking is: without it a
++                                slow pull fires first and clicks afterwards */
++} PadFeel;
++
++#define PAD_FEEL_BYTES     11
++#define PAD_TRIGGER_PACKET 47
++
++static inline int pad_feel_clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
++
++/* A feel's 11 bytes: a kind, the places as bits, three bits of force for each place. strength: 1 half of the feel's
++ * force, 2 three quarters, 3 all of it; 0 loose. */
++static inline void pad_feel_bytes(const PadFeel* f, int strength, unsigned char* out)
++{
++    memset(out, 0, PAD_FEEL_BYTES);
++    if (strength <= 0 || f->kind == PAD_FEEL_LOOSE || f->kind > PAD_FEEL_BUZZ || !f->force) { out[0] = 0x05; return; }
++    const int most = pad_feel_clamp((pad_feel_clamp(f->force, 1, 8) * pad_feel_clamp(strength + 1, 2, 4) + 2) / 4, 1, 8);
++    const int from = pad_feel_clamp(f->from, 0, 9);
++    if (f->kind == PAD_FEEL_SHOT) {
++        const int a = pad_feel_clamp(from, 2, 7), b = pad_feel_clamp(f->to, a + 1, 8), places = 1 << a | 1 << b;
++        out[0] = 0x25;
++        out[1] = (unsigned char)places;
++        out[2] = (unsigned char)(places >> 8);
++        out[3] = (unsigned char)(most - 1);
++        return;
++    }
++    unsigned places = 0, forces = 0;
++    const int way = 9 - from;
++    for (int i = from; i < 10; i++) {
++        int here = most;
++        if (f->kind == PAD_FEEL_PEDAL) {   /* begins with half of its force */
++            here = (most * (way + i - from) + way) / (way ? 2 * way : 1);
++            if (here < 1) here = 1;
++        }
++        places |= 1u << i;
++        forces |= (unsigned)(here - 1) << 3 * i;
++    }
++    out[0] = f->kind == PAD_FEEL_BUZZ ? 0x26 : 0x21;
++    out[1] = (unsigned char)places;
++    out[2] = (unsigned char)(places >> 8);
++    for (int i = 0; i < 4; i++) out[3 + i] = (unsigned char)(forces >> 8 * i);
++    if (f->kind == PAD_FEEL_BUZZ) out[9] = f->rate;
++}
++
++/* The packet for both triggers, as SDL_GameControllerSendEffect takes it for cable and Bluetooth alike. It has places
++ * for the motors too, and one that says nothing about them switches them off, so while they run (low, high: what
++ * they were last asked for) it repeats that, in the way of the controller's firmware: another one from 2.24 on; 0,
++ * not known, is the older way. SDL's own packets for the motors say nothing about the triggers, which leaves those as
++ * they are. */
++static inline void pad_trigger_packet(const unsigned char* left, const unsigned char* right, unsigned low,
++                                      unsigned high, unsigned firmware, unsigned char* e)
++{
++    memset(e, 0, PAD_TRIGGER_PACKET);
++    e[0] = 0x04 | 0x08;
++    memcpy(e + 10, right, PAD_FEEL_BYTES);
++    memcpy(e + 21, left, PAD_FEEL_BYTES);
++    if (!low && !high) return;
++    const int half = firmware < 0x0224;
++    e[0] |= (unsigned char)(0x02 | half);
++    if (!half) e[38] = 0x04;
++    e[2] = (unsigned char)(high >> 8 >> half);
++    e[3] = (unsigned char)(low >> 8 >> half);
++}
++
++/* Is the trigger pressed? raw: 0 to 32767; was: the answer before. A feel that counts is pressed where the click or
++ * the shaking is, and let go in front of it; with any other feel the answer is `plain`, the pad's own rule. */
++static inline int pad_feel_press(const PadFeel* f, int raw, int was, int plain)
++{
++    if (!f->counts || f->kind == PAD_FEEL_LOOSE) return plain;
++    const int from = pad_feel_clamp(f->from, 0, 8);
++    const int at = 10 * (f->kind == PAD_FEEL_SHOT ? pad_feel_clamp(f->to, 0, 8) : from);
++    const int let = pad_feel_clamp(from * 10 - 5, 0, 100);
++    return plain && raw * 100 >= (was ? let : at) * 32767;
++}
++
++#endif

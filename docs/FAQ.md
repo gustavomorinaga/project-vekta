@@ -59,6 +59,21 @@ Yes, players report that it does, in Game Mode and in Desktop Mode, with the sam
 Levels 1 and 2, and 40 to 50 in Level 3. The rest of the campaign has not been reported yet, the maintainer has no Deck
 to test on, and Valve has not rated the port. How to install it there: [INSTALL.md](INSTALL.md#steam-deck).
 
+## Can I feel the weapons in the triggers of my DualSense?
+
+Yes, as an option that is off by default and not tried on a real DualSense yet, so please
+[tell us how it goes](https://github.com/gustavomorinaga/project-vekta/issues/294):
+
+1. Turn on **Adaptive Triggers** (Light, Medium or Strong) on the PC page, in Options or in the pause menu.
+2. Put Fire on R2 in the game's own Controls page. The game fires with R1 and throws grenades with R2, so without
+   this only the grenade is felt.
+
+It is for the DualSense and the DualSense Edge, with a cable or over Bluetooth. Steam Input hides the controller from the
+game: turn it off for Project Vekta if you start it from Steam. On Linux your user must be allowed to open the controller
+directly; the rules that Steam installs (`steam-devices` in many distributions) do that. The log says
+`takes trigger effects` when it works and `no trigger effects` when it cannot. If the game crashes, a trigger can stay
+stiff: start the game again with the option still on, or turn the controller off and on.
+
 ## Can I install it from a game launcher?
 
 Yes: RecompLauncher and Quiver Launcher list the port, and both install the same release folders

@@ -327,6 +327,7 @@ static void kz_tick_rate(void)
  * operations in progress finish first (a half-written save is one the game
  * may refuse), the logs are flushed, and nothing else is torn down. */
 extern "C" int cellSaveData_quiesce(unsigned max_ms);
+extern "C" int pad_triggers_off_wait(unsigned max_ms);   /* ps3recomp patch 4030 */
 void kz_native_report_all(void);   /* native_ppu/native_ppu.cpp */
 void kz_user_handler_stats(unsigned* calls, unsigned* waits, unsigned* deferred, unsigned* late, unsigned* max_us);   /* native_ppu/psgl_label_wait.cpp */
 /* PS3RECOMP_VK_VALIDATION's counts per message ID (patch 2064), before an _exit. */
@@ -342,6 +343,7 @@ static void kz_quit_code(const char* why, int code)
     static volatile int once;
     if (__atomic_exchange_n(&once, 1, __ATOMIC_ACQ_REL)) return;
     fprintf(stderr, "[kz] quitting (%s)\n", why);
+    pad_triggers_off_wait(150);   /* Adaptive Triggers: a DualSense would keep its last feel; nothing when they are off */
     kz_native_report_all();   /* KZ_NATIVE_VERIFY: the final counts (native_ppu.cpp) */
     kz_validation_summary();   /* _exit below skips the backend's atexit */
     if (!cellSaveData_quiesce(5000)) fprintf(stderr, "[kz] a save was still being written after 5 s\n");

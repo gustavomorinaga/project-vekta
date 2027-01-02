@@ -60,6 +60,7 @@
 #include "shine.h"       /* PS2 Style reflections */
 #include "aim_hold.h"    /* aim while the button is held */
 #include "sprint_toggle.h"  /* sprint with one press */
+#include "trigger_feel.h"   /* a DualSense's triggers */
 #include "edition.h"     /* KZ_GA: guest addresses in this build's edition */
 #include "menu_box.h"    /* the list box the mouse drives */
 #include "menu_front.h"  /* a dialog over the menu: the mouse drives only what is in front */
@@ -245,6 +246,8 @@ static void ini_save(void)
  *                             same choice in the game itself, kept in its profile)
  *   sprint     = hold | toggle   (ENHANCEMENT: toggle sprints after one press, until the next one, a stop or an
  *                             exhausted player, both players; hold: the game's. sprint_toggle.h, applied at once)
+ *   adaptive_triggers = off | light | medium | strong   (ENHANCEMENT: the weapon in hand is felt in the triggers of a
+ *                             DualSense. trigger_feel.h, ps3recomp patch 4030, applied at once, both players)
  *   trophy_notices = on | off   (ENHANCEMENT: the card shown when a trophy unlocks, trophy_notice.cpp;
  *                             applied at once)
  *   trophy_sound   = on | off   (its sound; greyed out while trophy_notices is off; applied at once)
@@ -265,7 +268,7 @@ static const struct { const char* key; const char* def; } kVideo[] = {
     { "voice_language", "menus" }, { "subtitle_language", "voices" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
     { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
-    { "aim", "toggle" }, { "sprint", "hold" },
+    { "aim", "toggle" }, { "sprint", "hold" }, { "adaptive_triggers", "off" },
 };
 /* MangoHUD with a preset for recording the game's progress: frame rate and
  * frame time, CPU per core, GPU, memory, resolution and driver. A
@@ -341,6 +344,9 @@ static void post_load(void)
 static long long now_ms(void);
 static void display_seq_tick(long long t);   /* KZ_TEST_DISPLAY_SEQ, below */
 static void aspect_apply(void);   /* below, with the aspect row */
+static void triggers_apply(void); /* below, with the trigger feels */
+/* KZ_TRIGGER_LOG=1 (default off): the weapon in hand and what L2 and R2 feel like, when that changes ([kz-trigger]) */
+static bool trigger_log(void) { static const bool on = kz_switch_on(getenv("KZ_TRIGGER_LOG")); return on; }
 static void notice_apply(void) { kz_notice_options(s_ini["trophy_notices"] != "off", s_ini["trophy_sound"] != "off"); }
 static void aniso_apply(void);    /* below, with the anisotropic row */
 static void temporal_apply(void); /* below, with the temporal row */
@@ -469,6 +475,8 @@ extern "C" void kz_pc_settings_env(void)
     setenv("PS3RECOMP_GLOW_STRENGTH", std::to_string(kz_post_pct[KZ_POST_GLOW]).c_str(), 0);
     overlay_env();
     view_load();
+    if (trigger_log()) setenv("PAD_TRIGGER_LOG", "1", 0);   /* patch 4030: and each packet */
+    triggers_apply();
 }
 
 /* Slider position to a multiplier: 0 = 0.1x, 0.5 = 1x, 1 = 10x. */
@@ -574,6 +582,43 @@ static void controller_tick(ppu_context* ctx, uint32_t obj)
     }
 }
 
+/* Adaptive Triggers: what the weapon in hand feels like goes to the player's port (cellPad, ps3recomp patch 4030),
+ * every tick of play; without one for a quarter of a second the triggers are loose, so a pause, a menu or a movie
+ * needs nothing here. With the option off nothing is read and nothing is sent. */
+extern "C" void pad_set_trigger_strength(int n);
+extern "C" void pad_set_trigger_feel(int port, const PadFeel* l2, const PadFeel* r2);
+static const char* const kTriggers[] = { "off", "light", "medium", "strong" };
+static constexpr int kTriggersN = (int)(sizeof kTriggers / sizeof *kTriggers);
+static int s_triggers;   /* the strength, 0 = off */
+static int triggers_row(void)
+{
+    for (int k = 1; k < kTriggersN; k++) if (s_ini["adaptive_triggers"] == kTriggers[k]) return k;
+    return 0;
+}
+static void triggers_apply(void) { s_triggers = triggers_row(); pad_set_trigger_strength(s_triggers); }
+static void trigger_tick(uint32_t obj)
+{
+    if (!s_triggers) return;
+    PadFeel feel[2];
+    uint32_t hand;
+    trigger_feels(rd32, obj, feel, &hand);
+    const uint32_t port = rd32(obj + 0x1C);
+    if (port > 3) return;
+    pad_set_trigger_feel((int)port, &feel[0], &feel[1]);
+    if (!trigger_log()) return;
+    static PadFeel last[4][2];
+    static uint32_t last_hand[4];
+    if (hand == last_hand[port] && !memcmp(last[port], feel, sizeof feel)) return;
+    last_hand[port] = hand;
+    memcpy(last[port], feel, sizeof feel);
+    trigger_weapon w = {};
+    if (hand) w = trigger_read(rd32, hand);
+    fprintf(stderr, "[kz-trigger] player %u: weapon type %d (ammo %d, %d a shot, %s, %g a second, projectile %d, %d rounds):"
+                    " L2 %d/%d-%d/%d, R2 %d/%d-%d/%d\n", port + 1, w.type, w.ammo, w.pellets, w.single ? "single" : "automatic",
+            w.rate, w.projectile, w.rounds, feel[0].kind, feel[0].from, feel[0].to, feel[0].force,
+            feel[1].kind, feel[1].from, feel[1].to, feel[1].force);
+}
+
 static void player_look(ppu_context* ctx)
 {
     const long long before = s_last_play_ms;
@@ -581,6 +626,7 @@ static void player_look(ppu_context* ctx)
     if (s_last_play_ms - before > kMenuMouseMs) s_resumed_ms = s_last_play_ms;
     kz_pc_inject_attrs(ctx);
     const uint32_t obj = (uint32_t)ctx->gpr[3];
+    trigger_tick(obj);
     /* One call per local player per tick; +0x1C is the controller's player
      * index. The mouse (and the route recorder) are player 1's: with two
      * players the mouse had turned player 2 as well. */
@@ -1160,7 +1206,7 @@ static unsigned s_nopts;
  * mask, a write is the menu saying it has applied it (s_deps_dirty: a setting
  * a row depends on changed, the menu should look again; lua_binding). The PC
  * screen's row of each PC_DEP_* bit: */
-static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 32 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
+static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 33 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
 static unsigned deps_mask(void)
 {
     const pc_deps_in in = { s_ini["display"].c_str(), s_ini["widescreen"].c_str(), s_ini["upscaler"].c_str(),
@@ -1189,6 +1235,10 @@ static void get_pads(ppu_context* c) { attr_log("get_pads", c); wrf((uint32_t)c-
 static void set_pads(ppu_context* c) { attr_log("set_pads", c); if ((int32_t)c->gpr[5] != 2) return;
     const bool sep = lroundf(in_f(c)) == 1;
     s_ini["controllers"] = sep ? "separate" : "merged"; ini_write(); pad_set_merge(!sep); }
+
+static void get_trig(ppu_context* c) { attr_log("get_trig", c); wrf((uint32_t)c->gpr[4], (float)triggers_row()); }
+static void set_trig(ppu_context* c) { attr_log("set_trig", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["adaptive_triggers"] = kTriggers[std::clamp((int)lroundf(in_f(c)), 0, kTriggersN - 1)]; ini_write(); triggers_apply(); }
 
 static const uint32_t kClass      = 0x0131E4DC;   /* ControllerConfig's class (func_00501A70) */
 static const uint32_t kSysClass   = 0x0131ECD0;   /* gGameSystem's class ("Audio settings" and the rest) */
@@ -1222,6 +1272,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "MouseYaw",              kFloatVtbl, get_yaw,     set_yaw },
         { kSysClass, "MousePitch",            kFloatVtbl, get_pitch,   set_pitch },
         { kSysClass, "MouseInvert",           kBoolVtbl,  get_inv,     set_inv },
+        { kSysClass, "AdaptiveTriggers",      kFloatVtbl, get_trig,    set_trig },
         { kSysClass, "Overlay",               kBoolVtbl,  get_overlay, set_overlay },
         { kSysClass, "Quit",                  kBoolVtbl,  get_quit,    set_quit },
         { kSysClass, "Ready",                 kBoolVtbl,  get_ready,   set_ready },
@@ -1372,20 +1423,21 @@ static std::string kz_lua(void)
     "  KZPCR(23, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MouseYaw', '" + U("Mouse Left/Right Sensitivity") + "'))\n"
     "  KZPCR(24, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
     "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
-    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
-    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
-    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
-    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
-    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
-    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
-    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
-    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
-    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
-    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
-    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
-    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
+    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.AdaptiveTriggers|0.0;1.0;2.0;3.0|$Conditions.Off$;" + UL("Light;Medium;Strong") + "', '" + U("Adaptive Triggers") + "'))\n"
+    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
+    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
+    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
+    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
+    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
+    "  KZPCR(39, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"
