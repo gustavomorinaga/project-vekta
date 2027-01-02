@@ -216,7 +216,7 @@ class Game:
                     if m.start() % 4 == 0 and m.start() + 0x20 <= len(d):
                         name, lump, text = (string(struct.unpack_from(">I", d, m.start() + i)[0]) for i in (0xC, 8, sub))
                         if name:
-                            out.append((name, lump, text))
+                            out.append((name, lump, plain(text)))
         return out
 
     def shown(self):
@@ -312,9 +312,15 @@ def table(a, game):
     return a.tables[game]
 
 
+def plain(text):
+    """a subtitle with spaces for its control bytes, as the port writes it (languages.cpp, kz_subtitle_rows); the European
+    Spanish lines have \\x01\\x1C and \\x01\\x1D"""
+    return re.sub(r"[\0-\x1F]", " ", text)
+
+
 def pack(a, game):
     if game not in a.packs:
-        a.packs[game] = subtitle_export.export(a.psarc, game)
+        a.packs[game] = {n: plain(t) for n, t in subtitle_export.export(a.psarc, game).items()}
     return a.packs[game]
 
 
@@ -340,10 +346,12 @@ def check_lines(g, run, name, voice, sub):
 
 
 def check_movie(g, run, name, sub):
-    """while a movie plays: its lines, all in memory at once, show the copy's subtitles in `sub`"""
+    """while a movie plays: its lines, all in memory at once, show the copy's subtitles in `sub`; a line the copy has
+    empty in `sub` (German 09_outro_27, three Italian ones) keeps the menus' text (native_ppu/subtitle.cpp)"""
     lines, texts = g.lines(), pack(g.a, sub)
-    right = sum(texts.get(n) == text for n, _, text in lines)
-    ok(run, name, len(lines) > 100 and right == len(lines), f"{len(lines)} lines, {right} with the {sub} subtitle")
+    right, bare = sum(texts.get(n) == text for n, _, text in lines), [n for n, _, _ in lines if n not in texts]
+    ok(run, name, len(lines) > 100 and len(bare) < 5 and right == len(lines) - len(bare),
+       f"{len(lines)} lines, {right} with the {sub} subtitle{', none in the copy for ' + ' '.join(bare) if bare else ''}")
 
 
 def loaded(g, lumps, secs=150):
