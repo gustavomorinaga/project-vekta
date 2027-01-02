@@ -44,8 +44,9 @@
  * +0x88 x the weapon's aim pitch speed (weapon +0x28, its MaxAimPitchSpeed:
  * 1.22 rad/s for the M82). 4.50 / 1.22 = 3.69, the measured 3.687 to 0.1 %.
  * The yaw constant stays as in 0.7.0; pitch gets it times KZ_LOOK_PITCH_SCALE,
- * so both axes turn the same degrees per count with that weapon; a weapon with
- * another pitch speed pitches faster or slower, with the stick as well.
+ * so both axes turn the same degrees per count with that weapon. A weapon with
+ * another pitch speed pitches faster or slower with the stick; for the mouse
+ * look_zoom.h takes that out.
  */
 #ifndef KZ_PC_RATES_H
 #define KZ_PC_RATES_H

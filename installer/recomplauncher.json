@@ -252,6 +252,22 @@
       "slider": {"key": "mouse_yaw", "min": 0, "max": 1, "step": 0.05, "format": "%.4f"}, "defaults": {"mouse_yaw": "0.5000"} },
     {"id": "mouse_pitch", "label": "Mouse Up/Down Sensitivity", "group": "Controls",
       "slider": {"key": "mouse_pitch", "min": 0, "max": 1, "step": 0.05, "format": "%.4f"}, "defaults": {"mouse_pitch": "0.5000"} },
+    {"id": "zoom_sensitivity", "label": "Zoom Sensitivity", "help": "The mouse while you aim through a zoom. 100% feels the same as without one.", "group": "Controls", "defaults": {"zoom_sensitivity": "100"},
+      "choices": [
+        {"label": "50%", "set": {"zoom_sensitivity": "50"}},
+        {"label": "60%", "set": {"zoom_sensitivity": "60"}},
+        {"label": "70%", "set": {"zoom_sensitivity": "70"}},
+        {"label": "80%", "set": {"zoom_sensitivity": "80"}},
+        {"label": "90%", "set": {"zoom_sensitivity": "90"}},
+        {"label": "100%", "set": {"zoom_sensitivity": "100"}},
+        {"label": "110%", "set": {"zoom_sensitivity": "110"}},
+        {"label": "120%", "set": {"zoom_sensitivity": "120"}},
+        {"label": "130%", "set": {"zoom_sensitivity": "130"}},
+        {"label": "140%", "set": {"zoom_sensitivity": "140"}},
+        {"label": "150%", "set": {"zoom_sensitivity": "150"}},
+        {"label": "175%", "set": {"zoom_sensitivity": "175"}},
+        {"label": "200%", "set": {"zoom_sensitivity": "200"}}
+      ] },
     {"id": "mouse_invert", "label": "Mouse Invert Look", "group": "Controls", "defaults": {"mouse_invert": "0"},
       "choices": [
         {"label": "Off", "set": {"mouse_invert": "0"}},

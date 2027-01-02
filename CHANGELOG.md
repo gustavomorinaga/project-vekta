@@ -7,6 +7,20 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Zoom Sensitivity, on the PC page and in RecompLauncher (`zoom_sensitivity`): how fast the mouse turns while you aim
+  through a zoom, from 50 to 200 %. At 100 %, the default, the picture goes as far under your hand as without a zoom;
+  the other values change only the zoomed aim. The idea is from Simon3Sarkis's Killzone HD port.
+
+### Changed
+- The mouse now matches the zoom. Before, the same movement took the crosshair a little further on the screen while you
+  aimed through a zoom than without one. On a 16:9 or wider screen the zoomed aim is now 6 % (2x zoom) to 8 % (9x)
+  slower, in a 4:3 window up to 15 %, and in split screen less than 2 %. Without a zoom nothing changes, nor does the
+  controller. For the old feel set Zoom Sensitivity to 110 %, or `zoom_sensitivity` in `kz1hd_pc.ini` to 107.
+- The mouse turns up and down at the same speed with every weapon. The game gives each weapon its own speed for that,
+  and the mouse was set for the M82: with a hand grenade in hand it went up and down 29 % faster than with the rifle.
+  The M82 and weapons with its speed feel as before, and the controller keeps the game's speeds.
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
