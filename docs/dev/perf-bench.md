@@ -57,7 +57,8 @@ and never enter git: each lives in `work/routes/<name>.route` (`KZ_ROUTES` names
 `KZ_ROUTE_REC=<file>` and rebased as above, with the start save beside it as `<name>.route.profile` (a savedata folder;
 `ROUTE_SAVE` overrides it; the registry's `save` column names it when it is another route's, and then `ROUTE_SAVE` must
 be set) and the `kz1hd_pc.ini` it was recorded with as `<name>.route.ini` (copy it into the test VFS yourself). `tools/perf/route_play.sh` and `tools/perf/ab.sh` take a registered name in place of a route file, and
-run the game clock at the route's own rate (its `H tick_hz` line).
+run the game clock at the route's own rate (its `H tick_hz` line). A route also says whether it was
+recorded with the PS3's wait between shots (`H fire_wait`, `KZ_FIRE_WAIT`); one without that line replays with 0.
 
 A rebased route does not always replay exactly: some runs fork on a frame where work from other threads lands (see
 above). A signature names only the first difference: runs with the same signature can still split later (2026-12-11,

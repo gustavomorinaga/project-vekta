@@ -47,8 +47,10 @@
  *   M dx dy         a player tick's mouse look, when the mouse moved
  *   S x y z r       after a player tick: the player's position (hex floats)
  *                   and the game's random number generator, compared on replay
- *   H key value     the header: tick_hz, and rng and rng2 (the random generators
- *                   as the route starts, restored on replay); # starts a comment
+ *   H key value     the header: tick_hz, rng and rng2 (the random generators
+ *                   as the route starts, restored on replay) and fire_wait (the
+ *                   wait between shots, KZ_FIRE_WAIT; a route without it was
+ *                   recorded before that and replays with 0); # starts a comment
  *
  * A replay that meets an event other than the one the game asks for has
  * desynced: it stops, says where, and the game is live again. A position
@@ -91,6 +93,7 @@ extern "C" void kz_perf_report(const char* tag);
 
 extern "C" {
 extern volatile int g_kz_tick_hz;   /* main.cpp */
+extern int g_kz_fire_wait;           /* native_ppu/fire_wait.cpp */
 void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
 void kz_quit(const char* why);
 void ps3_audio_set_clock_ms(double ms);   /* ps3recomp cellAudio.c */
@@ -157,6 +160,7 @@ size_t s_at;
 uint8_t s_last_pad[kPadBytes];
 bool s_have_last;
 int s_hz;                      /* the header's tick rate */
+int s_fire_wait;               /* and KZ_FIRE_WAIT: 0 without the line */
 uint32_t s_rng0, s_rng2;       /* the header's random generators at the start */
 bool s_have_rng2;
 bool s_have_rng0;
@@ -312,6 +316,7 @@ bool load(const char* path)
         case 'H': { char k[32], v[32];
             if (sscanf(buf + 1, "%31s %31s", k, v) == 2) {
                 if (!strcmp(k, "tick_hz")) s_hz = atoi(v);
+                if (!strcmp(k, "fire_wait")) s_fire_wait = atoi(v);
                 if (!strcmp(k, "rng")) { s_rng0 = (uint32_t)strtoul(v, nullptr, 16); s_have_rng0 = true; }
                 if (!strcmp(k, "rng2")) { s_rng2 = (uint32_t)strtoul(v, nullptr, 16); s_have_rng2 = true; }
             }
@@ -448,7 +453,7 @@ extern "C" void kz_route_tick_begin(void)
     std::lock_guard<std::mutex> g(s_lock);
     const int hz = g_kz_tick_hz > 0 ? g_kz_tick_hz : 30;
     if (s_mode == REC) {
-        kz_route_w_header(&s_w, s_path.c_str(), nullptr, hz, rd32(kRng[0]), rng2());
+        kz_route_w_header(&s_w, s_path.c_str(), nullptr, hz, rd32(kRng[0]), rng2(), g_kz_fire_wait);
         fprintf(stderr, "[route] recording to %s from the player's first tick (%d Hz)\n", s_path.c_str(), hz);
     } else {
         if (s_hz && s_hz != hz) {
@@ -457,6 +462,7 @@ extern "C" void kz_route_tick_begin(void)
             refused();
             return;
         }
+        g_kz_fire_wait = s_fire_wait;
         /* the random generator as it was when recording started: how far the
          * menus before the route advanced it depends on their timing */
         if (s_have_rng0) vm_write32(kRng[0], s_rng0);
@@ -464,7 +470,7 @@ extern "C" void kz_route_tick_begin(void)
         fprintf(stderr, "[route] replaying from the player's first tick\n");
         if (s_rebase) {
             const std::string note = "rebased (KZ_ROUTE_REBASE) from a loose replay of " + s_path + ": replay it with KZ_ROUTE_LOOSE=1";
-            kz_route_w_header(&s_w, s_rebase_path.c_str(), note.c_str(), hz, rd32(kRng[0]), rng2());
+            kz_route_w_header(&s_w, s_rebase_path.c_str(), note.c_str(), hz, rd32(kRng[0]), rng2(), g_kz_fire_wait);
         }
     }
     s_sound_rng = 0x4B5A0001;   /* any fixed value: the same in the recording and the replay */

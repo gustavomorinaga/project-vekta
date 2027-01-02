@@ -28,7 +28,7 @@ int main(void)
     const uint32_t pos[3] = {0x42200000u, 0x41d60000u, 0x3ed99999u};
 
     kz_route_w_header(&w, "/r/new.route", "rebased (KZ_ROUTE_REBASE) from a loose replay of /r/old.route", 144,
-                      0x91722c16u, 0x00024dc2u);
+                      0x91722c16u, 0x00024dc2u, 1);
     kz_route_w_pad(&w, 1, pad);
     kz_route_w_pad(&w, 1, pad);      /* the same bytes: "=" */
     kz_route_w_frame(&w, 1, 25, 24, 0.0, 0x7fbb18f5u, 0x00024dc2u);
@@ -43,7 +43,7 @@ int main(void)
     const char* want =
         "# kz-route 1: KZ_ROUTE_PLAY=/r/new.route replays it from the same start\n"
         "# rebased (KZ_ROUTE_REBASE) from a loose replay of /r/old.route\n"
-        "H tick_hz 144\nH rng 91722c16\nH rng2 00024dc2\n"
+        "H tick_hz 144\nH rng 91722c16\nH rng2 00024dc2\nH fire_wait 1\n"
         "P 1 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223\n"
         "P 1 =\n"
         "F 1 25 24 0.00 7fbb18f5 00024dc2\n"
@@ -63,14 +63,14 @@ int main(void)
     /* a writer without a note: no comment line beyond the first */
     memset(&w, 0, sizeof w);
     w.f = fopen(path, "w");
-    kz_route_w_header(&w, "/r/rec.route", NULL, 60, 1, 2);
+    kz_route_w_header(&w, "/r/rec.route", NULL, 60, 1, 2, 0);
     fclose(w.f);
     f = fopen(path, "r");
     n = f ? fread(got, 1, sizeof got - 1, f) : 0;
     if (f) fclose(f);
     got[n] = 0;
     CHECK(!strcmp(got, "# kz-route 1: KZ_ROUTE_PLAY=/r/rec.route replays it from the same start\n"
-                       "H tick_hz 60\nH rng 00000001\nH rng2 00000002\n"), "a recording's header: one comment, three H lines");
+                       "H tick_hz 60\nH rng 00000001\nH rng2 00000002\nH fire_wait 0\n"), "a recording's header: one comment, four H lines");
 
     unlink(path);
     rmdir(dir);

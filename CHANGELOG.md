@@ -11,6 +11,10 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where
   they were missing. [docs/INSTALL.md](docs/INSTALL.md#linux-the-folder) now says how to update the Linux folder.
+- Weapons fire at the PS3's rate at every frame-rate limit. The game ends the wait between two shots on a whole frame, so
+  shorter frames made most automatic weapons faster, yours and the enemies': at 60 fps the SMG fired 8.6 shots a second
+  against the PS3's 7.5, and the Helghast rifle 6.7 against 6. The M82 was right at 60 and too fast above it. At the 30 fps
+  limit nothing changes.
 
 ## [0.9.0] - 2026-12-29 (release)
 

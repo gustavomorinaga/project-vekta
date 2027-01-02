@@ -14,6 +14,7 @@
 
 extern "C" {
 volatile int g_kz_tick_hz = 60;
+int g_kz_fire_wait = 1;
 void ppu_register_function(uint64_t, void (*)(ppu_context*)) {}
 void kz_quit(const char*) { _exit(99); }
 void ps3_audio_set_clock_ms(double) {}

@@ -32,11 +32,11 @@ struct kz_route_writer {
 
 /* the header; what says how the route was made goes in "#" comments */
 static inline void kz_route_w_header(struct kz_route_writer* w, const char* path, const char* note, int tick_hz,
-                                     uint32_t rng, uint32_t rng2)
+                                     uint32_t rng, uint32_t rng2, int fire_wait)
 {
     fprintf(w->f, "# kz-route 1: KZ_ROUTE_PLAY=%s replays it from the same start\n", path);
     if (note && *note) fprintf(w->f, "# %s\n", note);
-    fprintf(w->f, "H tick_hz %d\nH rng %08x\nH rng2 %08x\n", tick_hz, rng, rng2);
+    fprintf(w->f, "H tick_hz %d\nH rng %08x\nH rng2 %08x\nH fire_wait %d\n", tick_hz, rng, rng2, fire_wait);
 }
 
 /* F: the ticks the frame advances, the clock's tick counts, when it started

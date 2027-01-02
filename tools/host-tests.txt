@@ -90,6 +90,7 @@ tools/tests/test_edition_map.py
 tools/tests/test_pgo_write.sh
 tools/tests/test_blend_state.sh
 tools/tests/test_script_rate.sh
+tools/tests/test_fire_wait.sh
 tools/tests/test_tick_rate.sh
 tools/tests/test_win_dpi.sh
 tools/tests/test_perf_threads.sh
