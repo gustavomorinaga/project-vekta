@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Sat, 2 Jan 2027 10:00:00 -0300
+Subject: [PATCH] cellPad: stick and trigger dead zones the host can set
+
+ENHANCEMENT: a worn stick that does not come back to the middle turns the
+view or walks on its own when it rests outside the title's own dead zone,
+and a title may have no setting for it. L2 and R2 count as pressed from 9 %
+of a trigger's way, which a finger at rest can reach.
+
+pad_set_dead_zones(stick, trigger) sets a zone for the sticks and a press
+point for the triggers, in percent of the whole way, for every controller of
+the SDL backend and at the next poll. 0, the default, is off: the values are
+then the ones cellPad gave before.
+
+- Stick: each one by its length, so the direction stays. Up to the zone it
+  reads centred. From there to full tilt the length is spread over the part
+  that Killzone HD's own zone leaves (0.1333 to 1), so that its response
+  starts from nothing at the new edge. The values are in pad_deadzone.h.
+- Trigger: no press, and no analog value, up to the press point; above it the
+  bit and the value of before. In press mode the title reads 255 for any
+  button whose bit is set, so the press point is all it can see.
+
+The XInput backend, the keyboard, the mouse and injected input (PAD_SCRIPT,
+PAD_FILE, PAD_STICK) do not go through it; PAD_VIRTUAL's controllers do.
+
+Tests: tools/tests/test_pad_deadzone.sh (the header) and
+tools/tests/test_pad_deadzone_poll.sh (the poll, with a fake SDL) of Project
+Vekta. Not tried in a title with a real controller yet.
+---
+ libs/input/cellPad.c      | 32 ++++++++++++++++++++++++++------
+ libs/input/pad_deadzone.h | 45 +++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 71 insertions(+), 6 deletions(-)
+ create mode 100644 libs/input/pad_deadzone.h
+
+diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
+index 38daaf2..e2acbb9 100644
+--- a/libs/input/cellPad.c
++++ b/libs/input/cellPad.c
+@@ -539,6 +539,17 @@ static u8 pad_sdl_trigger_to_u8(int raw)
+     return (u8)val;
+ }
+ 
++/* ENHANCEMENT: larger dead zones, in percent of the whole way, for every
++ * controller (pad_deadzone.h); 0, the default, leaves every value as it is.
++ * The keyboard, the mouse and injected input never go through them. */
++#include "pad_deadzone.h"
++static volatile int s_dz_stick, s_dz_trigger;
++void pad_set_dead_zones(int stick_pct, int trigger_pct)
++{
++    s_dz_stick = pad_dz_stick_pct(stick_pct);
++    s_dz_trigger = pad_dz_trigger_pct(trigger_pct);
++}
++
+ /* Device families for pad_active_device(). */
+ enum { PAD_DEV_KEYBOARD = 0, PAD_DEV_XBOX = 1, PAD_DEV_PLAYSTATION = 2, PAD_DEV_NINTENDO = 3 };
+ 
+@@ -886,16 +897,25 @@ static void pad_poll_sdl2(void)
+         /* Triggers via axis */
+         int lt = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+         int rt = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+-        if (lt > 3000) btns |= CELL_PAD_CTRL_L2;
+-        if (rt > 3000) btns |= CELL_PAD_CTRL_R2;
++        const int dz_trigger = s_dz_trigger, trigger_min = pad_dz_trigger_min(dz_trigger);
++        if (lt > trigger_min) btns |= CELL_PAD_CTRL_L2;
++        else if (dz_trigger) lt = 0;
++        if (rt > trigger_min) btns |= CELL_PAD_CTRL_R2;
++        else if (dz_trigger) rt = 0;
+ 
+         s_slot_state[i].buttons = btns;
+ 
+         /* Analog sticks */
+-        s_slot_state[i].analog_lx = pad_sdl_axis_to_u8(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTX));
+-        s_slot_state[i].analog_ly = pad_sdl_axis_to_u8(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTY));
+-        s_slot_state[i].analog_rx = pad_sdl_axis_to_u8(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_RIGHTX));
+-        s_slot_state[i].analog_ry = pad_sdl_axis_to_u8(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_RIGHTY));
++        int lx = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTX);
++        int ly = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTY);
++        int rx = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_RIGHTX);
++        int ry = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_RIGHTY);
++        const int dz_stick = s_dz_stick;
++        if (dz_stick) { pad_dz_stick(&lx, &ly, dz_stick); pad_dz_stick(&rx, &ry, dz_stick); }
++        s_slot_state[i].analog_lx = pad_sdl_axis_to_u8(lx);
++        s_slot_state[i].analog_ly = pad_sdl_axis_to_u8(ly);
++        s_slot_state[i].analog_rx = pad_sdl_axis_to_u8(rx);
++        s_slot_state[i].analog_ry = pad_sdl_axis_to_u8(ry);
+ 
+         /* Triggers */
+         s_slot_state[i].trigger_l2 = pad_sdl_trigger_to_u8(lt);
+diff --git a/libs/input/pad_deadzone.h b/libs/input/pad_deadzone.h
+new file mode 100644
+index 0000000..6df9767
+--- /dev/null
++++ b/libs/input/pad_deadzone.h
+@@ -0,0 +1,45 @@
++/*
++ * ENHANCEMENT: a larger dead zone for a controller's sticks and triggers, which the host sets (pad_set_dead_zones
++ * in cellPad.c). 0 is off: nothing here changes a value then. Pure (no SDL, no state), so a host test runs it.
++ *
++ * Stick, as one direction and one length (0 centred, 1 full tilt): up to the zone it reads centred, and the way from
++ * there to full tilt is spread over the way from PAD_DZ_GAME to 1, so that a title which has a dead zone of its own
++ * starts from nothing at the edge of the new one instead of with a jump. The direction never changes.
++ *
++ * PAD_DZ_GAME is the zone of Killzone HD's look stick (US, function 0x232AE0: a length up to 0.1333 is 0).
++ * ASSUMPTION: its move stick (0x2919C8) has the same one, and the step from the pad's byte to -1..1 (0x232A10) is a
++ * straight line; if not, the edge has a small step, nothing else.
++ *
++ * Trigger: how far it must travel (0..32767) before L2 or R2 counts as pressed.
++ */
++#ifndef PAD_DEADZONE_H
++#define PAD_DEADZONE_H
++
++#define PAD_DZ_GAME        0.1333
++#define PAD_DZ_TRIGGER_MIN 3000   /* the press point with no zone set */
++
++/* The zones in use for the percentages a host asks for. Below 14 a stick zone is inside the game's own, and below 10
++ * a trigger zone is under PAD_DZ_TRIGGER_MIN: off. */
++static inline int pad_dz_stick_pct(int pct)   { return pct < 14 ? 0 : pct > 60 ? 60 : pct; }
++static inline int pad_dz_trigger_pct(int pct) { return pct < 10 ? 0 : pct > 90 ? 90 : pct; }
++
++/* One stick, both axes -32768..32767 */
++static inline void pad_dz_stick(int* x, int* y, int pct)
++{
++    if (!pct) return;
++    const double zone = pct / 100.0, fx = *x / 32767.0, fy = *y / 32767.0, sq = fx * fx + fy * fy;
++    if (sq >= 1.0) return;
++    if (sq <= zone * zone) { *x = *y = 0; return; }
++    /* the square root of 0.02 to 1, in steps that each double the digits; no libm, which cellPad needs nowhere else */
++    double len = 1.0;
++    for (int i = 0; i < 8; i++) len = (len + sq / len) / 2.0;
++    const double k = (PAD_DZ_GAME + (len - zone) * (1.0 - PAD_DZ_GAME) / (1.0 - zone)) / len;
++    const double ox = *x * k, oy = *y * k;
++    *x = (int)(ox < 0.0 ? ox - 0.5 : ox + 0.5);
++    *y = (int)(oy < 0.0 ? oy - 0.5 : oy + 0.5);
++}
++
++/* A trigger is pressed above this */
++static inline int pad_dz_trigger_min(int pct) { return pct ? pct * 32767 / 100 : PAD_DZ_TRIGGER_MIN; }
++
++#endif

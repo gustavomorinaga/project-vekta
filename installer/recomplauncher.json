@@ -272,6 +272,27 @@
         {"label": "Any is Player 1", "set": {"controllers": "merged"}},
         {"label": "One per Player", "set": {"controllers": "separate"}}
       ] },
+    {"id": "stick_dead_zone", "label": "Stick Dead Zone", "help": "Raise it when a controller's stick drifts.", "group": "Controls", "defaults": {"stick_dead_zone": "0"},
+      "choices": [
+        {"label": "Default", "set": {"stick_dead_zone": "0"}},
+        {"label": "15%", "set": {"stick_dead_zone": "15"}},
+        {"label": "20%", "set": {"stick_dead_zone": "20"}},
+        {"label": "25%", "set": {"stick_dead_zone": "25"}},
+        {"label": "30%", "set": {"stick_dead_zone": "30"}},
+        {"label": "35%", "set": {"stick_dead_zone": "35"}},
+        {"label": "40%", "set": {"stick_dead_zone": "40"}}
+      ] },
+    {"id": "trigger_dead_zone", "label": "Trigger Dead Zone", "help": "How far L2 and R2 travel before they count as pressed.", "group": "Controls", "defaults": {"trigger_dead_zone": "0"},
+      "choices": [
+        {"label": "Default", "set": {"trigger_dead_zone": "0"}},
+        {"label": "15%", "set": {"trigger_dead_zone": "15"}},
+        {"label": "20%", "set": {"trigger_dead_zone": "20"}},
+        {"label": "30%", "set": {"trigger_dead_zone": "30"}},
+        {"label": "40%", "set": {"trigger_dead_zone": "40"}},
+        {"label": "50%", "set": {"trigger_dead_zone": "50"}},
+        {"label": "60%", "set": {"trigger_dead_zone": "60"}},
+        {"label": "70%", "set": {"trigger_dead_zone": "70"}}
+      ] },
     {"id": "speakers", "label": "Audio Output", "group": "Sound and language", "defaults": {"speakers": "2"},
       "choices": [
         {"label": "Stereo", "set": {"speakers": "2"}},

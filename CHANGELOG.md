@@ -7,6 +7,12 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Stick Dead Zone and Trigger Dead Zone, on the PC page and in RecompLauncher (`stick_dead_zone`,
+  `trigger_dead_zone`): for a controller whose stick drifts, or whose L2 and R2 react too early. The stick zone goes up
+  to 40 %, the trigger zone up to 70 %, and both count at once for every controller. Default keeps everything as it
+  was.
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where

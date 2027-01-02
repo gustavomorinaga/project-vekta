@@ -171,6 +171,11 @@ static void ini_save(void)
  *                                 frame rate is the PC's below the limit: the PPU's,
  *                                 Level 1 2026-11-26: 144 at 144, ~175-185 at 240 and 0)
  *   controllers = merged | separate   (merged: any controller plays as player 1)
+ *   stick_dead_zone   = 0 | 15 | 20 | 25 | 30 | 35 | 40   (ENHANCEMENT: how far a controller's stick must move before
+ *                             it counts, % of the whole way, for a stick that drifts; 0: the game's own zone alone,
+ *                             13 %. ps3recomp patch 4029, every controller, applied at once)
+ *   trigger_dead_zone = 0 | 15 | 20 | 30 | 40 | 50 | 60 | 70   (ENHANCEMENT: how far L2 and R2 must travel before they
+ *                             are pressed, the same way; 0: the port's own point, 9 %)
  *   scale      = 50 | 75 | 100 | 150 | 200   (internal resolution, % of the window's; applied at
  *                                             once, rsx_vulkan_set_scale. The frame also follows
  *                                             the display mode and resolution while running,
@@ -255,6 +260,7 @@ static const char* present_mode(const std::string& v);   /* below, with the PC s
 static const struct { const char* key; const char* def; } kVideo[] = {
     { "display", "window" }, { "resolution", "1280x720" }, { "refresh", "0" },
     { "vsync", "on" }, { "fps_limit", "60" }, { "controllers", "merged" }, { "scale", "100" },
+    { "stick_dead_zone", "0" }, { "trigger_dead_zone", "0" },
     { "foliage", "ps3" },
     { "muzzle_flash", "ps3" },
     { "eye_lamp_glow", "ps3" },
@@ -344,6 +350,7 @@ static void aspect_apply(void);   /* below, with the aspect row */
 static void notice_apply(void) { kz_notice_options(s_ini["trophy_notices"] != "off", s_ini["trophy_sound"] != "off"); }
 static void aniso_apply(void);    /* below, with the anisotropic row */
 static void temporal_apply(void); /* below, with the temporal row */
+static void dead_zones_apply(void); /* below, with the controllers row */
 extern "C" void kz_view_update(void)
 {
     int w, h;
@@ -433,6 +440,7 @@ extern "C" void kz_pc_settings_env(void)
       snprintf(b, sizeof b, "%g", pc_guest_vblank_hz(fps)); setenv("KZ_GUEST_VBLANK_HZ", b, 0);
       snprintf(b, sizeof b, "%g", pc_flip_hz(fps)); setenv("KZ_VBLANK_HZ", b, 0); }
     setenv("PAD_MERGE", s_ini["controllers"] == "separate" ? "0" : "1", 0);
+    dead_zones_apply();
     { char b[16]; snprintf(b, sizeof b, "%.2f", atoi(s_ini["scale"].c_str()) / 100.0);
       setenv("PS3RECOMP_VK_SCALE", b, 0); }
     /* the frame at the window's size: anamorphic to its aspect for widescreen */
@@ -671,6 +679,7 @@ void rsx_vulkan_set_temporal(int want, int quality);   /* ps3recomp patch 2096 *
 int  rsx_vulkan_temporal_live(int want);
 void pad_set_merge(int on);
 void pad_set_players(int n);
+void pad_set_dead_zones(int stick_pct, int trigger_pct);   /* ps3recomp patch 4029 */
 void rsx_temporal_hold(int held);   /* ps3recomp patch 2092 */
 }
 
@@ -1160,7 +1169,7 @@ static unsigned s_nopts;
  * mask, a write is the menu saying it has applied it (s_deps_dirty: a setting
  * a row depends on changed, the menu should look again; lua_binding). The PC
  * screen's row of each PC_DEP_* bit: */
-static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 32 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
+static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 34 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
 static unsigned deps_mask(void)
 {
     const pc_deps_in in = { s_ini["display"].c_str(), s_ini["widescreen"].c_str(), s_ini["upscaler"].c_str(),
@@ -1189,6 +1198,35 @@ static void get_pads(ppu_context* c) { attr_log("get_pads", c); wrf((uint32_t)c-
 static void set_pads(ppu_context* c) { attr_log("set_pads", c); if ((int32_t)c->gpr[5] != 2) return;
     const bool sep = lroundf(in_f(c)) == 1;
     s_ini["controllers"] = sep ? "separate" : "merged"; ini_write(); pad_set_merge(!sep); }
+/* The dead zones: the rows' steps in percent, 0 (Default) today's; a value that is none of them counts as 0. */
+static const int kStickDz[] = { 0, 15, 20, 25, 30, 35, 40 };
+static const int kTrigDz[] = { 0, 15, 20, 30, 40, 50, 60, 70 };
+template <int N> static int dz_row(const int (&steps)[N], const char* key)
+{
+    const int v = atoi(s_ini[key].c_str());
+    for (int k = 1; k < N; k++) if (steps[k] == v) return k;
+    return 0;
+}
+static void dead_zones_apply(void)
+{
+    pad_set_dead_zones(kStickDz[dz_row(kStickDz, "stick_dead_zone")], kTrigDz[dz_row(kTrigDz, "trigger_dead_zone")]);
+}
+template <int N> static void dz_set(ppu_context* c, const int (&steps)[N], const char* key)
+{
+    if ((int32_t)c->gpr[5] != 2) return;
+    s_ini[key] = std::to_string(steps[std::clamp((int)lroundf(in_f(c)), 0, N - 1)]); ini_write(); dead_zones_apply();
+}
+/* A row's "0.0;1.0;...|Default;15%;..." */
+template <int N> static std::string dz_choices(const int (&steps)[N])
+{
+    std::string v = "0.0", l = U("Default");
+    for (int k = 1; k < N; k++) { v += ";" + std::to_string(k) + ".0"; l += ";" + std::to_string(steps[k]) + "%"; }
+    return v + "|" + l;
+}
+static void get_stick_dz(ppu_context* c) { attr_log("get_stick_dz", c); wrf((uint32_t)c->gpr[4], (float)dz_row(kStickDz, "stick_dead_zone")); }
+static void set_stick_dz(ppu_context* c) { attr_log("set_stick_dz", c); dz_set(c, kStickDz, "stick_dead_zone"); }
+static void get_trig_dz(ppu_context* c) { attr_log("get_trig_dz", c); wrf((uint32_t)c->gpr[4], (float)dz_row(kTrigDz, "trigger_dead_zone")); }
+static void set_trig_dz(ppu_context* c) { attr_log("set_trig_dz", c); dz_set(c, kTrigDz, "trigger_dead_zone"); }
 
 static const uint32_t kClass      = 0x0131E4DC;   /* ControllerConfig's class (func_00501A70) */
 static const uint32_t kSysClass   = 0x0131ECD0;   /* gGameSystem's class ("Audio settings" and the rest) */
@@ -1218,6 +1256,8 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "VSync",                 kFloatVtbl, get_vsync,   set_vsync },
         { kSysClass, "FrameRate",             kFloatVtbl, get_fps,     set_fps },
         { kSysClass, "Controllers",           kFloatVtbl, get_pads,    set_pads },
+        { kSysClass, "StickDeadZone",         kFloatVtbl, get_stick_dz, set_stick_dz },
+        { kSysClass, "TriggerDeadZone",       kFloatVtbl, get_trig_dz, set_trig_dz },
         { kSysClass, "Scale",                 kFloatVtbl, get_scale,   set_scale },
         { kSysClass, "MouseYaw",              kFloatVtbl, get_yaw,     set_yaw },
         { kSysClass, "MousePitch",            kFloatVtbl, get_pitch,   set_pitch },
@@ -1372,20 +1412,22 @@ static std::string kz_lua(void)
     "  KZPCR(23, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MouseYaw', '" + U("Mouse Left/Right Sensitivity") + "'))\n"
     "  KZPCR(24, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
     "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
-    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
-    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
-    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
-    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
-    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
-    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
-    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
-    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
-    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
-    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
-    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
-    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
+    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.StickDeadZone|" + dz_choices(kStickDz) + "', '" + U("Stick Dead Zone") + "'))\n"
+    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TriggerDeadZone|" + dz_choices(kTrigDz) + "', '" + U("Trigger Dead Zone") + "'))\n"
+    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
+    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
+    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
+    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(39, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
+    "  KZPCR(40, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"

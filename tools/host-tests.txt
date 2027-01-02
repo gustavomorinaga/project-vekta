@@ -165,3 +165,5 @@ tools/tests/test_fpw_steps.py
 tools/tests/test_tick_fine.sh
 tools/tests/test_aim_hold.sh
 tools/tests/test_sprint_toggle.sh
+tools/tests/test_pad_deadzone.sh
+tools/tests/test_pad_deadzone_poll.sh
