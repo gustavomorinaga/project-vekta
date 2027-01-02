@@ -306,12 +306,19 @@ with tempfile.TemporaryDirectory() as tmp:
     oneq.nvidia_present = lambda *a, **k: True   # the DLSS question is asked on any PC here (Windows: NVIDIA only)
     real_license = firstrun.fetch_license
     firstrun.fetch_license = lambda c: str(tmp / "LICENSE.txt")   # no network in a test
+    import rpcs3_saves  # noqa: E402  (its own test is test_rpcs3_saves.py)
+    real_find, real_bring, real_name = rpcs3_saves.find, rpcs3_saves.bring, rpcs3_saves.wanted_name
+    saves_found, looked, brought = [], [], []
+    rpcs3_saves.find = lambda hint=None: looked.append(hint) or list(saves_found)
+    rpcs3_saves.bring = lambda save, run_folder, name, *a: brought.append((save["path"], run_folder, name))
+    rpcs3_saves.wanted_name = lambda vfs: "BCUS98116"
     asked = []
 
     class A:
         status_file = stop_file = None
         desktop = False
         rpcs3 = None
+        saves = None
 
     def interact(replies, fail_first=None):
         answers = iter(replies)
@@ -388,6 +395,43 @@ with tempfile.TemporaryDirectory() as tmp:
     check(rc == 1 and checks_run == 1 and any("CPU: this build of Project Vekta needs" in s for s in said)
           and sum(q.startswith("Your game") for q in asked) == 1,
           f"a failed CPU line ends the first run after one check, saying why: rc {rc}, {checks_run}, {asked}")
+    # the save in the player's RPCS3: asked once, after a good build only (before the menu entry), and --saves
+    marker = root / "work" / rpcs3_saves.MARKER
+    check(marker.read_text().strip() == "none" and len(looked) == 1,
+          f"no save found: looked for once, after the one good build of the runs above: {looked}")
+    marker.unlink()
+    saves_found.append({"path": "/rp/BCUS98116", "name": "BCUS98116", "region": "US", "time": 1_700_000_000})
+    looked.clear()
+    rc, c, said, _ = interact([str(tmp / "disc"), ""], fail_first="build")
+    check(rc == 1 and not looked and not marker.exists(), f"a build that failed: nothing looked for: rc {rc}, {looked}")
+    rc, c, said, _ = interact([str(tmp / "disc"), "", "n"])
+    check(rc == 0 and not brought and marker.read_text().strip() == "declined" and
+          any("/rp/BCUS98116" in s and "not changed" in s for s in said), f"no: nothing is copied: {said[-3:]}")
+    rc, c, said, _ = interact([str(tmp / "disc"), ""])
+    check(rc == 0 and not brought and len(looked) == 1, "and the next run does not ask again")
+    marker.unlink()
+    rc, c, said, _ = interact([str(tmp / "disc"), "", "y"])
+    check(rc == 0 and brought == [("/rp/BCUS98116", str(root / "work" / "vfs"), "BCUS98116")] and
+          "was copied" in said[-1], f"yes: copied into the folder the game runs from: {brought} {said[-1:]}")
+    marker.unlink()
+    brought.clear(), looked.clear()
+
+    def silent(*args):   # main() without --interactive, the steps as stand-ins
+        real_run, firstrun.Runner.run = firstrun.Runner.run, lambda self: 0
+        os.environ["KZ_WORK"], so, sys.stdout = str(root / "work"), sys.stdout, io.StringIO()
+        try:
+            return firstrun.main(["--root", str(root), *args]), sys.stdout.getvalue()
+        finally:
+            firstrun.Runner.run, sys.stdout = real_run, so
+            del os.environ["KZ_WORK"]
+    rc, out = silent()
+    check(rc == 0 and not looked and not marker.exists(), "without --interactive and without --saves nothing is looked for")
+    rc, out = silent("--saves", "skip")
+    check(rc == 0 and not looked and marker.read_text().strip() == "declined", "--saves skip: only noted")
+    rc, out = silent("--saves=copy")
+    check(rc == 0 and len(brought) == 1 and "was copied" in out, f"--saves copy copies without a question: {out}")
+    marker.unlink()
+    rpcs3_saves.find, rpcs3_saves.bring, rpcs3_saves.wanted_name = real_find, real_bring, real_name
     oneq.intake, oneq.precheck = real_intake, real_pre
     oneq.nvidia_present = real_nvidia
     firstrun.fetch_license = real_license

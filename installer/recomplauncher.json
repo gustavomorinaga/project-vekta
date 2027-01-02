@@ -33,6 +33,12 @@
         "os": ["windows"],
         "args": ["--dlss=accept"],
         "license": { "name": "NVIDIA DLSS SDK licence", "url": "https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt" }
+      },
+      {
+        "id": "saves",
+        "label": "Copy my save from RPCS3",
+        "note": "Only when Project Vekta has no save yet. Your RPCS3 files are only read.",
+        "args": ["--saves=copy"]
       }
     ]
   },

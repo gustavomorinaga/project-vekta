@@ -597,10 +597,21 @@ with tempfile.TemporaryDirectory() as tmp:
                 return None
         oneq.pick_ui = lambda work, tty: Gui()
         oneq.choose = lambda ui, root, work, dlss=None: oneq.Choice("copy", {"path": "/g.iso"}, ["--copy", "/g.iso"])
+        import rpcs3_saves   # its own test is test_rpcs3_saves.py; no save of this machine's RPCS3 is looked for here
+        real_offer_saves, offered = rpcs3_saves.offer, []
+        rpcs3_saves.offer = lambda *args, **kw: offered.append((args, kw)) or "none"
         builds = []
         launch.run_build = lambda root, args, ui=None: builds.append((args, ui)) or (0, "RESULT ok=1 step=-", [])
         check(launch.ask_first(str(lroot), A()) == 0 and builds[-1][0] == ["--copy", "/g.iso"] and
               isinstance(builds[-1][1], Gui), "a window: the answer goes to firstrun.py --copy, with the window's bar")
+        given = A()
+        given.saves = "copy"
+        launch.ask_first(str(lroot), given)
+        check(len(offered) == 2 and offered[0][0][0] == launch.saves_folder(str(lroot)) and
+              offered[0][0][3].__self__.__class__ is Gui and offered[0][1]["answer"] is None and
+              offered[1][1]["answer"] == "copy" and given.saves_offered,
+              f"a finished install in a window offers the save of the player's RPCS3 there; --saves answers it: "
+              f"{[kw['answer'] for _, kw in offered]}")
         # the applications-menu entry, offered in the window too (only scripts/run.sh in a terminal had it)
         old_env = {k: os.environ.get(k) for k in ("XDG_DATA_HOME", "XDG_CURRENT_DESKTOP")}
         os.environ["XDG_DATA_HOME"] = str(lroot / "data")
@@ -635,9 +646,12 @@ with tempfile.TemporaryDirectory() as tmp:
         check(launch.ask_first(str(lroot), A()) == launch.FILE_MISSING and Gui.asked and
               "MISSING EBOOT.elf" in Gui.asked[-1] and Gui.asked[-1].endswith(launch.SUPPORT_OFFER) and not packages,
               "a failed build is told in the window, with its code, and a support package is offered")
+        offers_before = len(offered)
         Gui.yes_no = lambda self, text: True
         launch.ask_first(str(lroot), A())
         check(packages == [""], "yes: the support package is made (no note asked: there is no terminal)")
+        check(len(offered) == offers_before, "after a failed build no save is offered")
+        rpcs3_saves.offer = real_offer_saves
         launch.support_package = real_sp
         Gui.yes_no = lambda self, text: Gui.asked.append(text) and False
 

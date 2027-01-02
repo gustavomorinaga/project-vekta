@@ -20,6 +20,11 @@ into the run folder, and records the choice in vekta-install.ini, so a choice ma
 Nothing is overwritten: when the other folder already holds one of those files, nothing moves and it says which.
 After Project Helghast's launch.py switch_data (undecuple, MIT); written here.
 
+Before the game starts, and after a first build asked for in a window, the save in the player's RPCS3 is offered once
+when the port has none (offer_saves, tools/release/rpcs3_saves.py): the door of an install the setup program built.
+--saves copy|skip answers beforehand (a launcher's prepare step; scripts/play.cmd --saves copy later on). Started by
+RecompLauncher or Quiver, or with no way to ask, nothing is looked for.
+
 The Start menu's other entries (installer/vekta.iss [Icons]) run the launcher with one of these and start no game:
 --repair ("Verify and rebuild"): the install's own files against manifest.json first (a missing or changed one means
 "run the setup again over this folder"; nothing is rebuilt from a damaged install; a file CMake renamed to
@@ -740,6 +745,8 @@ def firstrun_args(root, a, environ=None):
         out += ["--jobs", str(a.jobs)]
     if getattr(a, "dlss", None):   # the player's answer to NVIDIA's DLSS SDK licence (recomplauncher.json's tick)
         out += ["--dlss", a.dlss]
+    if getattr(a, "saves", None):   # the save in the player's RPCS3 (recomplauncher.json's tick)
+        out += ["--saves", a.saves]
     return out
 
 
@@ -965,6 +972,28 @@ def offer_menu_entry(root, ui, environ=None):
         ui.info(f"The menu entry could not be written: {err}\n\nThe game starts all the same.", error=True)
 
 
+def offer_saves(root, yes_no, say, answer=None, environ=None, hint=None):
+    """The save in the player's RPCS3, offered once when the port has none (rpcs3_saves.offer)."""
+    import rpcs3_saves
+    env = kzbuild.resolve(environ, root=root)
+    return rpcs3_saves.offer(saves_folder(root, environ), env["KZ_VFS"], env["KZ_WORK"], yes_no, say, answer=answer,
+                             hint=hint, environ=env)
+
+
+def offer_saves_before_play(root, env, answer=None, hint=None):
+    """main()'s offer: with an answer (--saves) always; else only where a question reaches the player, and not when a
+    game launcher started this (its Play goes straight to the game)."""
+    if not answer and (env.get("KZ_STARTED_BY") in ("recomplauncher", "quiver") or not can_ask()):
+        return None
+
+    def say(text, error=False):
+        if error:
+            notify(text)
+        elif sys.stdout is not None:
+            print(f"launch: {text}")
+    return offer_saves(root, ask, say, answer, env, hint)
+
+
 def ask_first(root, a=None):
     """The launcher's first start with nothing given or saved: the one question (oneq.choose) in the system's own
     window (WinUi on Windows; zenity or kdialog on Linux with no terminal), or the first run's console questions in
@@ -997,6 +1026,9 @@ def ask_first(root, a=None):
     args = choice.args + (["--jobs", str(a.jobs)] if getattr(a, "jobs", None) else [])
     rc, result, reasons = run_build(root, args, ui)
     if rc == 0 and "ok=1" in result:
+        offer_saves(root, ui.yes_no, ui.info, getattr(a, "saves", None))
+        if a is not None:
+            a.saves_offered = True      # main() does not ask a second time when the copy failed
         offer_menu_entry(root, ui)
         return 0
     step = re.search(r"step=(\S+)", result)
@@ -1075,6 +1107,9 @@ def parser():
                          "this (no RPCS3 of yours needed)")
     ap.add_argument("--dlss", choices=("accept", "decline"),
                     help="accept: you accept NVIDIA's DLSS SDK licence and the build downloads it (firstrun.py --dlss)")
+    ap.add_argument("--saves", choices=("copy", "skip"),
+                    help="copy the Killzone HD save of your RPCS3 when Project Vekta has none yet (your RPCS3 files are "
+                         "only read), or never ask for it; asked once when neither is given")
     ap.add_argument("--repair", action="store_true", help='"Verify and rebuild": check the install, then rebuild')
     ap.add_argument("--open-data", action="store_true", help='"Open saves folder"')
     ap.add_argument("--support-package", action="store_true", help='"Make a support package": a zip of the logs')
@@ -1146,6 +1181,8 @@ def main(argv=None):
         notify(EXIT_TEXT[NO_VULKAN])
         return NO_VULKAN
     check_unfinished(root, env["KZ_WORK"], log)
+    if not getattr(a, "saves_offered", False):
+        offer_saves_before_play(root, env, a.saves, a.rpcs3)
     rc, rec = play(root, argv_, cwd, env, log)
     own = exit_code_text(rc, log)
     if rc == EXIT_EBOOT and a.build_if_needed:

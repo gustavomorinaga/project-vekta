@@ -174,6 +174,8 @@ with tempfile.TemporaryDirectory() as tmp:
     launch.can_ask = lambda: True
     launch.support_package = lambda root, out="", environ=None, note=None: made.append(root) or 0
     launch.vulkan_present = lambda: True
+    import rpcs3_saves   # no save of this machine's RPCS3 is offered in a test
+    rpcs3_saves.find = lambda hint=None: []
     old_env = dict(os.environ)
     os.environ.update(HOME=str(t))
     try:

@@ -285,6 +285,9 @@ their usual places. It needs no `HOME`, `USER` or `XDG_RUNTIME_DIR`.
   exits 0 when built. `--timeout SECS` stops it cleanly; the next run resumes.
 - Before the game starts it checks that a Vulkan loader can be opened (`KZ_VULKAN_CHECK=0` skips that; default on).
 - `--dlss accept` (or `decline`): the answer to NVIDIA's DLSS SDK licence, passed to `firstrun.py`.
+- `--saves copy` (or `skip`): copy the Killzone HD save of the player's RPCS3 when the port has none yet, or never ask
+  for it (`tools/release/rpcs3_saves.py`). Without it the install or the first start
+  asks once; a built port that RecompLauncher or Quiver starts goes straight to the game.
 - `recomplauncher.json` at the top of both folders tells a launcher such as RecompLauncher the same things: the copy
   of the game to ask for (and the optional `.rap` of a PlayStation Store package), the prepare step with its DLSS tick (the licence is the
   player's to accept), the program to start, the saves, the log folders and the exit codes below. It also lists the

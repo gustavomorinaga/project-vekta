@@ -26,7 +26,8 @@ options and exit codes in [BUILDING.md](../BUILDING.md), "Starting from a launch
 - **The prepare step:** `scripts/prepare.cmd` and `scripts/prepare.sh` (`launch.py --prepare`). No window and no
   question; `progress <0..1> <text>` lines; on a failure one `Reason: <text>` line at the end; exit 0 when built.
   `--timeout SECS` stops it cleanly (the next run resumes). `--dlss accept` is the player's answer to NVIDIA's DLSS
-  SDK licence, never given for them.
+  SDK licence, never given for them. `--saves copy` copies the save of the player's RPCS3 when the port has none
+  (`tools/release/rpcs3_saves.py`); without it the step looks for none, and a copy that fails does not fail the step.
 - **The exit codes:** one table, `port/kz1hd/kz_exit.h`, for the exe and the launcher; `launch.py` reads it, and
   [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) is built around it.
 - **The Linux archive is a `.tar.xz` from 0.7.0** (a `.tar.gz` before). RecompLauncher's developer guide
@@ -73,7 +74,7 @@ make.
 ## RecompLauncher
 
 `recomplauncher.json` (format 1) names the one game input (role `game`: any copy), the optional `.rap` licence, the prepare
-step with its DLSS tick and its `done` file (`work/build-stamp.json`, which the first run writes only after a good build, so the launcher knows the game is built), the program to start (`"opens": "game"`, below), what the PC needs (`system`), the saves, the log folders, the crash reports' folder (`work/crash`, with a "Crash reports" button) and the exit codes. Format 1's
+step with its DLSS tick, its tick for the RPCS3 save and its `done` file (`work/build-stamp.json`, which the first run writes only after a good build, so the launcher knows the game is built), the program to start (`"opens": "game"`, below), what the PC needs (`system`), the saves, the log folders, the crash reports' folder (`work/crash`, with a "Crash reports" button) and the exit codes. Format 1's
 `actions` only open or clear a folder: there is no way to run a program from one, so the support package cannot be a
 RecompLauncher button; the "Game log" button's help names `scripts/support.sh` and `scripts/support.cmd` instead.
 RecompLauncher shows the newest `.log` of the `logs` folder (`work`) with its crash report: that is `play.log`, which

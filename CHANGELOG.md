@@ -7,6 +7,13 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- Your save from RPCS3: when Project Vekta has no save yet and a Killzone HD save is in your RPCS3, the install or the
+  first start asks once whether to copy it. Your RPCS3 files are only read, a damaged save is never offered, and a save
+  you already have here is never replaced. The PlayStation Store and the disc version of one region take each other's
+  save. RecompLauncher has a tick for it, and `--saves copy` or `--saves skip` answers beforehand. Not yet tried in
+  the game with a real save. [docs/INSTALL.md](docs/INSTALL.md#your-save-from-rpcs3)
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where

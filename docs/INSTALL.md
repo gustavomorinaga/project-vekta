@@ -205,6 +205,29 @@ resolution. How much it helps on a Deck is not measured. Reports from your Deck 
 [open an issue](https://github.com/gustavomorinaga/project-vekta/issues/new/choose) with the version, the level and
 the frame rate.
 
+## Your save from RPCS3
+
+If you played Killzone HD in RPCS3, you can go on with that save. When Project Vekta has no save yet and finds one in
+your RPCS3, it asks once: "A Killzone HD save was found in your RPCS3 ... Copy it to Project Vekta?". It shows when
+you last played and where the save is. A console install (`scripts\run.cmd`, `scripts/run.sh`, `tools/install.sh`)
+asks right after the build; the Windows setup, the zip and `project-vekta` ask before the game starts for the first
+time. In RecompLauncher, tick **Copy my save from RPCS3** instead.
+
+- **Your RPCS3 files are only read.** The port works on its own copy from then on; the two do not stay in step.
+- **A save you already have here is never replaced.** Then nothing is asked or copied.
+- **Only a whole save of your region is offered**: a damaged one, or a European save for a US install (or the other
+  way round), is not. With several users or RPCS3 folders, the newest one is offered. The PlayStation Store and the
+  disc version of one region can use each other's save.
+
+If you said no, or the save was not found, copy it later, before you have a save here:
+`scripts\play.cmd --saves copy` (Linux: `./project-vekta --saves copy`) copies the newest one and starts the game. Add
+`--rpcs3 DIR` for an RPCS3 in an unusual place. `python3 tools/release/rpcs3_saves.py --list` only shows the saves found
+(Windows: `work\toolchain-cache\python\python.exe` in place of `python3`), and `--copy` in place of `--list` copies
+without starting the game. To start over with the RPCS3 save when you already have one here, close the game and move your own
+`savedata` folder away first ([PRIVACY.md](PRIVACY.md#where-your-data-goes) says where it is).
+
+This copy was tested with made-up files, not yet in the game with a real save.
+
 ## Installing through a launcher
 
 <p>

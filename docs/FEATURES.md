@@ -80,6 +80,7 @@ are off by default; display and input improvements may be on.
 | All 11 levels selectable in the campaign menu | off | `KZ_UNLOCK_LEVELS=1` |
 | Local trophies from the game's own trophy set: a notice with its sound, a Trophies page | on | `trophy_notices`, `trophy_sound`; needs `TROPDIR` in the run folder (`tools/setup-vfs.sh`) |
 | Trophies reported to RecompLauncher when it starts the game | on | `KZ_RL_ACH=0` turns it off ([PRIVACY.md](PRIVACY.md)) |
+| The save from the player's RPCS3, copied when the port has none | asks once | `--saves copy` or `skip` answers beforehand; `tools/release/rpcs3_saves.py`. Only a whole save of the same region; RPCS3's files are only read. Tested on made-up files (`tools/tests/test_rpcs3_saves.py`); not yet tried in the game with a real save ([INSTALL.md](INSTALL.md#your-save-from-rpcs3)) |
 
 Planned items (post-processing toggles, HDR, FSR 3.1 and DLSS on Windows, an in-game key remapping page, narrower aspect
 ratios, a steady 144 fps): [ROADMAP.md](ROADMAP.md).

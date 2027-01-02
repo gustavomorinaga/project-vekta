@@ -94,6 +94,12 @@ the new-version check, off by default ([PRIVACY.md](PRIVACY.md)).
 In the install's `work/vfs/`, or in `%APPDATA%\Project Vekta` for a non-portable Windows setup install
 ([PRIVACY.md](PRIVACY.md#where-your-data-goes)).
 
+## Can I go on with my save from RPCS3?
+
+Yes, when Project Vekta has no save of its own yet: it asks once whether to copy the one in your RPCS3, and your RPCS3
+files are not changed. It must be from the same region as your copy here
+([INSTALL.md](INSTALL.md#your-save-from-rpcs3)).
+
 ## Something went wrong. What now?
 
 Look up what you see in [TROUBLESHOOTING.md](TROUBLESHOOTING.md). If it is not there,
