@@ -1,5 +1,5 @@
 /*
- * The mouse while zoomed (pcoptions.cpp, player_look). Header-only, plain C, so a host test can check it
+ * The mouse while zoomed and with each weapon (pcoptions.cpp, player_look). Header-only, plain C, so a host test can check it
  * (tools/tests/test_look_zoom.c).
  *
  * The game divides its turn speeds by the zoom factor z (actor +0x430, 1 = no zoom; func_004D00BC, func_004D00CC,
@@ -15,6 +15,12 @@
  *
  * ENHANCEMENT: Zoom Sensitivity (zoom_sensitivity in kz1hd_pc.ini, percent) multiplies it, 100 = matched: an idea from
  * Simon3Sarkis's Killzone HD port. It comes in over the zoom's first half step, so a zoom that opens slowly has no jump.
+ *
+ * Up and down the game turns at the aim pitch speed of the weapon in hand (func_001B400C: weapon +0x28, its
+ * MaxAimPitchSpeed; the actor's own, +0x22C, with none), left and right always at the body's. The mouse's scale for up
+ * and down (pc_rates.h, KZ_LOOK_PITCH_SCALE) was measured with the M82, 70 degrees/s. A hand grenade has 90, so the
+ * mouse went up and down 29 % faster with one in hand than left and right; empty hands have 180. look_pitch_equal
+ * takes the weapon's speed out. The stick keeps the game's.
  */
 #ifndef KZ_LOOK_ZOOM_H
 #define KZ_LOOK_ZOOM_H
@@ -42,6 +48,17 @@ static inline float look_zoom_factor(float z, float half_fov_deg, int percent)
     if (!look_zoom_open(z)) return 1.0f;
     const float w = z < 1.5f ? (z - 1.0f) / 0.5f : 1.0f;
     return look_zoom_match(z, half_fov_deg) * (1.0f + ((float)percent / 100.0f - 1.0f) * w);
+}
+
+#define LOOK_PITCH_REF 1.2217305f   /* rad/s, 70 degrees/s: the M82's, which KZ_LOOK_PITCH_SCALE was measured with */
+
+/* What the mouse's up and down rate is multiplied by for a weapon's aim pitch speed, in rad/s: 1 exactly at the M82's,
+ * and for no speed */
+static inline float look_pitch_equal(float speed)
+{
+    if (!(speed > 0.0f) || isinf(speed) || fabsf(speed - LOOK_PITCH_REF) <= 1e-4f * speed) return 1.0f;
+    const float k = LOOK_PITCH_REF / speed;
+    return k < 0.25f ? 0.25f : k > 4.0f ? 4.0f : k;
 }
 
 /* The ini's text as a percentage: any whole number within the limits, 100 for no number */

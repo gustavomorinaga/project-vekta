@@ -1,8 +1,9 @@
 /* look_zoom.h: the mouse goes as far on the screen zoomed as not, at every zoom, FOV setting, window and in split
- * screen; the option's percentage; nothing changed without a zoom. */
+ * screen; the option's percentage; nothing changed without a zoom; and the same up and down with every weapon. */
 #include <stdio.h>
 #include "fov.h"
 #include "look_zoom.h"
+#include "pc_rates.h"
 static int fails;
 #define EXPECT(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 #define NEAR(a, b) do { const double a_ = (a), b_ = (b); if (!(fabs(a_ - b_) <= 5e-4)) { \
@@ -66,6 +67,16 @@ int main(void)
     EXPECT(look_zoom_percent("100") == 100 && look_zoom_percent("107") == 107 && look_zoom_percent("50") == 50);
     EXPECT(look_zoom_percent("1") == 25 && look_zoom_percent("25") == 25 && look_zoom_percent("300") == 300 && look_zoom_percent("999") == 300);
     EXPECT(look_zoom_percent("") == 100 && look_zoom_percent("x") == 100 && look_zoom_percent("0") == 100 && look_zoom_percent("-50") == 100);
+    /* the weapon's aim pitch speed: none, or the M82's, leaves the mouse exactly as it was */
+    const float same[] = { LOOK_PITCH_REF, 1.2217f, 0.0f, -1.0f, NAN, INFINITY };
+    for (unsigned i = 0; i < sizeof same / sizeof *same; i++) EXPECT(look_pitch_equal(same[i]) == 1.0f);
+    NEAR(look_pitch_equal(1.5708f), 0.77778);    /* hand grenade, 90 degrees/s */
+    NEAR(look_pitch_equal(3.14159f), 0.38889);   /* empty hands, 180 */
+    EXPECT(look_pitch_equal(0.1f) == 4.0f && look_pitch_equal(100.0f) == 0.25f);
+    /* degrees per count up and down, against the 0.04365 left and right (pc_rates.h) */
+    for (float v = 0.4f; v < 4.5f; v += 0.1f)
+        NEAR(KZ_LOOK_PITCH_DEG_PER_COUNT * KZ_LOOK_PITCH_SCALE * v / LOOK_PITCH_REF * look_pitch_equal(v), KZ_LOOK_YAW_DEG_PER_COUNT);
+
     if (fails) return 1;
     puts("test_look_zoom: ok");
     return 0;

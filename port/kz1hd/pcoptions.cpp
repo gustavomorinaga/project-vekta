@@ -11,7 +11,7 @@
  * before a 0.93 scale, and a zero there stops the turn. The mouse adds its
  * own rate after all that, so the game's sliders and curve stay the
  * controller's; pitch's is scaled so both axes turn the same per count, and
- * both are matched to the zoom (look_zoom.h).
+ * both are matched to the zoom, and pitch to the weapon (look_zoom.h).
  *
  * Options. The game's Pause > Controls > Advanced Settings menu is Lua
  * (MenuScript.Pause): sliders bound to reflected attributes of the
@@ -50,7 +50,7 @@
 #include "view.h"
 #include "fov.h"
 #include "pc_rates.h"   /* the game clock and flip cadence, the look scale */
-#include "look_zoom.h"  /* the mouse while zoomed */
+#include "look_zoom.h"  /* the mouse while zoomed and with each weapon */
 #include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
@@ -522,11 +522,15 @@ static void weapon_keys(uint32_t obj, bool fresh)
     }
 }
 
+static uint32_t weapon_in_hand(uint32_t actor)   /* 0 = none */
+{
+    const int i = (int)rd32(actor + 0x1AC);
+    return i >= 0 && i < (int)rd32(actor + 0x194) ? rd32(rd32(actor + 0x19C) + 4 * i) : 0;
+}
 /* The type of the weapon in hand, by its first function (func_001F6EB8, +8, +0x14); 0 = none. */
 static int weapon_type(uint32_t actor)
 {
-    const int i = (int)rd32(actor + 0x1AC);
-    const uint32_t w = i >= 0 && i < (int)rd32(actor + 0x194) ? rd32(rd32(actor + 0x19C) + 4 * i) : 0;
+    const uint32_t w = weapon_in_hand(actor);
     const uint32_t f = w && rd32(w + 0x10) ? rd32(rd32(w + 0x18)) : 0, res = f ? rd32(f + 8) : 0;
     return res ? (int)rd32(res + 0x14) : 0;
 }
@@ -594,6 +598,21 @@ static float look_zoom(uint32_t actor)
     return look_zoom_factor(rdf(actor + 0x430), (float)(fov / 2.0), s_zoom_pct);
 }
 
+/* What the mouse's up and down is multiplied by for the weapon in hand (look_zoom.h); `speed`: its aim pitch speed.
+ * ASSUMPTION: on a mounted gun or a ladder (actor +0x45C) the view may not turn at the weapon's speed, so the mouse is
+ * left as it was there.
+ * KZ_LOOK_PITCH_EQUAL=0: at the weapon's own speed, as before 2027-01-02 (default 1). */
+static float look_pitch(uint32_t actor, float* speed)
+{
+    static const char* e = getenv("KZ_LOOK_PITCH_EQUAL");
+    static const bool on = !e || atoi(e) != 0;
+    *speed = 0.0f;
+    if (!actor) return 1.0f;
+    const uint32_t w = weapon_in_hand(actor);
+    *speed = rdf(w ? w + 0x28 : actor + 0x22C);
+    return on && !rd32(actor + 0x45C) ? look_pitch_equal(*speed) : 1.0f;
+}
+
 static void player_look(ppu_context* ctx)
 {
     const long long before = s_last_play_ms;
@@ -621,15 +640,17 @@ static void player_look(ppu_context* ctx)
     const float k = g_look_k * (float)(g_kz_tick_hz > 0 ? g_kz_tick_hz : 30);   /* per count per tick */
     const float yaw = rdf(obj + 0xA8), pitch = rdf(obj + 0xAC);
     const uint32_t player = rd32(obj + 0x18), actor = player ? rd32(player + 0x31C) : 0;
-    const float zoom = look_zoom(actor);
+    float speed;
+    const float zoom = look_zoom(actor), weapon = look_pitch(actor, &speed);
     /* apart from the sums below, so that a factor of 1 leaves them as they were to the last bit */
-    const float yaw_sens = sens(s_yaw) * zoom, pitch_sens = sens(s_pitch) * zoom;
+    const float yaw_sens = sens(s_yaw) * zoom, pitch_sens = sens(s_pitch) * zoom * weapon;
     wrf(obj + 0xA8, yaw - qx * k * yaw_sens);
     wrf(obj + 0x3C, rdf(obj + 0xA8) / 0.93f);
     wrf(obj + 0xAC, pitch + (s_invert ? qy : -qy) * k * KZ_LOOK_PITCH_SCALE * pitch_sens);
     if (g_look_log) { static int n; if (n++ % 30 == 0)
-        fprintf(stderr, "[kz-look] dx=%d dy=%d rates %.4f %.4f -> %.4f %.4f zoom %.3f x%.4f\n", dx, dy,
-                yaw, pitch, rdf(obj + 0xA8), rdf(obj + 0xAC), actor ? rdf(actor + 0x430) : 0.0f, zoom); }
+        fprintf(stderr, "[kz-look] dx=%d dy=%d rates %.4f %.4f -> %.4f %.4f zoom %.3f x%.4f weapon %.4f rad/s x%.4f\n", dx, dy,
+                yaw, pitch, rdf(obj + 0xA8), rdf(obj + 0xAC), actor ? rdf(actor + 0x430) : 0.0f, zoom,
+                speed, weapon); }
 }
 
 /* ---- guest calls from a hook ------------------------------------------ */

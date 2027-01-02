@@ -10,13 +10,13 @@ A route (`port/kz1hd/route.cpp`) replays the player's recorded input, frame by f
 Two things make a replay leave the recorded path:
 
 - **The settings.** The mouse look is recorded raw (`M dx dy`) and turned into a turn rate with the current
-  `mouse_invert`, `mouse_yaw`, `mouse_pitch` and `zoom_sensitivity` (`pcoptions.cpp`), and `field_of_view` changes
-  what the camera and the AI see. A route replayed with another `kz1hd_pc.ini` than the one it was recorded with goes its own way from the
-  first mouse move (Level 7 of the testkit: position off at frame 162 with the player's settings; at frame 6703, as on
-  the recording build, with the recording's `kz1hd_pc.ini`). **Replay a route with the `kz1hd_pc.ini` it was recorded
-  with**, in a test VFS of its own. A route recorded before 2027-01-02 that aims through a zoom with the mouse
-  also needs `KZ_ZOOM_MATCH=0` (`look_zoom.h`). Film grain is one of those settings even though it only changes the image: the
-  grain pass (`func_0029C030`) draws only while its alpha is above 2/255, and then takes two numbers from the game's
+  `mouse_invert`, `mouse_yaw`, `mouse_pitch` and `zoom_sensitivity` (`pcoptions.cpp`), and `field_of_view` changes what
+  the camera and the AI see. A route replayed with another `kz1hd_pc.ini` than the one it was recorded with goes its own
+  way from the first mouse move (Level 7 of the testkit: position off at frame 162 with the player's settings; at frame
+  6703, as on the recording build, with the recording's `kz1hd_pc.ini`). **Replay a route with the `kz1hd_pc.ini` it was
+  recorded with**, in a test VFS of its own. A mouse route recorded before 2027-01-02 also needs `KZ_ZOOM_MATCH=0` and
+  `KZ_LOOK_PITCH_EQUAL=0` (`look_zoom.h`). Film grain is one of those settings even though it only changes the image:
+  the grain pass (`func_0029C030`) draws only while its alpha is above 2/255, and then takes two numbers from the game's
   global random generator per 32-pixel strip across the width the rasterizer reports (its slot 0x170), once per drawn
   view (so twice in split screen). How many strips that is has not been measured. `film_grain = 0` writes alpha 0
   (`port/kz1hd/native_ppu/post.cpp`) and removes all those draws, so a route recorded with grain and replayed
