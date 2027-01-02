@@ -210,6 +210,32 @@ with tempfile.TemporaryDirectory() as tmp:
         check(not launch.check_unfinished(str(root), str(w), str(w / "play.log")),
               "and only once (marked interrupted)")
         check("interrupted" in (w / "play.log").read_text(), "its log says the end was not seen")
+        # The same, but the log shows that the player quit: no question
+        asked.clear()
+        sessions.begin(str(w), "9.8.7", "setup")
+        (w / "play.log").write_text("[kz] Project Vekta 9.8.7\n[kz] quitting (Quit Game)\n")
+        check(not launch.check_unfinished(str(root), str(w), str(w / "play.log")) and not asked,
+              f"a session the player quit is no bad end, even with its end not recorded: {asked}")
+        check(sessions.read_journal(str(w))[-1]["kind"] == "quit" and not sessions.unfinished(str(w)),
+              "and it is marked as quit")
+        sessions.begin(str(w), "9.8.7", "setup")
+        (w / "play.log").write_text("[kz-hang] begin\n[kz] quitting (Quit Game)\n")
+        check(launch.check_unfinished(str(root), str(w), str(w / "play.log")) and asked,
+              "a hang before the quit is still asked about")
+        # A log that cannot be rewritten (on Windows another program may hold it): the end is recorded all the same
+        asked.clear()
+        game(exe, "echo '[kz] quitting (Quit Game)'")
+        real_tidy = sessions.tidy
+
+        def held(*args):
+            raise PermissionError("the log is in use")
+        sessions.tidy = held
+        try:
+            launch.main(["--root", str(root)])
+        finally:
+            sessions.tidy = real_tidy
+        check(sessions.read_journal(str(w))[-1].get("end") and not sessions.unfinished(str(w)),
+              "the session's end is recorded when its log cannot be rewritten")
         launch.can_ask = lambda: False
         said.clear(), asked.clear()
         game(exe, "kill -SEGV $$")
