@@ -161,6 +161,7 @@ What helps us (its `docs/findings.md`, 1,523 lines of measured reverse engineeri
      120 Hz the ramp started at 0.1 s instead of 0.27 s, and at half stick it showed where the original is flat.
   2. The camera's lag behind the aim is an Euler step (`lag = (lag − step) × 10 × (0.1 − dt)`), exact for one dt only.
   3. Rate-of-fire, weapon-switch and crouch counters are quantised in frames: at 240 Hz the rifle fires 7 % faster.
+     (Ours did too; the rate of fire is the PS3's at every limit since 0.9.2, `port/kz1hd/fire_wait.h`.)
 
   Our check of 2026-10-16 covered hints, movement, turning and rate of fire at 30, 60 and 120 Hz, but with the mouse.
   **Turning with a controller stick at 60 and 144 Hz was not measured.**

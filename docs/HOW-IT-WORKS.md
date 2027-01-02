@@ -47,9 +47,11 @@ shown every second tick with no drift against the game's 30.000 Hz clock (`port/
 `KZ_FLIP_LOCK30=0` uses the 59.94 Hz cadence instead; there a `KZ_VBLANK_HZ` below 100 counts only with
 `KZ_FLIP_LOCK30=0`). The ticks' phase moves off a flip that lands within 2 ms of a tick, only after a tick that showed
 nothing, so the title and menus, paced by the presents, keep one frame a tick; the moves are logged
-(`[kz] flip cadence moves at 30 fps`). Logic tied to the frame rate was checked at 60 Hz (hints, movement, rate of fire); the
+(`[kz] flip cadence moves at 30 fps`). Logic tied to the frame rate was checked at 60 Hz (hints, movement); the
 level scripts' `OnUpdate`, which the game calls once per frame and the scripts count in, runs 30 times per second of
-game time at every rate (`port/kz1hd/script_rate.h`); the
+game time at every rate (`port/kz1hd/script_rate.h`); the wait between two shots, which the game ends on a whole frame,
+is the PS3's whole number of 1/30 s at every rate (`port/kz1hd/fire_wait.h`;
+`KZ_FIRE_WAIT=0` leaves the game's own); the
 limits of 120 and up are optional and experimental, with known problems ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 
 ## Graphics interrupts

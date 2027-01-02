@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-261 switches: 117 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
+262 switches: 118 read in `port/kz1hd/`, 149 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 72 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -35,6 +35,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_DEFPROG_CACHE` | [native_ppu/defprog.cpp](../../port/kz1hd/native_ppu/defprog.cpp) | [performance.md](performance.md) |
 | `KZ_EBOOT_CHECK` | [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md) |
 | `KZ_FIOS_SPU` | [native_ppu/fios_inflate.cpp](../../port/kz1hd/native_ppu/fios_inflate.cpp) | [performance.md](performance.md) |
+| `KZ_FIRE_WAIT` | [native_ppu/fire_wait.cpp](../../port/kz1hd/native_ppu/fire_wait.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [perf-bench.md](perf-bench.md) |
 | `KZ_FLIP_LATE` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md) |
 | `KZ_FLIP_LOCK30` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) |
 | `KZ_FLIP_PHASE_US` | [main.cpp](../../port/kz1hd/main.cpp) |  |
