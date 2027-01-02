@@ -7,6 +7,14 @@ every version below 1.0.0 is a preview ([docs/RELEASE-CRITERIA.md](docs/RELEASE-
 
 ## [Unreleased]
 
+### Added
+- The last 20 saves are kept. Just before the game writes over your save, the port copies the save's folder to
+  `savedata-copies`, beside `savedata`. If a save is ever damaged, for example because the PC switched off while the
+  game was saving, you can put an earlier one back:
+  [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#put-back-an-earlier-save). A damaged save is never copied, and a
+  save that did not change is not copied twice. `KZ_SAVE_COPIES` sets how many are kept; 0 turns it off (ps3recomp
+  patch 3055).
+
 ### Fixed
 - Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the
   first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at "Compiling" where

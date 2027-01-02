@@ -75,6 +75,7 @@ are off by default; display and input improvements may be on.
 | Reflections | PS3 Style | `reflections = ps2` puts the shine of metal, plastic and glass where the PS2 game has it; the HD game has one kind upside down and mirrored, and the other the same all over a surface. It applies at once. See [BUILDING.md](BUILDING.md). |
 | Skip the opening movie (the logos stay) | off | `intro = off`, `KZ_SKIP_INTRO=1` |
 | Statistics overlay (MangoHUD, Linux) | off | `overlay = mangohud`, `KZ_MANGOHUD=1` |
+| The last 20 saves are kept, to put an earlier one back | on | In `savedata-copies`, beside the saves: a copy is made just before the game writes over a save, unless the save is damaged or did not change. `KZ_SAVE_COPIES` sets how many, 0 turns it off ([TROUBLESHOOTING.md](TROUBLESHOOTING.md#put-back-an-earlier-save)). Checked by host tests; not yet tried in the game |
 | Quit Game in the Options sub-menu; closing the window waits for a save in progress | on | |
 | The game's own Debug Options in the pause menu (God Mode, Next Level, ...) | off | `KZ_DEBUG_MENU=1` |
 | All 11 levels selectable in the campaign menu | off | `KZ_UNLOCK_LEVELS=1` |

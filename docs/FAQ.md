@@ -92,7 +92,8 @@ the new-version check, off by default ([PRIVACY.md](PRIVACY.md)).
 ## Where are my saves and settings?
 
 In the install's `work/vfs/`, or in `%APPDATA%\Project Vekta` for a non-portable Windows setup install
-([PRIVACY.md](PRIVACY.md#where-your-data-goes)).
+([PRIVACY.md](PRIVACY.md#where-your-data-goes)). The port also keeps your last 20 saves: how to
+[put an earlier one back](TROUBLESHOOTING.md#put-back-an-earlier-save).
 
 ## Something went wrong. What now?
 

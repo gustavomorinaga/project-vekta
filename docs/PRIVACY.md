@@ -68,6 +68,7 @@ Everything stays in the folder the game runs from, `work/vfs/` (made by `tools/s
 | PC settings | `kz1hd_pc.ini` |
 | Key map | `kz1hd_keys.ini` |
 | Saves | `gamedata/dev_hdd0/home/00000001/savedata/` |
+| Copies of the last 20 saves | `gamedata/dev_hdd0/home/00000001/savedata-copies/` |
 | Local trophy log | `gamedata/trophies/` |
 | Log of the last run | `work/play.log` |
 | Earlier game logs (five, and three that ended in a crash) | `work/logs/play-*.log` |
