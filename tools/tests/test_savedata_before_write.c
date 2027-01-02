@@ -65,9 +65,11 @@ static int run(int save, const char* dir, int set_param, const Op* ops, int n)
     strcpy((char*)vm_base + DIR_EA, dir);
     w32(SETBUF_EA + 4, 8);   /* fileListMax */
     s_op = ops; s_ops = n; s_set_param = set_param;
-    void* const d = (void*)(uintptr_t)DIR_EA;
-    const int32_t r = (save ? cellSaveDataAutoSave2 : cellSaveDataAutoLoad2)(0, d, 0, (void*)(uintptr_t)SETBUF_EA,
-                          (void*)(uintptr_t)STAT, (void*)(uintptr_t)FILES, 0, NULL);
+    void *const d = (void*)(uintptr_t)DIR_EA, *const buf = (void*)(uintptr_t)SETBUF_EA;
+    void *const stat_cb = (void*)(uintptr_t)STAT, *const file_cb = (void*)(uintptr_t)FILES;
+    /* two plain calls: through a pointer, clang's sanitizer compares these declarations with the library's own types */
+    const int32_t r = save ? cellSaveDataAutoSave2(0, d, 0, buf, stat_cb, file_cb, 0, NULL)
+                           : cellSaveDataAutoLoad2(0, d, 0, buf, stat_cb, file_cb, 0, NULL);
     printf("result: %s %s %08X\n", save ? "save" : "load", dir, (unsigned)r);
     return r;
 }
