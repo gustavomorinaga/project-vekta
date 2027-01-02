@@ -9,7 +9,7 @@ game's Options and Pause menus, kept in `kz1hd_pc.ini`.
 - **Keyboard and mouse and a controller at the same time.** Controllers go through SDL: Xbox, PlayStation, Nintendo
   and generic pads, with the PS3 layout and rumble.
 - **Mouse look** with its own horizontal and vertical sensitivity and invert (`mouse_yaw`, `mouse_pitch`,
-  `mouse_invert`), and the mouse works in menus and dialogs.
+  `mouse_invert`) and a sensitivity of its own while zoomed (`zoom_sensitivity`), and the mouse works in menus and dialogs.
 - **Controller sensitivity and invert** in the game's own Pause > Controls.
 - **Hold or toggle** to aim (`aim`), to sprint (`sprint`) and to crouch (the game's own setting), each on its own, in
   Pause > Controls > Advanced Settings.

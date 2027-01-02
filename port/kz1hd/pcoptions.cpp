@@ -10,7 +10,8 @@
  * about 4.50 rad/s per unit of yaw, 1.22 of pitch). +0x3C is the yaw rate
  * before a 0.93 scale, and a zero there stops the turn. The mouse adds its
  * own rate after all that, so the game's sliders and curve stay the
- * controller's; pitch's is scaled so both axes turn the same per count.
+ * controller's; pitch's is scaled so both axes turn the same per count, and
+ * both are matched to the zoom (look_zoom.h).
  *
  * Options. The game's Pause > Controls > Advanced Settings menu is Lua
  * (MenuScript.Pause): sliders bound to reflected attributes of the
@@ -49,6 +50,7 @@
 #include "view.h"
 #include "fov.h"
 #include "pc_rates.h"   /* the game clock and flip cadence, the look scale */
+#include "look_zoom.h"  /* the mouse while zoomed */
 #include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
@@ -111,6 +113,7 @@ static float s_yaw = 0.5f, s_pitch = 0.5f;
 static int   s_invert;
 static bool  s_aim_hold;   /* aim = hold */
 static bool  s_sprint_toggle;   /* sprint = toggle */
+static int   s_zoom_pct = 100;  /* zoom_sensitivity (look_zoom.h) */
 
 /* kz1hd_pc.ini holds key=value lines; every key is kept, whoever owns it. */
 static std::map<std::string, std::string> s_ini;
@@ -148,6 +151,7 @@ static void ini_load(void)
     auto num = [](const char* k, float d) { auto it = s_ini.find(k); return it == s_ini.end() ? d : (float)atof(it->second.c_str()); };
     s_yaw = num("mouse_yaw", s_yaw); s_pitch = num("mouse_pitch", s_pitch); s_invert = num("mouse_invert", 0) != 0;
     s_aim_hold = s_ini["aim"] == "hold"; s_sprint_toggle = s_ini["sprint"] == "toggle";
+    s_zoom_pct = look_zoom_percent(s_ini["zoom_sensitivity"].c_str());
 }
 static void ini_save(void)
 {
@@ -240,6 +244,8 @@ static void ini_save(void)
  *                             game's, 0 none; an older file's on/off is 100/0. post.h,
  *                             applied at once)
  *   film_grain  = 0-100   (the game's film grain, the same way. post.h, applied at once)
+ *   zoom_sensitivity = 25-300   (ENHANCEMENT: the mouse while zoomed, % : at 100 the picture goes as far under the
+ *                             hand as without a zoom; the row offers 50 to 200. look_zoom.h, applied at once)
  *   aim        = toggle | hold   (ENHANCEMENT: hold aims while the button is down, both players; toggle: the game's,
  *                             a press aims and the next one stops. aim_hold.h, applied at once. Crouching has the
  *                             same choice in the game itself, kept in its profile)
@@ -265,6 +271,7 @@ static const struct { const char* key; const char* def; } kVideo[] = {
     { "voice_language", "menus" }, { "subtitle_language", "voices" },
     { "reflex", "off" }, { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" },
     { "glow", "100" }, { "trophy_notices", "on" }, { "trophy_sound", "on" },
+    { "zoom_sensitivity", "100" },
     { "aim", "toggle" }, { "sprint", "hold" },
 };
 /* MangoHUD with a preset for recording the game's progress: frame rate and
@@ -574,6 +581,19 @@ static void controller_tick(ppu_context* ctx, uint32_t obj)
     }
 }
 
+/* What the mouse is multiplied by for the actor's zoom (look_zoom.h). The FOV without the zoom is the camera's, without
+ * the FOV setting: half of it in split screen (func_001FD9C0), the game's 4:3 rule in a narrow window, which only the
+ * single view takes (native_ppu/camera.cpp).
+ * KZ_ZOOM_MATCH=0: the mouse as before 2027-01-02, neither matched nor with the option (default 1). */
+static float look_zoom(uint32_t actor)
+{
+    static const char* e = getenv("KZ_ZOOM_MATCH");
+    static const bool on = !e || atoi(e) != 0;
+    if (!on || !actor) return 1.0f;
+    const double fov = kz_view.players >= 2 ? FOV_GAME_V / 2.0 : fov_narrow(FOV_GAME_V, kz_view.aspect);
+    return look_zoom_factor(rdf(actor + 0x430), (float)(fov / 2.0), s_zoom_pct);
+}
+
 static void player_look(ppu_context* ctx)
 {
     const long long before = s_last_play_ms;
@@ -600,12 +620,16 @@ static void player_look(ppu_context* ctx)
     if (qx == 0.0f && qy == 0.0f) return;
     const float k = g_look_k * (float)(g_kz_tick_hz > 0 ? g_kz_tick_hz : 30);   /* per count per tick */
     const float yaw = rdf(obj + 0xA8), pitch = rdf(obj + 0xAC);
-    wrf(obj + 0xA8, yaw - qx * k * sens(s_yaw));
+    const uint32_t player = rd32(obj + 0x18), actor = player ? rd32(player + 0x31C) : 0;
+    const float zoom = look_zoom(actor);
+    /* apart from the sums below, so that a factor of 1 leaves them as they were to the last bit */
+    const float yaw_sens = sens(s_yaw) * zoom, pitch_sens = sens(s_pitch) * zoom;
+    wrf(obj + 0xA8, yaw - qx * k * yaw_sens);
     wrf(obj + 0x3C, rdf(obj + 0xA8) / 0.93f);
-    wrf(obj + 0xAC, pitch + (s_invert ? qy : -qy) * k * KZ_LOOK_PITCH_SCALE * sens(s_pitch));
+    wrf(obj + 0xAC, pitch + (s_invert ? qy : -qy) * k * KZ_LOOK_PITCH_SCALE * pitch_sens);
     if (g_look_log) { static int n; if (n++ % 30 == 0)
-        fprintf(stderr, "[kz-look] dx=%d dy=%d rates %.4f %.4f -> %.4f %.4f\n", dx, dy,
-                yaw, pitch, rdf(obj + 0xA8), rdf(obj + 0xAC)); }
+        fprintf(stderr, "[kz-look] dx=%d dy=%d rates %.4f %.4f -> %.4f %.4f zoom %.3f x%.4f\n", dx, dy,
+                yaw, pitch, rdf(obj + 0xA8), rdf(obj + 0xAC), actor ? rdf(actor + 0x430) : 0.0f, zoom); }
 }
 
 /* ---- guest calls from a hook ------------------------------------------ */
@@ -656,6 +680,22 @@ static void set_aim(ppu_context* c) { attr_log("set_aim", c); if ((int32_t)c->gp
 static void get_sprint(ppu_context* c) { attr_log("get_sprint", c); vm_base[(uint32_t)c->gpr[4]] = s_sprint_toggle; }
 static void set_sprint(ppu_context* c) { attr_log("set_sprint", c); if ((int32_t)c->gpr[5] != 2) return;
     s_sprint_toggle = vm_base[(uint32_t)c->gpr[4]] != 0; s_ini["sprint"] = s_sprint_toggle ? "toggle" : "hold"; ini_write(); }
+
+/* Zoom Sensitivity: the row shows the choice nearest to what the ini has, and a percentage typed there stays until the
+ * row is moved. */
+static const int kZoomSens[] = { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 175, 200 };
+static int zoom_row(void)
+{
+    int row = 0;
+    for (int i = 1; i < (int)std::size(kZoomSens); i++)
+        if (abs(kZoomSens[i] - s_zoom_pct) < abs(kZoomSens[row] - s_zoom_pct)) row = i;
+    return row;
+}
+static void get_zoom(ppu_context* c) { attr_log("get_zoom", c); wrf((uint32_t)c->gpr[4], (float)zoom_row()); }
+static void set_zoom(ppu_context* c) { attr_log("set_zoom", c); if ((int32_t)c->gpr[5] != 2) return;
+    const int row = std::clamp((int)lroundf(rdf((uint32_t)c->gpr[4])), 0, (int)std::size(kZoomSens) - 1);
+    if (row == zoom_row()) return;
+    s_zoom_pct = kZoomSens[row]; s_ini["zoom_sensitivity"] = std::to_string(s_zoom_pct); ini_write(); }
 
 /* The PC settings (kz1hd_pc.ini), as float attributes whose values are the
  * choices' indices, changed while running. */
@@ -1160,7 +1200,7 @@ static unsigned s_nopts;
  * mask, a write is the menu saying it has applied it (s_deps_dirty: a setting
  * a row depends on changed, the menu should look again; lua_binding). The PC
  * screen's row of each PC_DEP_* bit: */
-static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 32 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
+static const int kDepRow[PC_DEP_COUNT] = { 2, 4, 7, 17, 19, 12, 33 };   /* Resolution, Aspect, HUD Position, FSR Sharpness, Anti-aliasing, Reflex, Trophy Sound */
 static unsigned deps_mask(void)
 {
     const pc_deps_in in = { s_ini["display"].c_str(), s_ini["widescreen"].c_str(), s_ini["upscaler"].c_str(),
@@ -1221,6 +1261,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "Scale",                 kFloatVtbl, get_scale,   set_scale },
         { kSysClass, "MouseYaw",              kFloatVtbl, get_yaw,     set_yaw },
         { kSysClass, "MousePitch",            kFloatVtbl, get_pitch,   set_pitch },
+        { kSysClass, "ZoomSensitivity",       kFloatVtbl, get_zoom,    set_zoom },
         { kSysClass, "MouseInvert",           kBoolVtbl,  get_inv,     set_inv },
         { kSysClass, "Overlay",               kBoolVtbl,  get_overlay, set_overlay },
         { kSysClass, "Quit",                  kBoolVtbl,  get_quit,    set_quit },
@@ -1313,6 +1354,11 @@ static std::string kz_lua(void)
         kPctL += (r ? ";" : "") + std::to_string(r * 10) + (r == 10 ? "% (" + U("Original") + ")" : "%");
     }
     kPct += "|" + kPctL;
+    std::string zv, zl;
+    for (size_t i = 0; i < std::size(kZoomSens); i++) {
+        zv += (i ? ";" : "") + std::to_string(i) + ".0";
+        zl += (i ? ";" : "") + std::to_string(kZoomSens[i]) + "%";
+    }
     const std::string og = "87 (" + U("Original") + ")";
     const std::string st = UL("PS3 Style;PS2 Style");
     /* the rows that depend on another (pc_deps.h), by PC_DEP_* bit, highest first */
@@ -1371,21 +1417,22 @@ static std::string kz_lua(void)
     "  KZPCR(22, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Glow|" + kPct + "', '" + U("Glow") + "'))\n"
     "  KZPCR(23, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MouseYaw', '" + U("Mouse Left/Right Sensitivity") + "'))\n"
     "  KZPCR(24, gMenu:AddAttributeSliderHD(0, 0, 0, 0, 5, 0.5, p, 'PC settings.MousePitch', '" + U("Mouse Up/Down Sensitivity") + "'))\n"
-    "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
-    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
-    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
-    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
-    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
-    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
-    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
-    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
-    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
-    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
-    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
-    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
-    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
+    "  KZPCR(25, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.ZoomSensitivity|" + zv + "|" + zl + "', '" + U("Zoom Sensitivity") + "'))\n"
+    "  KZPCR(26, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MouseInvert|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Mouse Invert Look") + "'))\n"
+    "  KZPCR(27, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Speakers|0.0;1.0;2.0|" + U("Stereo") + ";5.1;7.1', '" + U("Audio Output") + rs + "'))\n"
+    "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Language|" + language_values("language") + "', '" + U("Menu Language") + "'))\n"
+    "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.VoiceLanguage|" + language_values("voice_language") + "', '" + U("Voice Language") + nl + "'))\n"
+    "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.SubtitleLanguage|" + language_values("subtitle_language") + "', '" + U("Subtitle Language") + "'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Opening Movie") + rs + "'))\n"
+    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Notices") + "'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', '" + U("Trophy Sound") + "'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EffectsStyle|0.0;1.0;2.0|" + UL("Custom;PS3 Style;PS2 Style") + "', '" + U("Effects Style") + rs + "'))\n"
+    "  KZPCR(35, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|" + st + "', '" + U("Foliage") + "'))\n"
+    "  KZPCR(36, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|" + st + "', '" + U("Muzzle Flash") + rs + "'))\n"
+    "  KZPCR(37, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|" + st + "', '" + U("Eye and Lamp Glow") + rs + "'))\n"
+    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Reflections|false;true|" + st + "', '" + U("Reflections") + "'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(38, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
+    "  KZPCR(39, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|$Conditions.Off$;MangoHUD', '" + U("Performance Overlay") + rs + "'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"
