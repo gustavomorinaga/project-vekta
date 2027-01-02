@@ -63,6 +63,12 @@ check({i["id"]: i.get("optional", False) for i in doc["inputs"]} == {"game": Fal
 opt = doc["prepare"]["options"][0]
 check(opt["license"]["url"] == firstrun.DLSS_LICENSE_URL and opt["gpu"] == "nvidia",
       "the DLSS tick shows NVIDIA's licence, firstrun.py's link, to NVIDIA cards only")
+saves = doc["prepare"]["options"][1]
+a = launch.parser().parse_args(["--prepare", "--game=/g", *saves["args"]])
+check([o["id"] for o in doc["prepare"]["options"]] == ["dlss", "saves"] and a.saves == "copy" and
+      launch.firstrun_args("/nowhere", a, {}) == ["--copy", "/g", "--saves", "copy"] and
+      not {"gpu", "os", "license", "default"} & set(saves) and "only read" in saves["note"],
+      f"the save's tick, after DLSS, for every PC, is launch.py's --saves copy, passed on to firstrun.py: {saves}")
 game = next(i for i in doc["inputs"] if i["id"] == "game")
 check(game["role"] == "game" and game["formats"] == [{"type": "folder"}, {"type": "file", "extensions": ["pkg", "iso"]}],
       "the game input takes a folder, a .pkg or an .iso")

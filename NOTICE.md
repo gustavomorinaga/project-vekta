@@ -24,6 +24,7 @@ which is (c) Sony Interactive Entertainment and is not part of this repository.
 | Upstream ps3recomp pull request #628 | MaChInEgUn3 | <https://github.com/sp00nznet/ps3recomp/pull/628> | MIT | the per-thread high-resolution waitable timer for sub-millisecond waits on Windows (patch 2058) |
 | Upstream ps3recomp pull request #718 | n0madic | <https://github.com/sp00nznet/ps3recomp/pull/718> | MIT | the draw engine's converted-vertex cache and its bookkeeping (patch 2062; the Vulkan side, patch 2063, is ours) |
 | Upstream ps3recomp pull request #213 | NoahBPeterson | <https://github.com/sp00nznet/ps3recomp/pull/213> | MIT | the real SPURS kernel's rule for which workload runs, through Project Helghast's patch 1074 (our 1017) |
+| Killzone HD on PC | Simon3Sarkis | <https://github.com/Simon3Sarkis/killzone-hd-pc-recomp> | GPL-3.0; its author offered his own work for use here ([their issue #16](https://github.com/Simon3Sarkis/killzone-hd-pc-recomp/issues/16)) | ideas only, no code: how his `bring_saves.cpp` tells a whole save (the size, the magic and both forms of the checksum of `PROFILE.SAV`, the folder's name in `PARAM.SFO`), copies three files beside the saves first and gives a save of the other edition its new title in `PARAM.SFO`; written anew in `tools/release/rpcs3_saves.py` |
 
 ## Graphics
 

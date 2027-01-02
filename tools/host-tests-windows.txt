@@ -11,4 +11,5 @@ tools/tests/test_https_open.py
 tools/tests/test_precheck.py
 tools/tests/test_install_record.py
 tools/tests/test_oneq.py
+tools/tests/test_rpcs3_saves.py
 tools/tests/test_intake.py

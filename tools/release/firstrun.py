@@ -4,7 +4,7 @@ with one progress bar, and remember where the files are.
 
     tools/release/firstrun.py [--game DIR] [--eboot FILE] [--psarc FILE] [--dev-flash DIR]
                               [--dlss accept|decline] [--jobs N] [--root DIR] [--status-file FILE] [--stop-file FILE]
-                              [--bar] [--dry-run]
+                              [--saves copy|skip] [--bar] [--dry-run]
     tools/release/firstrun.py --rpcs3 [DIR] [other options]   (the game from the player's RPCS3)
     tools/release/firstrun.py --disc PATH [other options]     (the game from the disc, no RPCS3 installed)
     tools/release/firstrun.py --copy PATH [--rap FILE] [other options]   (any copy: intake.py says what it is)
@@ -20,6 +20,10 @@ tools (tools/check-game-files.py and tools/kzbuild.py's patch, lift, vfs and bui
 tools/lift.sh, tools/setup-vfs.sh and tools/build.sh run too), so a build made here is the one docs/BUILDING.md
 describes. On Windows the same steps build KZ1HD.exe with the pinned toolchain (tools/release/toolchain.json); there
 is no venv there (ps3recomp's lifters need only the standard library, CMake and Ninja come with the toolchain).
+
+--saves copy|skip (tools/release/rpcs3_saves.py): after a good build, copies the Killzone HD save of the player's RPCS3
+into the port when the port has none (RPCS3's files are only read), or notes that none is wanted. --interactive asks
+once when neither is given (work/saves-offer); without it and without --saves nothing is looked for.
 
 The paths: each one from its option, else the environment (the KZ_* variables of tools/env.sh), else the last run's
 work/paths.env, else the defaults under Game/. Once the check passes they are
@@ -1422,6 +1426,16 @@ def make_ready(c, choice, bar, log):
     return []
 
 
+def offer_saves(c, a, yes_no, say):
+    """After a good build: the save in the player's RPCS3 (rpcs3_saves.offer: asked once, and only when the port has
+    none), copied or refused without a question when --saves says so."""
+    import launch   # it imports this module
+    import rpcs3_saves
+    env = launch.kzbuild.resolve(c.env(), root=c.root)
+    return rpcs3_saves.offer(launch.saves_folder(c.root, c.env()), env["KZ_VFS"], c.work, yes_no, say,
+                             answer=getattr(a, "saves", None), hint=getattr(a, "rpcs3", None), environ=env)
+
+
 def interactive(c, a, ask=input, say=print, out=sys.stdout):
     """The first run in a console: one question ("Where is your game?", oneq.choose), one confirmation with Install,
     then one bar for making the copy ready and every step. A copy the check refuses asks the question again."""
@@ -1478,6 +1492,7 @@ def interactive(c, a, ask=input, say=print, out=sys.stdout):
         say(f"cleanup: {cleanup(c.work) / GIB:.2f} GB freed")
     if rc == 0:
         say(f"Done. Play with: {play_command(c.root)}")
+        offer_saves(c, a, ui.yes_no, lambda text, error=False: say(text))
         if os.name != "nt" and (a.desktop or (a.desktop is None and ask("Add Project Vekta to the applications menu? [Y/n] ").strip()
                                                   .lower() not in ("n", "no"))):
             say(f"Menu entry: {install_desktop(c.root)}")
@@ -1509,6 +1524,10 @@ def main(argv=None):
     ap.add_argument("--rap", metavar="FILE",
                     help="with --copy: the PlayStation Store licence (.rap) of the .pkg, when it is not beside it "
                          "named after the content ID (never read: linked or copied for the official RPCS3)")
+    ap.add_argument("--saves", choices=("copy", "skip"),
+                    help="after a good build, copy the Killzone HD save of your RPCS3 when the port has none yet (your "
+                         "RPCS3 files are only read), or never ask for it; --interactive asks once when neither is "
+                         "given")
     ap.add_argument("--jobs", type=int, help="parallel jobs (default: KZ_JOBS, else from free memory)")
     ap.add_argument("--cleanup", action="store_true",
                     help="after a good build, remove what no later build reads (the toolchain's downloaded archives, "
@@ -1648,6 +1667,11 @@ def main(argv=None):
     if a.stop_file:
         r.watch_stop(a.stop_file)
     rc = r.run()
+    if rc == 0 and a.saves:
+        def say(text, error=False):
+            log.write(text)
+            print(text)
+        offer_saves(c, a, None, say)
     log.close()
     if rc == 0 and a.cleanup:
         print(f"cleanup: {cleanup(c.work) / GIB:.2f} GB freed")

@@ -9,7 +9,7 @@ The payload keeps the repository's own layout, so tools/kzbuild.py and tools/rel
 run in a clone (the player's files, the lift and the build go to its work/ like in a clone):
 
   tools/          kzbuild.py, check-game-files.py, edition_map.py, psarc_ls.py, extract_spu_modules.py and, in tools/release/,
-                  firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, intake.py, oneq.py, console_feed.py, version_check.py, support.py, sessions.py,
+                  firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, rpcs3_saves.py, intake.py, oneq.py, console_feed.py, version_check.py, support.py, sessions.py,
                   symbols.py, precheck.py, install_record.py, fetch_toolchain.py, https_open.py, build_ffmpeg.py,
                   build_win_deps.py, toolchain.json
   re/             function_seeds.txt (the lift's seeds), eu/address_map.tsv (the EU edition's addresses)
@@ -94,6 +94,7 @@ RULES = [
     ("tools/release/rpcs3_import.py", "tools/release/rpcs3_import.py", "file", {}),
     ("tools/release/rpcs3_locate.py", "tools/release/rpcs3_locate.py", "file", {}),
     ("tools/release/rpcs3_disc.py", "tools/release/rpcs3_disc.py", "file", {}),
+    ("tools/release/rpcs3_saves.py", "tools/release/rpcs3_saves.py", "file", {}),
     ("tools/release/intake.py", "tools/release/intake.py", "file", {}),
     # the one question "Where is your game?" (firstrun.py --interactive, launch.py's first start, the setup)
     ("tools/release/oneq.py", "tools/release/oneq.py", "file", {}),

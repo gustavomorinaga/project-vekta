@@ -172,6 +172,7 @@ Source: "{#Payload}\tools\release\launch.py"; DestDir: "{tmp}\rp\tools\release";
 Source: "{#Payload}\tools\release\rpcs3_disc.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\rpcs3_import.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\rpcs3_locate.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_saves.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\install_record.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\console_feed.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
 Source: "{#Payload}\tools\release\fetch_toolchain.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
@@ -233,6 +234,8 @@ Type: files; Name: "{app}\work\build-stamp.json"
 Type: files; Name: "{app}\work\paths.env"
 ; the record of how each install went (tools/release/install_record.py)
 Type: files; Name: "{app}\work\install-record.jsonl"
+; whether the save in your RPCS3 was offered (tools/release/rpcs3_saves.py)
+Type: files; Name: "{app}\work\saves-offer"
 ; The copies of the game an install made here (tools/release/intake.py, rpcs3_disc.py, rpcs3_import.py) and the
 ; game's crash and hang reports. A link in them goes, never what it points to: a file kept elsewhere stays
 Type: filesandordirs; Name: "{app}\work\prep"

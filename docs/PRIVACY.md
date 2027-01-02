@@ -73,6 +73,7 @@ Everything stays in the folder the game runs from, `work/vfs/` (made by `tools/s
 | Earlier game logs (five, and three that ended in a crash) | `work/logs/play-*.log` |
 | How each session ended | `work/logs/sessions.jsonl` |
 | How each install went: the entry door, the copy kind, the edition, each step's time and the exit codes; no paths and no names (since 0.9.0) | `work/install-record.jsonl` |
+| Whether the save in your RPCS3 was offered: one word, no paths | `work/saves-offer` |
 | Crash and hang reports (where in the program it stopped, no game data) | `work/crash/` |
 | Compiled shaders and pipelines (made by your graphics driver from the game's shaders; safe to delete) | Windows: `work\vk-cache`; Linux: `~/.cache/ps3recomp-vk` |
 
@@ -87,6 +88,11 @@ driver sources), read with Windows' own `wevtutil`; on Linux, the GPU lines of t
 (`journalctl -k`), when your user may read it. Your home folder becomes `~`, the PC's name and the event log's
 Computer and User lines are taken out, and it never holds saves, game files or `work/paths.env` (where your game
 files are). [TROUBLESHOOTING.md](TROUBLESHOOTING.md#where-the-logs-are) lists its contents.
+
+**Your RPCS3 save**: when the port has no save yet, the install or the first start looks for a Killzone HD save in
+your RPCS3, in the places where it looks for the game, and reads it to see that it is whole. It is copied into the
+port's own saves only after you say yes (or tick it in RecompLauncher, or pass `--saves copy`); nothing is sent
+anywhere. Your RPCS3's files are never changed.
 
 Nothing is written outside the install's `work/` folder (but the support package on your Desktop, the shader
 cache on Linux and, when you accept it, the applications-menu entry there), and nothing is written into your game

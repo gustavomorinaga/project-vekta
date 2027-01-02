@@ -101,9 +101,9 @@
 </section>
 <section id="status" class="sec" aria-labelledby="h-status">
 <h2 id="h-status">Status</h2>
-<p class="lede">Status: Playable. 19 game features and 36 PC features, from the project&#x27;s records.</p>
+<p class="lede">Status: Playable. 19 game features and 37 PC features, from the project&#x27;s records.</p>
 <h3>Status: Playable</h3>
-<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 36 PC features</p>
+<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 37 PC features</p>
 <p>The same data as <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/FEATURES.md">FEATURES.md</a>, where every row has its evidence. <em>Works</em> is claimed only with a recorded result, on the maintainer's machine (Linux x64, RTX 3070 Ti) unless a row says otherwise.</p>
 <ul class="portal">
 <li class="row"><span class="thumb tb-ok" aria-hidden="true">OK</span><div class="rt"><b>Boot and menus</b><span class="blurb">every run since 2026-10-14</span></div><div class="stats"><span class="st st-ok">Works</span></div></li>
@@ -217,8 +217,8 @@
 </tbody></table></div>
 </details>
 <h4>What the port adds</h4>
-<p>36 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
-<details><summary>All 36 PC features</summary>
+<p>37 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
+<details><summary>All 37 PC features</summary>
 <div class="tw"><table role="table">
 <caption class="vh">The PC features</caption>
 <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Feature</th><th role="columnheader" scope="col">Default</th><th role="columnheader" scope="col">Where it is set</th></tr></thead>
@@ -259,6 +259,7 @@
 <tr role="row"><th role="rowheader" scope="row">All 11 levels selectable in the campaign menu</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>KZ_UNLOCK_LEVELS=1</code></td></tr>
 <tr role="row"><th role="rowheader" scope="row">Local trophies from the game&#x27;s own trophy set: a notice with its sound, a Trophies page</th><td role="cell" data-label="Default">on</td><td role="cell" data-label="Where it is set"><code>trophy_notices</code>, <code>trophy_sound</code>; needs <code>TROPDIR</code> in the run folder (<code>tools/setup-vfs.sh</code>)</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Trophies reported to RecompLauncher when it starts the game</th><td role="cell" data-label="Default">on</td><td role="cell" data-label="Where it is set"><code>KZ_RL_ACH=0</code> turns it off (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/PRIVACY.md">PRIVACY.md</a>)</td></tr>
+<tr role="row"><th role="rowheader" scope="row">The save from the player&#x27;s RPCS3, copied when the port has none</th><td role="cell" data-label="Default">asks once</td><td role="cell" data-label="Where it is set"><code>--saves copy</code> or <code>skip</code> answers beforehand; <code>tools/release/rpcs3_saves.py</code>. Only a whole save of the same region; RPCS3&#x27;s files are only read. Tested on made-up files (<code>tools/tests/test_rpcs3_saves.py</code>); not yet tried in the game with a real save (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#your-save-from-rpcs3">INSTALL.md</a>)</td></tr>
 </tbody></table></div>
 </details>
 <details><summary>The port itself</summary>
@@ -282,6 +283,7 @@
 <h3>Unreleased</h3>
 <p class="meta">not released yet</p>
 <ul class="rlist">
+<li><span class="kind">Added</span>Your save from RPCS3: when Project Vekta has no save yet and a Killzone HD save is in your RPCS3, the install or the first start asks once whether to copy it. Your RPCS3 files are only read, a damaged save is never offered, and a save you already have here is never replaced. The PlayStation Store and the disc version of one region take each other&#x27;s save. RecompLauncher has a tick for it, and <code>--saves copy</code> or <code>--saves skip</code> answers beforehand. Not yet tried in the game with a real save. <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#your-save-from-rpcs3">docs/INSTALL.md</a></li>
 <li><span class="kind">Fixed</span>Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the first install does. Before, it looked for CMake, Ninja and a compiler on your PC, and stopped at &quot;Compiling&quot; where they were missing. <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#linux-the-folder">docs/INSTALL.md</a> now says how to update the Linux folder.</li>
 </ul>
 </article>
@@ -323,6 +325,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> Your save from RPCS3: when Project Vekta has no save yet and a Killzone HD save is in your RPCS3, the install or the...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Linux: an update started from a terminal builds the new version with the compiler that comes in the folder, as the...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A language each for the menus, the voices and the subtitles, on the PC page (Menu Language, Voice Language, Subtitle...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The keys 1, 2 and 3 take the first, second and third weapon you carry in hand, in the order Q goes through them. They...</span></li>
@@ -330,7 +333,6 @@
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> Sprint Mode, on the same page: Hold (default) is the game&#x27;s own; Toggle sprints after one press (sprint in...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> One option for any copy of the game: --copy PATH [--rap FILE] (firstrun.py, the launchers) says what you pointed at...</span></li>
 <li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> The PC exam before every install (tools/release/precheck.py): in a few seconds and before any download it checks the...</span></li>
-<li><time datetime="2026-12-29">12-29</time><span><b>0.9.0</b> A local install record, work/install-record.jsonl: each install step&#x27;s start, end, time and exit code, with the entry...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -384,7 +386,7 @@ tools/install.sh</pre>
 </section>
 <section id="faq" class="sec" aria-labelledby="h-faq">
 <h2 id="h-faq">FAQ</h2>
-<p class="lede">17 short answers: the emulator question, your own copy, Linux, launchers, speed and more.</p>
+<p class="lede">18 short answers: the emulator question, your own copy, Linux, launchers, speed and more.</p>
 <div class="faq" id="faq-1"><h3>Is this an emulator?</h3>
 <p>No. The game&#x27;s PPU and SPU code is translated to C++ ahead of time with <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> and compiled into a native Linux or Windows x64 program. No CPU emulator runs while you play. Around the game&#x27;s own code, the PS3&#x27;s system libraries are reimplemented on PC APIs, and its graphics commands are replayed on Vulkan. More: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/HOW-IT-WORKS.md">HOW-IT-WORKS.md</a>.</p>
 </div>
@@ -430,10 +432,13 @@ tools/install.sh</pre>
 <div class="faq" id="faq-15"><h3>Where are my saves and settings?</h3>
 <p>In the install&#x27;s <code>work/vfs/</code>, or in <code>%APPDATA%\Project Vekta</code> for a non-portable Windows setup install (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/PRIVACY.md#where-your-data-goes">PRIVACY.md</a>).</p>
 </div>
-<div class="faq" id="faq-16"><h3>Something went wrong. What now?</h3>
+<div class="faq" id="faq-16"><h3>Can I go on with my save from RPCS3?</h3>
+<p>Yes, when Project Vekta has no save of its own yet: it asks once whether to copy the one in your RPCS3, and your RPCS3 files are not changed. It must be from the same region as your copy here (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/INSTALL.md#your-save-from-rpcs3">INSTALL.md</a>).</p>
+</div>
+<div class="faq" id="faq-17"><h3>Something went wrong. What now?</h3>
 <p>Look up what you see in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/TROUBLESHOOTING.md">TROUBLESHOOTING.md</a>. If it is not there, <a href="https://github.com/gustavomorinaga/project-vekta/issues/new/choose">open an issue</a> with the log it names.</p>
 </div>
-<div class="faq" id="faq-17"><h3>What about Killzone 2 and Killzone 3?</h3>
+<div class="faq" id="faq-18"><h3>What about Killzone 2 and Killzone 3?</h3>
 <p>They have their own ports by undecuple: <a href="https://github.com/undecuple/project-pyrrhus">Project Pyrrhus</a> (Killzone 2) and <a href="https://github.com/undecuple/project-helghast">Project Helghast</a> (Killzone 3).</p>
 </div>
 <p class="small">The same answers, with every link: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/FAQ.md">FAQ.md</a>.</p>
